@@ -1,0 +1,12 @@
+{
+  "name": "Mon Montage",
+  "short_name": "Mon Montage",
+  "description": "Montage vidéo façon JT et publication YouTube, dans le navigateur.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0E1116",
+  "theme_color": "#0E1116",
+  "lang": "fr",
+  "icons": [{ "src": "img/logo_pbp_medias.png", "sizes": "any", "type": "image/png", "purpose": "any" }]
+}

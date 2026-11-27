@@ -1,0 +1,220 @@
+// Modèle de données de Mon Montage (portage web de model/Models.kt).
+// Les médias ne sont pas des URI Android : chaque fichier importé est copié dans le stockage
+// du navigateur (voir store/media.ts) et désigné par un identifiant `mediaId`.
+
+export type ClipType = 'PHOTO' | 'ILLUSTRATION' | 'INTERVIEW' | 'CARTON'
+
+export const CLIP_TYPE_LABEL: Record<ClipType, string> = {
+  PHOTO: 'Photo',
+  ILLUSTRATION: 'Illustration',
+  INTERVIEW: 'Interview',
+  CARTON: 'Carton',
+}
+
+/** Portion conservée d'une vidéo source, en millisecondes. */
+export interface Segment { startMs: number; endMs: number }
+export const segDuration = (s: Segment) => s.endMs - s.startMs
+
+/** Légende « bandeau JT ». Temps exprimés dans la durée MONTÉE du clip (après découpe). */
+export interface Caption { id: number; name: string; role: string; startMs: number; durationMs: number }
+
+export interface Clip {
+  id: number
+  /** Identifiant du fichier dans le stockage local (vide pour un carton). */
+  mediaId: string
+  mimeType: string
+  type: ClipType
+  displayName: string
+  sourceDurationMs: number
+  segments: Segment[]
+  photoDurationMs: number
+  captions: Caption[]
+  showLogo: boolean
+  cartonText: string
+  cartonAuthor: string
+  cartonQuote: boolean
+}
+
+export const DEFAULT_PHOTO_MS = 4000
+export const INTERVIEW_THRESHOLD_MS = 30000
+
+export const isVideo = (c: Clip) => c.type === 'ILLUSTRATION' || c.type === 'INTERVIEW'
+export const isCarton = (c: Clip) => c.type === 'CARTON'
+export const hasMedia = (c: Clip) => !isCarton(c)
+export const editedDurationMs = (c: Clip) =>
+  isVideo(c) ? c.segments.reduce((a, s) => a + segDuration(s), 0) : c.photoDurationMs
+
+export type CardStyle = 'EDITION_SOIR' | 'FLASH_INFO' | 'MAGAZINE'
+export const CARD_STYLES: { id: CardStyle; label: string; description: string }[] = [
+  { id: 'EDITION_SOIR', label: 'Édition du soir', description: 'Bandeaux façon journal de 20 h' },
+  { id: 'FLASH_INFO', label: 'Flash info', description: 'Bandeaux en biais et bandeau défilant' },
+  { id: 'MAGAZINE', label: 'Magazine', description: 'Panneau latéral, ton documentaire' },
+]
+export const cardStyleLabel = (s: CardStyle) => CARD_STYLES.find(c => c.id === s)!.label
+
+export interface TitleCard {
+  enabled: boolean; tag: string; title: string; subtitle: string; author: string
+  date: string; place: string; durationMs: number
+}
+
+export interface EndCard {
+  enabled: boolean; tag: string; title: string; subtitle: string
+  /** Une ligne par crédit, « Rôle : Nom ». */
+  credits: string; durationMs: number
+}
+
+/** Crédits remplis uniquement, sous forme [rôle, nom]. */
+export function creditPairs(card: EndCard): [string, string][] {
+  const out: [string, string][] = []
+  for (const line of card.credits.split('\n')) {
+    const i = line.indexOf(':')
+    if (i < 0) { const t = line.trim(); if (t) out.push(['', t]) }
+    else {
+      const role = line.slice(0, i).trim(); const name = line.slice(i + 1).trim()
+      if (name) out.push([role, name])
+    }
+  }
+  return out
+}
+
+/** Charte graphique : logo + 3 couleurs (format '#RRGGBB'). logoMediaId null = logo PBP Médias fourni. */
+export interface BrandKit { id: string; name: string; logoMediaId: string | null; accent: string; primary: string; dark: string }
+export const DEFAULT_KIT_ID = 'pbp-medias'
+export const defaultKit = (): BrandKit => ({
+  id: DEFAULT_KIT_ID, name: 'PBP Médias', logoMediaId: null, accent: '#FF8E0A', primary: '#72037D', dark: '#2A0630',
+})
+
+export interface Branding { kits: BrandKit[]; defaultKitId: string }
+export const defaultBranding = (): Branding => ({ kits: [defaultKit()], defaultKitId: DEFAULT_KIT_ID })
+export const brandingDefaultKit = (b: Branding) => b.kits.find(k => k.id === b.defaultKitId) ?? b.kits[0]
+export const kitFor = (b: Branding, p: Project) => b.kits.find(k => k.id === p.kitId) ?? brandingDefaultKit(b)
+
+export type MusicTrackId = 'douce' | 'energique' | 'cinematique' | 'lofi' | 'rock'
+export const MUSIC_TRACKS: { id: MusicTrackId; label: string; description: string }[] = [
+  { id: 'douce', label: 'Douce', description: 'Nappes et arpège, calme · 80 BPM' },
+  { id: 'energique', label: 'Énergique', description: 'Rythmée, basse pulsée · 120 BPM' },
+  { id: 'cinematique', label: 'Cinématique', description: 'Cordes amples, émotion · 64 BPM' },
+  { id: 'lofi', label: 'Lo-fi', description: 'Détendue, accords jazz · 72 BPM' },
+  { id: 'rock', label: 'Rock', description: 'Guitares saturées, batterie franche · 128 BPM' },
+]
+
+export interface MusicSettings {
+  track: MusicTrackId
+  /** Musique importée : prioritaire sur `track` quand elle est définie. */
+  customMediaId: string | null
+  customName: string
+  volume: number
+  /** true : coupée pendant les interviews ; false : atténuée à 12 %. */
+  muteDuringInterviews: boolean
+}
+export const musicLabel = (m: MusicSettings) =>
+  m.customMediaId ? (m.customName.trim() || 'Musique importée') : MUSIC_TRACKS.find(t => t.id === m.track)!.label
+
+export type TransitionStyle = 'NONE' | 'FADE_BLACK' | 'FLASH_WHITE' | 'ZOOM'
+export const TRANSITION_STYLES: { id: TransitionStyle; label: string; description: string }[] = [
+  { id: 'NONE', label: 'Aucune', description: 'Coupe franche, sans effet' },
+  { id: 'FADE_BLACK', label: 'Fondu au noir', description: "L'image s'éteint puis la suivante apparaît" },
+  { id: 'FLASH_WHITE', label: 'Flash blanc', description: 'Bref éclair lumineux, dynamique' },
+  { id: 'ZOOM', label: 'Zoom doux', description: "L'image suivante entre en léger zoom" },
+]
+export const transitionLabel = (s: TransitionStyle) => TRANSITION_STYLES.find(t => t.id === s)!.label
+export interface TransitionSettings { style: TransitionStyle; durationMs: number }
+
+/** Dernier export : le MP4 est gardé dans le stockage du navigateur (exportMediaId). */
+export interface ExportInfo { exportMediaId: string; fileName: string; exportedAt: number; durationMs: number }
+export interface YouTubeInfo { videoId: string; privacy: string; publishedAt: number }
+
+export interface Project {
+  id: string
+  name: string
+  createdAt: number
+  updatedAt: number
+  clips: Clip[]
+  music: MusicSettings
+  transition: TransitionSettings
+  cardStyle: CardStyle
+  titleCard: TitleCard
+  endCard: EndCard
+  /** Photo d'arrière-plan des génériques (null = fond uni). */
+  cardBackgroundMediaId: string | null
+  /** Charte du projet (null = charte par défaut). */
+  kitId: string | null
+  lastExport: ExportInfo | null
+  youtube: YouTubeInfo | null
+}
+
+let idCounter = Date.now() * 1000
+export const nextId = () => idCounter++
+export const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`)
+
+export function today(): string {
+  return new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
+}
+
+export function newProject(): Project {
+  const now = Date.now()
+  return {
+    id: uuid(), name: 'Nouveau projet', createdAt: now, updatedAt: now, clips: [],
+    music: { track: 'douce', customMediaId: null, customName: '', volume: 0.7, muteDuringInterviews: true },
+    transition: { style: 'FADE_BLACK', durationMs: 600 },
+    cardStyle: 'EDITION_SOIR',
+    titleCard: { enabled: true, tag: 'REPORTAGE', title: 'Titre du reportage', subtitle: '', author: '', date: today(), place: '', durationMs: 5000 },
+    endCard: {
+      enabled: true, tag: 'À BIENTÔT', title: "Merci d'avoir regardé",
+      subtitle: 'Retrouvez tous nos reportages sur la chaîne',
+      credits: 'Images et montage : \nMusique : Mon Montage', durationMs: 5000,
+    },
+    cardBackgroundMediaId: null, kitId: null, lastExport: null, youtube: null,
+  }
+}
+
+export function newClip(partial: Partial<Clip> & Pick<Clip, 'type'>): Clip {
+  return {
+    id: nextId(), mediaId: '', mimeType: '', displayName: '', sourceDurationMs: 0, segments: [],
+    photoDurationMs: DEFAULT_PHOTO_MS, captions: [], showLogo: false, cartonText: '', cartonAuthor: '',
+    cartonQuote: false, ...partial,
+  }
+}
+
+/** 83 456 ms -> "1:23.4" */
+export function formatMs(ms: number): string {
+  const s = Math.max(0, Math.round(ms))
+  const m = Math.floor(s / 60000), sec = Math.floor(s / 1000) % 60, d = Math.floor(s / 100) % 10
+  return `${m}:${String(sec).padStart(2, '0')}.${d}`
+}
+/** "1:23" (sans dixième). */
+export const formatShort = (ms: number) => formatMs(ms).replace(/\.\d$/, '')
+
+/** Opérations de découpe : une vidéo = liste ordonnée de segments conservés. */
+export const SegmentOps = {
+  MIN_MS: 300,
+  indexAt(segments: Segment[], posMs: number) {
+    return segments.findIndex(s => posMs >= s.startMs && posMs <= s.endMs)
+  },
+  split(segments: Segment[], posMs: number): Segment[] {
+    return segments.flatMap(s =>
+      posMs > s.startMs + this.MIN_MS && posMs < s.endMs - this.MIN_MS
+        ? [{ startMs: s.startMs, endMs: posMs }, { startMs: posMs, endMs: s.endMs }] : [s])
+  },
+  setStart(segments: Segment[], index: number, posMs: number): Segment[] {
+    const s = segments[index]; if (!s) return segments
+    const min = index > 0 ? segments[index - 1].endMs : 0
+    if (posMs < min || posMs > s.endMs - this.MIN_MS) return segments
+    return segments.map((x, i) => (i === index ? { ...x, startMs: posMs } : x))
+  },
+  setEnd(segments: Segment[], index: number, posMs: number, sourceDurationMs: number): Segment[] {
+    const s = segments[index]; if (!s) return segments
+    const max = index < segments.length - 1 ? segments[index + 1].startMs : sourceDurationMs
+    if (posMs > max || posMs < s.startMs + this.MIN_MS) return segments
+    return segments.map((x, i) => (i === index ? { ...x, endMs: posMs } : x))
+  },
+  editedTimeAt(segments: Segment[], sourcePosMs: number): number | null {
+    let offset = 0
+    for (const s of segments) {
+      if (sourcePosMs >= s.startMs && sourcePosMs <= s.endMs) return offset + (sourcePosMs - s.startMs)
+      offset += segDuration(s)
+    }
+    return null
+  },
+  remove(segments: Segment[], index: number): Segment[] { return segments.filter((_, i) => i !== index) },
+}

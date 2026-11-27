@@ -1,0 +1,130 @@
+// Navigation de l'application (portage de MainActivity.kt) : un écran à la fois, sans bibliothèque de routage.
+// Le bouton « Retour » du navigateur (ou du téléphone) revient à l'écran parent, comme le retour Android.
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { store, useApp } from '../store/app'
+import { connectedEmail } from '../youtube/auth'
+import { resumePendingUploads } from '../youtube/upload'
+import { cleanupTempRenders } from '../render/renderer'
+import { ProjectsScreen, LibraryScreen } from './screens/ProjectsScreen'
+import { HomeScreen } from './screens/HomeScreen'
+import { ClipEditScreen } from './screens/ClipEditScreen'
+import { CardEditorScreen } from './screens/CardEditorScreen'
+import { MusicScreen, TransitionsScreen } from './screens/MusicTransitionsScreens'
+import { ExportScreen, PreviewScreen } from './screens/RenderScreens'
+import { KitEditorScreen, SettingsScreen } from './screens/SettingsScreen'
+import { YouTubeConnectScreen, YouTubePublishScreen, YouTubeUploadScreen } from './screens/YouTubeScreens'
+
+type Screen =
+  | { name: 'projects' } | { name: 'library' } | { name: 'settings' } | { name: 'kitEditor'; kitId: string }
+  | { name: 'home' } | { name: 'editClip'; clipId: number }
+  | { name: 'titleCard'; from: Screen } | { name: 'endCard'; from: Screen }
+  | { name: 'music' } | { name: 'transitions' } | { name: 'preview' } | { name: 'export' }
+  | { name: 'youtubeConnect'; from?: Screen } | { name: 'youtubePublish' } | { name: 'youtubeUpload' }
+
+const PROJECTS: Screen = { name: 'projects' }
+const HOME: Screen = { name: 'home' }
+
+export function App() {
+  const [screen, setScreenState] = useState<Screen>(PROJECTS)
+  const screenRef = useRef(screen)
+  const exportWorking = useApp(s => s.exportState.kind === 'working')
+  const exportWorkingRef = useRef(exportWorking); exportWorkingRef.current = exportWorking
+
+  const setScreen = useCallback((s: Screen) => {
+    // Une entrée d'historique tant qu'on n'est pas sur l'écran d'accueil : le retour système reste dans l'appli.
+    if (screenRef.current.name === 'projects' && s.name !== 'projects') {
+      try { history.pushState({ monMontage: 1 }, '') } catch { /* sans importance */ }
+    }
+    screenRef.current = s
+    setScreenState(s)
+    window.scrollTo(0, 0)
+  }, [])
+
+  const goHome = () => setScreen(HOME)
+  const goProjects = () => { void store.closeProject(); setScreen(PROJECTS) }
+  const goYouTube = () => setScreen(connectedEmail() ? { name: 'youtubePublish' } : { name: 'youtubeConnect' })
+
+  /** Écran parent (retour système), comme le BackHandler Android. */
+  const parentOf = (s: Screen): Screen | null => {
+    switch (s.name) {
+      case 'projects': return null
+      case 'home': void store.closeProject(); return PROJECTS
+      case 'titleCard': case 'endCard': return s.from
+      case 'library': case 'settings': return PROJECTS
+      case 'kitEditor': return { name: 'settings' }
+      case 'youtubeConnect': return s.from ?? HOME
+      case 'export': store.resetExportState(); return HOME
+      default: return HOME
+    }
+  }
+
+  useEffect(() => {
+    void cleanupTempRenders()
+    void resumePendingUploads()
+    const onPop = () => {
+      const cur = screenRef.current
+      if (cur.name === 'projects') return
+      if (cur.name === 'export' && exportWorkingRef.current) {
+        history.pushState({ monMontage: 1 }, '')
+        store.toast("Export en cours : utilisez « Annuler » pour l'arrêter.")
+        return
+      }
+      const parent = parentOf(cur)!
+      screenRef.current = parent
+      setScreenState(parent)
+      if (parent.name !== 'projects') history.pushState({ monMontage: 1 }, '')
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Retour à l'accueil depuis un écran : on consomme l'entrée d'historique pour ne pas la laisser traîner.
+  useEffect(() => {
+    if (screen.name === 'projects' && history.state?.monMontage) { try { history.back() } catch { /* */ } }
+  }, [screen])
+
+  const s = screen
+  return (
+    <>
+      {s.name === 'projects' && <ProjectsScreen onOpen={goHome} onSettings={() => setScreen({ name: 'settings' })} onLibrary={() => setScreen({ name: 'library' })} />}
+      {s.name === 'library' && <LibraryScreen onBack={() => setScreen(PROJECTS)} onOpen={goHome} />}
+      {s.name === 'settings' && <SettingsScreen onBack={() => setScreen(PROJECTS)} onEditKit={id => setScreen({ name: 'kitEditor', kitId: id })} onYouTube={() => setScreen({ name: 'youtubeConnect', from: { name: 'settings' } })} />}
+      {s.name === 'kitEditor' && <KitEditorScreen kitId={s.kitId} onBack={() => setScreen({ name: 'settings' })} />}
+      {s.name === 'home' && (
+        <HomeScreen
+          onEditClip={id => setScreen({ name: 'editClip', clipId: id })}
+          onEditTitle={() => setScreen({ name: 'titleCard', from: HOME })}
+          onEditEnd={() => setScreen({ name: 'endCard', from: HOME })}
+          onMusic={() => setScreen({ name: 'music' })}
+          onTransitions={() => setScreen({ name: 'transitions' })}
+          onPreview={() => setScreen({ name: 'preview' })}
+          onExport={() => { store.startExport(); setScreen({ name: 'export' }) }}
+          onBack={goProjects}
+        />
+      )}
+      {s.name === 'editClip' && <ClipEditScreen clipId={s.clipId} onBack={goHome} />}
+      {s.name === 'titleCard' && <CardEditorScreen isTitle onBack={() => setScreen(s.from)} />}
+      {s.name === 'endCard' && <CardEditorScreen isTitle={false} onBack={() => setScreen(s.from)} />}
+      {s.name === 'music' && <MusicScreen onBack={goHome} />}
+      {s.name === 'transitions' && <TransitionsScreen onBack={goHome} onPreview={() => setScreen({ name: 'preview' })} />}
+      {s.name === 'preview' && <PreviewScreen onBack={goHome} onExport={() => { store.startExport(); setScreen({ name: 'export' }) }} />}
+      {s.name === 'export' && <ExportScreen onBack={() => { store.resetExportState(); goHome() }} onYouTube={goYouTube} />}
+      {s.name === 'youtubeConnect' && <YouTubeConnectScreen onBack={() => setScreen(s.from ?? HOME)} onConnected={() => setScreen(s.from?.name === 'settings' ? s.from : { name: 'youtubePublish' })} />}
+      {s.name === 'youtubePublish' && <YouTubePublishScreen onBack={goHome} onChangeAccount={() => setScreen({ name: 'youtubeConnect' })} onPublished={() => setScreen({ name: 'youtubeUpload' })} />}
+      {s.name === 'youtubeUpload' && <YouTubeUploadScreen onBack={goHome} onRetry={() => setScreen({ name: 'youtubePublish' })} />}
+      <Snackbar />
+    </>
+  )
+}
+
+/** Message bref en bas de l'écran (équivalent du Toast Android). */
+function Snackbar() {
+  const message = useApp(s => s.message)
+  useEffect(() => {
+    if (!message) return
+    const t = setTimeout(() => store.clearMessage(), 4000)
+    return () => clearTimeout(t)
+  }, [message])
+  return message ? <div className="snackbar" role="status" key={message.id}>{message.text}</div> : null
+}

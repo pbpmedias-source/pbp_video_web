@@ -1,0 +1,17 @@
+# Mon Montage — version web (PBP Médias) : contexte pour Claude Code
+
+Portage web de l'appli Android du dépôt `pbpmedias-source/pbp_video` (lire son CLAUDE.md pour le métier) :
+mêmes fonctionnalités, même design (thème sombre, couleurs de ui/theme/Theme.kt), conçu d'abord pour le téléphone.
+Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.github/workflows/deploy.yml`.
+
+- Langue : interface et commentaires **en français**. Expliquer les changements simplement, lister tous les fichiers touchés.
+- Pile : Vite 5, React 18, TypeScript strict, WebCodecs, mp4-muxer 5.2.1, mp4box 0.5.3. `npm run build` = tsc + vite.
+- Médias copiés dans IndexedDB (`store/db.ts`) et désignés par `mediaId` (pas d'URI comme sur Android).
+- `store/app.ts` = MontageViewModel (autosave 400 ms). Navigation dans `ui/App.tsx` (bouton retour = écran parent).
+- Rendu (`render/renderer.ts`) : timeline (`timeline.ts`) → images composées sur canvas (échelle « fit », zoom,
+  légendes, logo, fondu) → VideoEncoder H.264 → mp4-muxer ; son mixé à 48 kHz (voix des interviews + musique et
+  sa courbe `MusicEnvelope`), AAC si disponible sinon Opus. Vidéos lues image par image avec WebCodecs (`media.ts`,
+  table d'échantillons lue avec mp4box, rotation gérée), repli sur `<video>`.
+- Génériques/cartons/légendes : `render/painter.ts` (port fidèle de Painter.kt, maquette 960×540 × s).
+- YouTube : Google Identity Services (client OAuth « Application Web », ID collé dans l'appli), envoi reprenable 8 Mo.
+- Vérifier sur navigateur réel (Playwright) : Chromium Linux n'encode pas l'AAC (repli Opus attendu).

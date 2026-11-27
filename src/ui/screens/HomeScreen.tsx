@@ -1,0 +1,132 @@
+// Écran de montage d'un projet (portage de HomeScreen.kt).
+import { useMemo, useRef, useState } from 'react'
+import type { Clip, ClipType } from '../../model/model'
+import { cardStyleLabel, editedDurationMs, formatShort, isCarton, isVideo, musicLabel, transitionLabel } from '../../model/model'
+import { store, useApp } from '../../store/app'
+import { planTimeline } from '../../render/timeline'
+import { DurationBadge, IconTile, MediaThumbnail, Progress, RenameDialog, TopBar, TypeTag } from '../components/common'
+import { IcAdd, IcDelete, IcDown, IcLines, IcMusic, IcTitle, IcTransition, IcUp } from '../icons'
+
+export function HomeScreen(p: {
+  onEditClip: (id: number) => void; onEditTitle: () => void; onEditEnd: () => void; onMusic: () => void
+  onTransitions: () => void; onPreview: () => void; onExport: () => void; onBack: () => void
+}) {
+  const project = useApp(s => s.project)
+  const busy = useApp(s => s.busy)
+  const [renaming, setRenaming] = useState(false)
+  const picker = useRef<HTMLInputElement>(null)
+  const totalMs = useMemo(() => planTimeline(project).totalMs, [project])
+  const hasClips = project.clips.length > 0
+  const t = project.titleCard, e = project.endCard
+
+  return (
+    <div className="screen">
+      <TopBar
+        onBack={p.onBack} backLabel="Retour à mes projets"
+        title={project.name} subtitle={`${formatShort(totalMs)} · enregistré automatiquement`}
+        onTitleClick={() => setRenaming(true)} titleLabel="Renommer le projet"
+        actions={<>
+          <button className="btn-text" onClick={p.onPreview} disabled={!hasClips}>Aperçu</button>
+          <button className="btn" onClick={p.onExport} disabled={!hasClips} style={{ padding: '0 16px' }}>Exporter</button>
+        </>}
+      />
+      <main className="content with-fab" style={{ gap: 10 }}>
+        {busy && <Progress value={null} />}
+        <SectionCard icon={<IcTitle size={20} />} title="Générique de début"
+          subtitle={t.enabled ? `${cardStyleLabel(project.cardStyle)} · ${t.title.trim() || '(sans titre)'} · ${Math.floor(t.durationMs / 1000)} s` : 'Désactivé'}
+          onClick={p.onEditTitle} />
+        <div className="section-head">
+          <h2 className="title-md grow">Séquences</h2>
+          <span className="label-md muted">{project.clips.length} élément(s)</span>
+        </div>
+        {!hasClips && (
+          <p className="body-md muted" style={{ margin: 0, padding: '0 4px' }}>
+            Ajoutez des photos et des vidéos depuis votre appareil avec le bouton ci-dessous. Elles s'enchaînent dans l'ordre de la liste.
+          </p>
+        )}
+        {project.clips.map((clip, index) => (
+          <ClipRow key={clip.id} clip={clip} index={index} count={project.clips.length}
+            onEdit={() => p.onEditClip(clip.id)}
+            onUp={() => store.moveClip(clip.id, -1)} onDown={() => store.moveClip(clip.id, +1)}
+            onDelete={() => store.removeClip(clip.id)} onType={tp => store.setClipType(clip.id, tp)} />
+        ))}
+        <button className="btn-outline block" onClick={() => p.onEditClip(store.addCarton())}>
+          <IcAdd size={18} /> Ajouter un carton (intertitre ou citation)
+        </button>
+        <SectionCard icon={<IcLines size={20} />} title="Générique de fin"
+          subtitle={e.enabled ? `${cardStyleLabel(project.cardStyle)} · ${Math.floor(e.durationMs / 1000)} s` : 'Désactivé'}
+          onClick={p.onEditEnd} />
+        <div className="grid-2">
+          <TileCard icon={<IcMusic size={18} />} bg="var(--music-bg)" tint="var(--music)" title="Musique"
+            subtitle={`${musicLabel(project.music)} · ${Math.round(project.music.volume * 100)} %`} onClick={p.onMusic} />
+          <TileCard icon={<IcTransition size={18} />} bg="#2A3550" tint="var(--link)" title="Transitions"
+            subtitle={transitionLabel(project.transition.style)} onClick={p.onTransitions} />
+        </div>
+      </main>
+      <button className="fab" onClick={() => picker.current?.click()}><IcAdd /> Ajouter des médias</button>
+      {/* Sélecteur de fichiers du système : photos et vidéos de l'appareil, sans autre autorisation. */}
+      <input ref={picker} type="file" accept="image/*,video/*" multiple hidden
+        onChange={ev => { const f = Array.from(ev.target.files ?? []); ev.target.value = ''; void store.addMedia(f.slice(0, 50)) }} />
+      {renaming && <RenameDialog current={project.name} onDismiss={() => setRenaming(false)} onConfirm={n => { store.renameCurrent(n); setRenaming(false) }} />}
+    </div>
+  )
+}
+
+function TileCard({ icon, bg, tint, title, subtitle, onClick }: { icon: React.ReactNode; bg: string; tint: string; title: string; subtitle: string; onClick: () => void }) {
+  return (
+    <button className="card column" style={{ padding: 14, gap: 10, alignItems: 'flex-start' }} onClick={onClick}>
+      <IconTile icon={icon} bg={bg} tint={tint} size={36} />
+      <div className="col" style={{ gap: 0, width: '100%' }}>
+        <span className="body-md semi">{title}</span>
+        <span className="body-sm muted ellipsis">{subtitle}</span>
+      </div>
+    </button>
+  )
+}
+
+function SectionCard({ icon, title, subtitle, onClick }: { icon: React.ReactNode; title: string; subtitle: string; onClick: () => void }) {
+  return (
+    <button className="card" onClick={onClick}>
+      <IconTile icon={icon} bg="var(--title-bg)" tint="var(--link)" />
+      <div className="col grow" style={{ gap: 0 }}>
+        <span className="body-lg semi">{title}</span>
+        <span className="body-sm muted" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{subtitle}</span>
+      </div>
+      <span className="label-lg link">Modifier</span>
+    </button>
+  )
+}
+
+function ClipRow({ clip, index, count, onEdit, onUp, onDown, onDelete, onType }: {
+  clip: Clip; index: number; count: number; onEdit: () => void; onUp: () => void; onDown: () => void; onDelete: () => void; onType: (t: ClipType) => void
+}) {
+  const highlighted = clip.type === 'INTERVIEW' && clip.captions.length > 0
+  const details: string[] = []
+  if (isVideo(clip) && clip.segments.length > 1) details.push(`${clip.segments.length} segments`)
+  if (clip.captions.length) details.push(`${clip.captions.length} légende(s)`)
+  if (clip.showLogo) details.push('logo')
+  const name = isCarton(clip) ? (clip.cartonQuote ? 'Citation' : clip.cartonText.trim() || 'Intertitre') : clip.displayName
+  const dur = <DurationBadge text={formatShort(editedDurationMs(clip))} />
+  return (
+    <div className={`card clickable compact${highlighted ? ' bordered' : ''}`} style={{ cursor: 'pointer' }} onClick={onEdit} role="button" tabIndex={0}
+      onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) onEdit() }} aria-label={`Modifier ${name}`}>
+      {isCarton(clip)
+        ? <div className="thumb" style={{ width: 72, height: 54, background: '#1E3A33', color: 'var(--success)' }}><span className="title-md">{clip.cartonQuote ? '« »' : 'Aa'}</span>{dur}</div>
+        : <MediaThumbnail mediaId={clip.mediaId} isVideo={isVideo(clip)} width={72} height={54}>{dur}</MediaThumbnail>}
+      <div className="col grow" style={{ gap: 4 }}>
+        <span className="body-md semi ellipsis">{index + 1}. {name}</span>
+        {isVideo(clip) ? (
+          <div className="row" style={{ gap: 6 }}>
+            {(['ILLUSTRATION', 'INTERVIEW'] as const).map(t => <TypeTag key={t} type={t} selected={clip.type === t} onClick={() => onType(t)} />)}
+          </div>
+        ) : <div className="row"><TypeTag type={isCarton(clip) ? 'CARTON' : 'PHOTO'} /></div>}
+        {details.length > 0 && <span className="label-sm muted">{details.join(' · ')}</span>}
+      </div>
+      <div className="col" style={{ gap: 0 }}>
+        <button className="icon-btn sm muted" disabled={index === 0} onClick={e => { e.stopPropagation(); onUp() }} aria-label="Monter"><IcUp /></button>
+        <button className="icon-btn sm muted" disabled={index >= count - 1} onClick={e => { e.stopPropagation(); onDown() }} aria-label="Descendre"><IcDown /></button>
+      </div>
+      <button className="icon-btn muted" onClick={e => { e.stopPropagation(); onDelete() }} aria-label="Supprimer"><IcDelete /></button>
+    </div>
+  )
+}
