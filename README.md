@@ -60,7 +60,7 @@ d'un **client OAuth de type « Application Web »**, autorisé pour l'adresse du
    (ou créez-le).
 2. **API et services › Bibliothèque** : cherchez **YouTube Data API v3** › **Activer** (déjà fait si l'appli Android est configurée).
 3. **Google Auth Platform** (écran de consentement OAuth), comme pour Android :
-   * **Branding** : nom de l'application, e-mail d'assistance ; dans **Domaines autorisés**, ajoutez `github.io` ;
+   * **Branding** : nom de l'application, e-mail d'assistance ; dans **Domaines autorisés**, `pbpmedias-source.github.io` (pas `github.io` seul, que Google refuse : c'est un domaine partagé) ;
    * **Audience** : type **Externe**, ajoutez l'adresse Gmail de la chaîne dans **Utilisateurs test** ;
    * **Accès aux données** : champs d'application `.../auth/youtube.upload` et `.../auth/userinfo.email`.
 4. **Clients › Créer un client** › type **Application Web** › nom « Mon Montage Web » :
