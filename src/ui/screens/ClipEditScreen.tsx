@@ -448,17 +448,22 @@ function FramingEditor({ clip }: { clip: Clip }) {
         <div className="row"><span className="grow">Zoom</span><span className="semi">{Math.round(f.zoom * 100)} %</span></div>
         <Slider label="Zoom" value={f.zoom} min={1} max={4} step={0.05} onChange={v => set({ zoom: v })} />
       </div>
-      <div className="grid-2" style={{ gap: 12 }}>
-        <div className="col" style={{ gap: 0 }}>
-          <span className="body-sm muted">Position horizontale</span>
-          <Slider label="Position horizontale" value={f.cx} min={0} max={1} step={0.01} onChange={v => set({ cx: v })} />
-        </div>
-        <div className="col" style={{ gap: 0 }}>
-          <span className="body-sm muted">Position verticale</span>
-          <Slider label="Position verticale" value={f.cy} min={0} max={1} step={0.01} onChange={v => set({ cy: v })} />
-        </div>
-      </div>
-      <p className="body-sm muted" style={{ margin: 0 }}>Quand l'image dépasse du cadre, faites-la glisser dans l'aperçu pour choisir la partie visible.</p>
+      {/* Position : seulement quand l'image dépasse du cadre (zoom au-delà de 100 % ou plein cadre). */}
+      {(f.zoom > 1.001 || f.mode === 'fill') && (
+        <>
+          <div className="grid-2" style={{ gap: 12 }}>
+            <div className="col" style={{ gap: 0 }}>
+              <span className="body-sm muted">Position horizontale</span>
+              <Slider label="Position horizontale" value={f.cx} min={0} max={1} step={0.01} onChange={v => set({ cx: v })} />
+            </div>
+            <div className="col" style={{ gap: 0 }}>
+              <span className="body-sm muted">Position verticale</span>
+              <Slider label="Position verticale" value={f.cy} min={0} max={1} step={0.01} onChange={v => set({ cy: v })} />
+            </div>
+          </div>
+          <p className="body-sm muted" style={{ margin: 0 }}>Faites glisser l'image dans l'aperçu pour choisir la partie visible.</p>
+        </>
+      )}
       {!isDefaultFraming(f) && <button className="btn-text" style={{ alignSelf: 'flex-start' }} onClick={() => store.setClipFraming(clip.id, DEFAULT_FRAMING)}>Réinitialiser le cadrage</button>}
     </div>
   )
