@@ -90,7 +90,10 @@ async function canDecode(codec: string, width: number, height: number): Promise<
 function codecProblem(codec: string): string {
   const c = codec.toLowerCase()
   if (c.startsWith('hvc1') || c.startsWith('hev1')) {
-    return "vidéo en HEVC (H.265), format que ce navigateur ne sait pas lire. Ouvrez l'appli dans Chrome à jour (ou Safari sur iPhone/Mac), ou réglez l'appareil photo du téléphone sur « Plus compatible » / H.264."
+    // hvc1.2.* = profil « Main 10 » : vidéo 10 bits, en pratique la vidéo HDR (HDR10+) des téléphones.
+    const hdr = /^(hvc1|hev1)\.2\./.test(c)
+    return (hdr ? 'vidéo HDR (HEVC 10 bits, « HDR10+ »)' : 'vidéo en HEVC (H.265)') +
+      ", format que ce navigateur ne sait pas lire. Pour les prochaines vidéos, réglez l'appareil photo : sur Samsung, ⚙ › Options vidéo avancées › désactivez « Vidéos HDR10+ » et « Vidéos haute efficacité » ; sur iPhone, Réglages › Appareil photo › Formats › « Le plus compatible »."
   }
   if (c.startsWith('dvh1') || c.startsWith('dvhe')) {
     return "vidéo en Dolby Vision, format que ce navigateur ne sait pas lire. Désactivez la vidéo HDR / Dolby Vision dans l'appareil photo, ou utilisez Safari."
