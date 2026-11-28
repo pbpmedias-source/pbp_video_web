@@ -45,6 +45,8 @@ export interface GisOAuth2 {
     error_callback?: (e: GisErrorObject) => void
     prompt?: string
     login_hint?: string
+    /** false : ne pas cumuler avec les accès déjà accordés (Google refuse YouTube + Drive dans une même demande). */
+    include_granted_scopes?: boolean
   }): GisTokenClient
   hasGrantedAllScopes(r: GisTokenResponse, ...scopes: string[]): boolean
   revoke(token: string, done?: () => void): void
@@ -131,6 +133,7 @@ function requestToken(prompt: '' | 'consent' | 'select_account'): Promise<string
         client = oauth2.initTokenClient({
           client_id: clientId,
           scope: SCOPES.join(' '),
+          include_granted_scopes: false,
           callback: r => {
             if (r.error || !r.access_token) {
               reject(new AuthError(r.error || 'unknown', r.error_description))

@@ -24,6 +24,8 @@ export async function driveToken(): Promise<string> {
     const client = oauth2.initTokenClient({
       client_id: clientId,
       scope: SCOPE,
+      // Demande séparée : Google refuse de cumuler drive.file avec youtube.upload déjà accordé.
+      include_granted_scopes: false,
       callback: r => {
         if (r.error || !r.access_token) { reject(new AuthError(r.error || 'unknown', r.error_description)); return }
         if (!oauth2.hasGrantedAllScopes(r, SCOPE)) { reject(new AuthError('drive_scope_missing')); return }
