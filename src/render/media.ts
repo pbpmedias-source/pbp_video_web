@@ -55,6 +55,39 @@ export function guessKind(file: File): 'video' | 'image' | null {
   return null
 }
 
+/** Reconnaît le format d'après les premiers octets du fichier (signature), quand ni le type ni l'extension ne le disent. */
+async function sniff(file: Blob): Promise<{ kind: 'video' | 'image'; type: string } | null> {
+  const b = new Uint8Array(await file.slice(0, 32).arrayBuffer())
+  const ascii = (from: number, to: number) => String.fromCharCode(...b.subarray(from, to))
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { kind: 'image', type: 'image/jpeg' }
+  if (b[0] === 0x89 && ascii(1, 4) === 'PNG') return { kind: 'image', type: 'image/png' }
+  if (ascii(0, 3) === 'GIF') return { kind: 'image', type: 'image/gif' }
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return { kind: 'image', type: 'image/webp' }
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 11) === 'AVI') return { kind: 'video', type: 'video/x-msvideo' }
+  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return { kind: 'video', type: 'video/webm' }
+  if (ascii(4, 8) === 'ftyp') {
+    // Même conteneur pour les photos HEIC/AVIF et les vidéos MP4/MOV : la « marque » les distingue.
+    const brand = ascii(8, 12)
+    if (/^(heic|heix|hevc|heim|heis|mif1|msf1|avif|avis)$/.test(brand)) return { kind: 'image', type: brand.startsWith('avi') ? 'image/avif' : 'image/heic' }
+    return { kind: 'video', type: brand.startsWith('qt') ? 'video/quicktime' : 'video/mp4' }
+  }
+  return null
+}
+
+/**
+ * Photo ou vidéo, avec un fichier dont le type est renseigné. Le sélecteur de photos d'Android fournit parfois
+ * des fichiers sans type ni extension (« 1000012345 ») : on reconnaît alors le format à sa signature.
+ */
+export async function identifyMedia(file: File): Promise<{ kind: 'video' | 'image'; file: File } | null> {
+  const known = guessKind(file)
+  if (known && file.type) return { kind: known, file }
+  const s = await sniff(file).catch(() => null)
+  const kind = known ?? s?.kind ?? null
+  if (!kind) return null
+  const type = file.type || s?.type || (kind === 'video' ? 'video/mp4' : 'image/jpeg')
+  return { kind, file: new File([file], file.name, { type, lastModified: file.lastModified }) }
+}
+
 /** Durée, dimensions et codec d'un MP4/MOV, lus dans l'en-tête sans décoder l'image ; null si ce n'est pas un MP4/MOV. */
 async function mp4Info(blob: Blob): Promise<{ durationMs: number; width: number; height: number; codec: string } | null> {
   const moov = await readMoov(blob)

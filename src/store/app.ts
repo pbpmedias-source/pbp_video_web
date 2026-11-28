@@ -6,7 +6,7 @@ import type { BrandKit, Branding, Caption, Framing, CardStyle, Clip, ClipType, E
 import { brandingDefaultKit, clipSpeed, hasMedia as clipHasMedia, INTERVIEW_THRESHOLD_MS, isVideo, kitFor, newClip, newProject, nextId, uuid } from '../model/model'
 import * as db from './db'
 import { planTimeline } from '../render/timeline'
-import { guessKind, MediaImportError, probeImageFile, probeMedia, probeVideoFile } from '../render/media'
+import { identifyMedia, MediaImportError, probeImageFile, probeMedia, probeVideoFile } from '../render/media'
 import type { OutputSpec } from '../render/renderer'
 import { EXPORT_SPEC, PREVIEW_SPEC, renderProject, describeError } from '../render/renderer'
 
@@ -188,8 +188,10 @@ class AppStore {
     this.set({ busy: false })
   }
 
-  private async buildClip(file: File): Promise<Clip> {
-    const kind = guessKind(file)
+  private async buildClip(original: File): Promise<Clip> {
+    const id = await identifyMedia(original)
+    const kind = id?.kind ?? null
+    const file = id?.file ?? original
     if (kind === 'video') {
       const info = await probeVideoFile(file)
       const d = info.durationMs
