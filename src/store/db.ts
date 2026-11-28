@@ -78,10 +78,22 @@ export const setSetting = (key: string, value: unknown) => run<IDBValidKey>(SETT
 
 export async function putMedia(blob: Blob, name: string): Promise<string> {
   const id = uuid()
-  await run<IDBValidKey>(MEDIA, 'readwrite', s => s.put(blob, id))
+  try {
+    await run<IDBValidKey>(MEDIA, 'readwrite', s => s.put(blob, id))
+  } catch (e) {
+    // Fichier fourni par le sélecteur Android (lien vers la galerie) que la base ne sait pas recopier :
+    // on le lit entièrement en mémoire, puis on enregistre cette copie.
+    if (isQuotaError(e)) throw e
+    const copy = new Blob([await blob.arrayBuffer()], { type: blob.type })
+    await run<IDBValidKey>(MEDIA, 'readwrite', s => s.put(copy, id))
+    blob = copy
+  }
   await run<IDBValidKey>(MEDIA_META, 'readwrite', s => s.put({ id, name, type: blob.type, size: blob.size, addedAt: Date.now() } satisfies MediaMeta))
   return id
 }
+
+export const isQuotaError = (e: unknown) =>
+  e instanceof DOMException && (e.name === 'QuotaExceededError' || /quota|space/i.test(e.message))
 
 const blobCache = new Map<string, Blob>()
 
@@ -121,7 +133,7 @@ export async function mediaUrl(id: string): Promise<string | null> {
 }
 
 /** Supprime les médias que plus aucun projet ni aucune charte n'utilise. */
-export async function collectGarbage() {
+export async function collectGarbage(minAgeMs = 0) {
   const [projects, branding, metas] = await Promise.all([loadAllProjects(), loadBranding(), allMediaMeta()])
   const used = new Set<string>()
   for (const p of projects) {
@@ -131,7 +143,8 @@ export async function collectGarbage() {
     if (p.lastExport) used.add(p.lastExport.exportMediaId)
   }
   branding.kits.forEach(k => k.logoMediaId && used.add(k.logoMediaId))
-  for (const m of metas) if (!used.has(m.id)) await deleteMedia(m.id)
+  // minAgeMs : épargne les fichiers tout juste importés (projet ouvert pas encore enregistré).
+  for (const m of metas) if (!used.has(m.id) && Date.now() - m.addedAt >= minAgeMs) await deleteMedia(m.id)
 }
 
 /** Demande au navigateur de ne pas effacer les données du site quand l'espace manque. */

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import type { BrandKit, EndCard, TitleCard } from '../../model/model'
 import { defaultKit } from '../../model/model'
 import { store, useApp } from '../../store/app'
-import { putMedia } from '../../store/db'
+import { putMedia, storageEstimate } from '../../store/db'
 import { dominantColors, drawCaptionPreview, drawEndCard, drawTitleCard, kitColors } from '../../render/painter'
 import { Dialog, FilePickButton, TopBar } from '../components/common'
 import { PainterCanvas, useImageBitmap, useLogoUrl } from '../components/painted'
@@ -33,6 +33,7 @@ export function SettingsScreen({ onBack, onEditKit, onYouTube }: { onBack: () =>
         ))}
         <button className="btn lg block" onClick={() => onEditKit(store.newKit())}><IcAdd /> Nouvelle charte</button>
         <hr className="divider" style={{ margin: '12px 0 4px' }} />
+        <StorageCard />
         <button className="card" onClick={onYouTube}>
           <div className="icon-tile" style={{ width: 40, height: 40, background: '#2A3550', color: 'var(--link)' }}>▶</div>
           <div className="col grow" style={{ gap: 0 }}>
@@ -198,6 +199,22 @@ function ColorRow({ label, usage, value, logoColors, onChange }: { label: string
           )
         })}
       </div>
+    </div>
+  )
+}
+
+/** Espace occupé par les projets dans le navigateur (médias copiés et vidéos exportées). */
+function StorageCard() {
+  const [est, setEst] = useState<{ usage: number; quota: number } | null>(null)
+  useEffect(() => { void storageEstimate().then(setEst) }, [])
+  if (!est || !est.quota) return null
+  const pct = Math.min(100, (est.usage / est.quota) * 100)
+  const mo = (n: number) => (n >= 1e9 ? `${(n / 1e9).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Go` : `${Math.round(n / 1e6)} Mo`)
+  return (
+    <div className="card column" style={{ gap: 8 }}>
+      <div className="row"><span className="body-lg semi grow">Stockage de l'appli</span><span className="body-sm muted">{mo(est.usage)} / {mo(est.quota)}</span></div>
+      <div className="progress"><div style={{ width: `${pct}%`, background: pct > 85 ? 'var(--error)' : undefined }} /></div>
+      <span className="body-sm muted">Photos, vidéos et exports copiés dans le navigateur. Pour libérer de la place : supprimez les projets terminés (après avoir téléchargé ou publié leur vidéo).</span>
     </div>
   )
 }

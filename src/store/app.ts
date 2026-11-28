@@ -36,6 +36,21 @@ export interface AppState {
 
 type Listener = () => void
 
+/** Explication lisible d'une erreur imprévue à l'import (au lieu d'un simple « fichier illisible »). */
+async function describeImportError(e: unknown): Promise<string> {
+  const name = e instanceof Error ? e.name : ''
+  if (db.isQuotaError(e)) {
+    const est = await db.storageEstimate()
+    const used = est ? ` (${Math.round(est.usage / 1e6)} Mo utilisés sur ${Math.round(est.quota / 1e6)} Mo)` : ''
+    return `espace de stockage de l'appli plein${used}. Supprimez d'anciens projets (leurs vidéos exportées sont libérées), puis réessayez.`
+  }
+  if (name === 'NotReadableError' || name === 'NotFoundError') {
+    return "fichier inaccessible : il est peut-être encore dans le cloud (Google Photos). Ouvrez-le une fois dans la galerie pour le télécharger sur le téléphone, puis réessayez."
+  }
+  const detail = e instanceof Error ? `${e.name}${e.message ? ` : ${e.message}` : ''}` : String(e)
+  return `fichier illisible (${detail}).`
+}
+
 class AppStore {
   private state: AppState = {
     ready: false, projects: [], project: newProject(), branding: { kits: [], defaultKitId: '' }, busy: false,
@@ -55,6 +70,8 @@ class AppStore {
       this.set({ branding, ready: true })
       await this.refreshProjects()
       void db.requestPersistence()
+      // Libère les fichiers que plus aucun projet ni aucune charte n'utilise (anciens exports, médias retirés).
+      void db.collectGarbage(10 * 60_000).catch(() => undefined)
     })()
   }
 
@@ -179,7 +196,7 @@ class AppStore {
         clips.push(await this.buildClip(f))
       } catch (e) {
         console.warn('Média ignoré', f.name, f.type, e)
-        problems.push(`« ${f.name} » : ${e instanceof MediaImportError ? e.message : 'fichier illisible.'}`)
+        problems.push(`« ${f.name} » : ${e instanceof MediaImportError ? e.message : await describeImportError(e)}`)
       }
     }
     this.updateProject(p => ({ ...p, clips: [...p.clips, ...clips] }))
