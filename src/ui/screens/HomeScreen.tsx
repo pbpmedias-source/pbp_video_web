@@ -6,11 +6,13 @@ import { store, useApp } from '../../store/app'
 import { planTimeline } from '../../render/timeline'
 import { briefStatus } from '../../article/brief'
 import { DurationBadge, IconTile, MediaThumbnail, Progress, RenameDialog, TopBar, TypeTag } from '../components/common'
-import { IcAdd, IcDelete, IcDown, IcLines, IcMusic, IcTitle, IcTransition, IcUp } from '../icons'
+import { IcAdd, IcDelete, IcDown, IcLines, IcMusic, IcTitle, IcTransition, IcUp, IcYouTube } from '../icons'
+import { useUploadState } from '../../youtube/upload'
+import { relative } from '../components/common'
 
 export function HomeScreen(p: {
   onEditClip: (id: number) => void; onEditTitle: () => void; onEditEnd: () => void; onMusic: () => void
-  onTransitions: () => void; onArticle: () => void; onPreview: () => void; onExport: () => void; onBack: () => void
+  onTransitions: () => void; onArticle: () => void; onYouTube: () => void; onUploadProgress: () => void; onPreview: () => void; onExport: () => void; onBack: () => void
 }) {
   const project = useApp(s => s.project)
   const busy = useApp(s => s.busy)
@@ -63,6 +65,7 @@ export function HomeScreen(p: {
           <TileCard icon={<IcTransition size={18} />} bg="#2A3550" tint="var(--link)" title="Transitions"
             subtitle={transitionLabel(project.transition.style)} onClick={p.onTransitions} />
         </div>
+        <YouTubeCard hasClips={hasClips} onPublish={p.onYouTube} onExport={p.onExport} onProgress={p.onUploadProgress} />
         <SectionCard icon={<IcLines size={20} />} title="Fiche article"
           subtitle={briefStatus(project.article) === 'envoyee' ? 'Envoyée dans Google Drive · à rédiger par l\'IA'
             : briefStatus(project.article) === 'brouillon' ? 'Brouillon · pas encore envoyée' : "Informations pour l'article du site, pré-remplies avec le montage"}
@@ -135,5 +138,39 @@ function ClipRow({ clip, index, count, onEdit, onUp, onDown, onDelete, onType }:
       </div>
       <button className="icon-btn muted" onClick={e => { e.stopPropagation(); onDelete() }} aria-label="Supprimer"><IcDelete /></button>
     </div>
+  )
+}
+
+/**
+ * Publication YouTube du projet, toujours disponible (fiche article ou non).
+ * Sans export : on exporte d'abord (l'écran d'export propose ensuite « Publier sur YouTube »).
+ */
+function YouTubeCard({ hasClips, onPublish, onExport, onProgress }: { hasClips: boolean; onPublish: () => void; onExport: () => void; onProgress: () => void }) {
+  const project = useApp(s => s.project)
+  const upload = useUploadState(project.id)
+  const exp = project.lastExport
+  let subtitle: string, action: string, onClick: () => void
+  if (upload.kind === 'running' || upload.kind === 'waitingNetwork') {
+    const pct = upload.kind === 'running' && upload.total > 0 ? ` · ${Math.floor((upload.sent / upload.total) * 100)} %` : ''
+    subtitle = upload.kind === 'waitingNetwork' ? 'Envoi en attente du réseau' : `Envoi en cours${pct}`
+    action = 'Suivre'; onClick = onProgress
+  } else if (upload.kind === 'failed') {
+    subtitle = "L'envoi a échoué : touchez pour le reprendre"; action = 'Reprendre'; onClick = onProgress
+  } else if (project.youtube) {
+    subtitle = `En ligne sur YouTube · envoyée ${relative(project.youtube.publishedAt)}`; action = 'Renvoyer'; onClick = exp ? onPublish : onExport
+  } else if (exp) {
+    subtitle = `Vidéo exportée ${relative(exp.exportedAt)} · prête à publier`; action = 'Publier'; onClick = onPublish
+  } else {
+    subtitle = hasClips ? "La vidéo sera d'abord exportée en 1080p, puis publiée" : "Ajoutez des médias pour pouvoir publier"; action = 'Publier'; onClick = onExport
+  }
+  return (
+    <button className="card" onClick={onClick} disabled={!hasClips && !exp} style={!hasClips && !exp ? { opacity: 0.55 } : undefined}>
+      <IconTile icon={<IcYouTube size={20} />} bg="#3A1A1A" tint="#FF8A80" />
+      <div className="col grow" style={{ gap: 0 }}>
+        <span className="body-lg semi">YouTube</span>
+        <span className="body-sm muted">{subtitle}</span>
+      </div>
+      <span className="label-lg link">{action}</span>
+    </button>
   )
 }

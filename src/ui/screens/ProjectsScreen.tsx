@@ -8,7 +8,7 @@ import { IcAdd, IcDelete, IcEdit, IcGrid, IcLines, IcList, IcMore, IcSearch, IcS
 
 const RECENT_COUNT = 4
 
-export function ProjectsScreen({ onOpen, onSettings, onLibrary }: { onOpen: () => void; onSettings: () => void; onLibrary: () => void }) {
+export function ProjectsScreen({ onOpen, onSettings, onLibrary, onYouTube }: { onOpen: () => void; onSettings: () => void; onLibrary: () => void; onYouTube: () => void }) {
   const projects = useApp(s => s.projects)
   const branding = useApp(s => s.branding)
   const ready = useApp(s => s.ready)
@@ -54,7 +54,7 @@ export function ProjectsScreen({ onOpen, onSettings, onLibrary }: { onOpen: () =
           <span className="label-lg link">Modifier</span>
         </button>
       </main>
-      <ProjectMenus menuFor={menuFor} onDismiss={() => setMenuFor(null)} onOpen={onOpen} />
+      <ProjectMenus menuFor={menuFor} onDismiss={() => setMenuFor(null)} onOpen={onOpen} onYouTube={onYouTube} />
     </div>
   )
 }
@@ -113,7 +113,7 @@ function GridProjectCard({ p, onOpen, onMenu }: { p: ProjectSummary; onOpen: () 
 }
 
 /** Options d'un projet (ouvrir, renommer, dupliquer, supprimer) : utilisées par l'accueil et la bibliothèque. */
-export function ProjectMenus({ menuFor, onDismiss, onOpen }: { menuFor: ProjectSummary | null; onDismiss: () => void; onOpen: () => void }) {
+export function ProjectMenus({ menuFor, onDismiss, onOpen, onYouTube }: { menuFor: ProjectSummary | null; onDismiss: () => void; onOpen: () => void; onYouTube?: () => void }) {
   const [renameFor, setRenameFor] = useState<ProjectSummary | null>(null)
   const [deleteFor, setDeleteFor] = useState<ProjectSummary | null>(null)
   const p = menuFor
@@ -129,6 +129,10 @@ export function ProjectMenus({ menuFor, onDismiss, onOpen }: { menuFor: ProjectS
             </div>
           </div>
           <SheetAction icon={<IcLines size={20} />} label="Ouvrir le montage" onClick={async () => { onDismiss(); if (await store.openProject(p.id)) onOpen() }} />
+          {onYouTube && p.clipCount > 0 && (
+            <SheetAction icon={<IcYouTube size={20} />} label={p.lastExport ? 'Publier sur YouTube' : 'Exporter et publier sur YouTube'}
+              onClick={async () => { onDismiss(); if (await store.openProject(p.id)) onYouTube() }} />
+          )}
           <SheetAction icon={<IcEdit size={20} />} label="Renommer" onClick={() => { onDismiss(); setRenameFor(p) }} />
           <SheetAction icon={<IcTransition size={20} />} label="Dupliquer" onClick={() => { onDismiss(); void store.duplicateProject(p.id) }} />
           <hr className="divider" />
@@ -178,7 +182,7 @@ function readPref<T extends string>(key: string, fallback: T): T {
 function writePref(key: string, v: string) { try { sessionStorage.setItem(key, v) } catch { /* sans importance */ } }
 
 /** Tous les projets : recherche, filtres, tri, grille ou liste. */
-export function LibraryScreen({ onBack, onOpen }: { onBack: () => void; onOpen: () => void }) {
+export function LibraryScreen({ onBack, onOpen, onYouTube }: { onBack: () => void; onOpen: () => void; onYouTube: () => void }) {
   const projects = useApp(s => s.projects)
   const [query, setQuery] = useState<string>(() => readPref<string>('lib.q', ''))
   const [filter, setFilter] = useState<LibFilter>(() => readPref('lib.f', 'ALL'))
@@ -238,7 +242,7 @@ export function LibraryScreen({ onBack, onOpen }: { onBack: () => void; onOpen: 
           </div>
         )}
       </main>
-      <ProjectMenus menuFor={menuFor} onDismiss={() => setMenuFor(null)} onOpen={onOpen} />
+      <ProjectMenus menuFor={menuFor} onDismiss={() => setMenuFor(null)} onOpen={onOpen} onYouTube={onYouTube} />
     </div>
   )
 }

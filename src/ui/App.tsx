@@ -44,6 +44,11 @@ export function App() {
   const goHome = () => setScreen(HOME)
   const goProjects = () => { void store.closeProject(); setScreen(PROJECTS) }
   const goYouTube = () => setScreen(connectedEmail() ? { name: 'youtubePublish' } : { name: 'youtubeConnect' })
+  /** Depuis la liste des projets : projet ouvert, puis publication (export d'abord s'il n'y en a pas). */
+  const publishOpened = () => {
+    if (store.get().project.lastExport) goYouTube()
+    else { store.startExport(); setScreen({ name: 'export' }) }
+  }
 
   /** Écran parent (retour système), comme le BackHandler Android. */
   const parentOf = (s: Screen): Screen | null => {
@@ -88,8 +93,8 @@ export function App() {
   const s = screen
   return (
     <>
-      {s.name === 'projects' && <ProjectsScreen onOpen={goHome} onSettings={() => setScreen({ name: 'settings' })} onLibrary={() => setScreen({ name: 'library' })} />}
-      {s.name === 'library' && <LibraryScreen onBack={() => setScreen(PROJECTS)} onOpen={goHome} />}
+      {s.name === 'projects' && <ProjectsScreen onOpen={goHome} onSettings={() => setScreen({ name: 'settings' })} onLibrary={() => setScreen({ name: 'library' })} onYouTube={publishOpened} />}
+      {s.name === 'library' && <LibraryScreen onBack={() => setScreen(PROJECTS)} onOpen={goHome} onYouTube={publishOpened} />}
       {s.name === 'settings' && <SettingsScreen onBack={() => setScreen(PROJECTS)} onEditKit={id => setScreen({ name: 'kitEditor', kitId: id })} onYouTube={() => setScreen({ name: 'youtubeConnect', from: { name: 'settings' } })} />}
       {s.name === 'kitEditor' && <KitEditorScreen kitId={s.kitId} onBack={() => setScreen({ name: 'settings' })} />}
       {s.name === 'home' && (
@@ -100,6 +105,8 @@ export function App() {
           onMusic={() => setScreen({ name: 'music' })}
           onTransitions={() => setScreen({ name: 'transitions' })}
           onArticle={() => setScreen({ name: 'article' })}
+          onYouTube={goYouTube}
+          onUploadProgress={() => setScreen({ name: 'youtubeUpload' })}
           onPreview={() => setScreen({ name: 'preview' })}
           onExport={() => { store.startExport(); setScreen({ name: 'export' }) }}
           onBack={goProjects}
