@@ -4,7 +4,7 @@
 
 import { ArrayBufferTarget, FileSystemWritableFileStreamTarget, Muxer } from 'mp4-muxer'
 import type { Branding, Project } from '../model/model'
-import { clipFraming, framedRect, hasMedia as clipHasMedia, kitFor } from '../model/model'
+import { clipFraming, clipSourceVolume, framedRect, hasMedia as clipHasMedia, kitFor } from '../model/model'
 import { timeStretch } from './timeStretch'
 import * as db from '../store/db'
 import type { KitColors } from './painter'
@@ -356,7 +356,7 @@ async function drawBase(ctx: Ctx, item: TimelineItem, still: Map<string, Canvas>
 /**
  * Piste son finale (stéréo 48 kHz) : voix des interviews (avec fondus des transitions et anti-clics)
  * + musique répétée sur toute la durée, pilotée par la courbe de volume (coupure/sourdine pendant les interviews).
- * Le son d'origine des vidéos d'illustration est coupé, comme dans l'application Android.
+ * Le son d'origine des illustrations est gardé en fond pour l'ambiance (réglable par vidéo, 0 = coupé).
  */
 async function mixAudio(project: Project, items: TimelineItem[], totalMs: number, interviews: [number, number][], check: () => void): Promise<Float32Array[]> {
   const n = Math.max(1, Math.round((totalMs / 1000) * SAMPLE_RATE))
@@ -366,7 +366,10 @@ async function mixAudio(project: Project, items: TimelineItem[], totalMs: number
 
   for (let index = 0; index < count; index++) {
     const item = items[index]
-    if (item.kind !== 'video' || item.clip.type !== 'INTERVIEW') continue
+    // Interviews : voix à 100 %. Illustrations : son d'origine en fond, au niveau d'ambiance choisi (15 % par défaut).
+    if (item.kind !== 'video') continue
+    const volume = clipSourceVolume(item.clip)
+    if (volume <= 0) continue
     let buf = decoded.get(item.clip.mediaId)
     if (buf === undefined) {
       const blob = await db.getMedia(item.clip.mediaId)
@@ -390,7 +393,7 @@ async function mixAudio(project: Project, items: TimelineItem[], totalMs: number
     for (let i = 0; i < len; i++) {
       const s = from + i, d = at + i
       if (s >= src0.length || d >= n) break
-      const g = gain((i / SAMPLE_RATE) * 1000)
+      const g = gain((i / SAMPLE_RATE) * 1000) * volume
       L[d] += src0[s] * g
       R[d] += src1[s] * g
     }

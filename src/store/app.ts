@@ -221,6 +221,10 @@ class AppStore {
       return { ...c, speed, captions: c.captions.map(cap => ({ ...cap, startMs: Math.round(cap.startMs * k), durationMs: Math.max(500, Math.round(cap.durationMs * k)) })) }
     }) }))
   }
+  /** Son d'ambiance d'une illustration (0 à 1) ; `all` : le même niveau pour toutes les illustrations du projet. */
+  setAmbience(id: number, level: number, all = false) {
+    this.updateProject(p => ({ ...p, clips: p.clips.map(c => (c.id === id || (all && c.type === 'ILLUSTRATION') ? { ...c, ambience: level } : c)) }))
+  }
   setClipFraming(id: number, framing: Framing) { this.updateProject(p => ({ ...p, clips: p.clips.map(c => (c.id === id ? { ...c, framing } : c)) })) }
   setCaptions(id: number, captions: Caption[]) { this.updateProject(p => ({ ...p, clips: p.clips.map(c => (c.id === id ? { ...c, captions } : c)) })) }
 

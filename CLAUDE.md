@@ -14,6 +14,7 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   table d'échantillons lue avec mp4box, rotation gérée), repli sur `<video>`.
 - Propres au web : cadrage par média (`Clip.framing`, `framedRect` dans model.ts, partagé aperçu/export) et vitesse des
   vidéos (`Clip.speed`, durées montées = source / vitesse ; son étiré sans changer la hauteur : `render/timeStretch.ts`, WSOLA).
+- Son d'ambiance des illustrations (`Clip.ambience`, absent = 15 %, `clipSourceVolume`) mixé sous la musique.
 - Génériques/cartons/légendes : `render/painter.ts` (port fidèle de Painter.kt, maquette 960×540 × s).
 - Fiche article (`article/brief.ts`, `ui/screens/ArticleScreen.tsx`) : infos pour l'article WordPress rédigé par IA,
   pré-remplies depuis le projet ; envoi Drive (`google/drive.ts`, scope drive.file, dossier « Mon Montage – Articles »,

@@ -1,7 +1,7 @@
 // Édition d'un média : découpe, légendes, logo (portage de ClipEditScreen.kt et TrimEditor.kt) ; édition d'un carton.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Caption, CardStyle, Clip, Framing, Segment } from '../../model/model'
-import { cardStyleLabel, clipFraming, clipSpeed, DEFAULT_FRAMING, editedDurationMs, formatMs, framedRect, isCarton, isDefaultFraming, isVideo, keptSourceMs, kitFor, nextId, SegmentOps, SPEEDS, speedLabel } from '../../model/model'
+import { cardStyleLabel, clipFraming, clipSourceVolume, clipSpeed, DEFAULT_AMBIENCE, DEFAULT_FRAMING, editedDurationMs, formatMs, framedRect, isCarton, isDefaultFraming, isVideo, keptSourceMs, kitFor, nextId, SegmentOps, SPEEDS, speedLabel } from '../../model/model'
 import { store, useApp } from '../../store/app'
 import { mediaUrl } from '../../store/db'
 import type { KitColors } from '../../render/painter'
@@ -39,7 +39,9 @@ export function ClipEditScreen({ clipId, onBack }: { clipId: number; onBack: () 
                   {(['ILLUSTRATION', 'INTERVIEW'] as const).map(t => <TypeTag key={t} type={t} selected={clip.type === t} onClick={() => store.setClipType(clip.id, t)} />)}
                 </div>
                 <p className="body-sm muted" style={{ margin: 0 }}>
-                  {clip.type === 'INTERVIEW' ? "Interview : son d'origine conservé, musique coupée en douceur." : "Illustration : son d'origine coupé, accompagnée par la musique."}
+                  {clip.type === 'INTERVIEW' ? "Interview : son d'origine conservé, musique coupée en douceur."
+                    : clipSourceVolume(clip) > 0 ? `Illustration : accompagnée par la musique, son d'origine gardé en fond (${Math.round(clipSourceVolume(clip) * 100)} %) pour l'ambiance.`
+                      : "Illustration : son d'origine coupé, accompagnée par la musique."}
                 </p>
               </>
             )}
@@ -51,6 +53,7 @@ export function ClipEditScreen({ clipId, onBack }: { clipId: number; onBack: () 
             <p className="body-sm muted" style={{ margin: 0 }}>L'aperçu simule le rendu final : légende façon JT et logo en miniature à leur place réelle.</p>
           </section>
           <section className="col" style={{ gap: 14 }}>
+            {video && clip.type === 'ILLUSTRATION' && <><hr className="divider" /><AmbienceEditor clip={clip} /></>}
             {video && <><hr className="divider" /><SpeedEditor clip={clip} /></>}
             <hr className="divider" />
             <FramingEditor clip={clip} />
@@ -119,15 +122,17 @@ function VideoTrimEditor({ clip, onSegmentsChange, overlay }: { clip: Clip; onSe
   const [playing, setPlaying] = useState(false)
   const [selected, setSelected] = useState(0)
   const speed = clipSpeed(clip)
+  /** Volume du lecteur = volume du son d'origine dans le montage (ambiance pour une illustration). */
+  const volume = clipSourceVolume(clip)
   // Lecture à la vitesse choisie ; la hauteur de la voix est conservée par le navigateur.
   useEffect(() => {
     const v = ref.current
     if (!v) return
-    const apply = () => { v.playbackRate = speed; v.preservesPitch = true }
+    const apply = () => { v.playbackRate = speed; v.preservesPitch = true; v.volume = volume }
     apply()
     v.addEventListener('loadedmetadata', apply)
     return () => v.removeEventListener('loadedmetadata', apply)
-  }, [speed, url])
+  }, [speed, url, volume])
   const sel = Math.min(Math.max(0, selected), Math.max(0, segments.length - 1))
   const segsRef = useRef(segments); segsRef.current = segments
   const cutRef = useRef(cutPreview); cutRef.current = cutPreview
@@ -451,8 +456,34 @@ function SpeedEditor({ clip }: { clip: Clip }) {
         {speed !== 1 && ` (au lieu de ${formatMs(keptSourceMs(clip))})`}.{' '}
         {clip.type === 'INTERVIEW'
           ? 'La voix garde sa hauteur normale ; au-delà de ×1,5 elle devient difficile à comprendre.'
-          : "Illustration : son d'origine coupé, la musique continue normalement."}
+          : "Illustration : la musique continue normalement ; le son d'ambiance suit la vitesse, sans changer de hauteur."}
       </p>
+    </>
+  )
+}
+
+/** Son d'ambiance d'une illustration : le son d'origine reste en fond, sous la musique. */
+function AmbienceEditor({ clip }: { clip: Clip }) {
+  const level = clipSourceVolume(clip)
+  const on = level > 0
+  return (
+    <>
+      <div className="toggle-row" style={{ minHeight: 56 }}>
+        <div className="col grow" style={{ gap: 0 }}>
+          <span className="title-md">Son d'ambiance</span>
+          <span className="body-sm muted">Son d'origine gardé en fond, sous la musique</span>
+        </div>
+        <Switch label="Son d'ambiance" checked={on} onChange={v => store.setAmbience(clip.id, v ? DEFAULT_AMBIENCE : 0)} />
+      </div>
+      {on && (
+        <div className="col" style={{ gap: 0 }}>
+          <div className="row"><span className="grow">Niveau</span><span className="semi">{Math.round(level * 100)} %</span></div>
+          <Slider label="Niveau du son d'ambiance" value={Math.round(level * 100)} min={5} max={50} step={5} onChange={v => store.setAmbience(clip.id, v / 100)} />
+        </div>
+      )}
+      <button className="btn-text" style={{ alignSelf: 'flex-start' }} onClick={() => { store.setAmbience(clip.id, level, true); store.toast(on ? `Ambiance à ${Math.round(level * 100)} % sur toutes les illustrations.` : "Son d'ambiance coupé sur toutes les illustrations.") }}>
+        {on ? `Appliquer ${Math.round(level * 100)} % à toutes les illustrations` : "Couper l'ambiance de toutes les illustrations"}
+      </button>
     </>
   )
 }

@@ -36,6 +36,8 @@ export interface Clip {
   cartonQuote: boolean
   /** Vitesse de lecture d'une vidéo (1 = normale). Absente dans les projets anciens. */
   speed?: number
+  /** Illustration : niveau du son d'origine gardé en fond pour l'ambiance (0 = coupé). Absent = 15 %. */
+  ambience?: number
   /** Cadrage d'une photo ou d'une vidéo dans le cadre 16:9. Absent = image entière. */
   framing?: Framing
 }
@@ -59,6 +61,11 @@ export function framedRect(sw: number, sh: number, W: number, H: number, f: Fram
     size <= frame ? (frame - size) / 2 : Math.min(0, Math.max(frame - size, frame / 2 - c * size))
   return { dx: place(dw, W, f.cx), dy: place(dh, H, f.cy), dw, dh }
 }
+
+export const DEFAULT_AMBIENCE = 0.15
+/** Volume du son d'origine d'une vidéo dans le montage : 100 % pour une interview, ambiance pour une illustration. */
+export const clipSourceVolume = (c: Clip) =>
+  c.type === 'INTERVIEW' ? 1 : c.type === 'ILLUSTRATION' ? Math.min(1, Math.max(0, c.ambience ?? DEFAULT_AMBIENCE)) : 0
 
 export const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
 export const clipSpeed = (c: Clip) => (isVideo(c) && c.speed && c.speed > 0 ? c.speed : 1)
