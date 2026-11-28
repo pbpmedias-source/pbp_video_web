@@ -108,7 +108,8 @@ Principaux champs du JSON : `sujet`, `angle`, `faits`, `date`, `lieu`, `personne
 
 ### Rédaction automatique (Claude → brouillon WordPress)
 
-Bouton **« Rédiger l'article et créer le brouillon WordPress »** dans la Fiche article : Claude rédige l'article
+Bouton **« Publier sur YouTube, puis rédiger l'article »** dans la Fiche article : la vidéo est exportée et envoyée
+sur YouTube (non répertoriée) si besoin, son lien est inscrit dans la fiche, puis Claude rédige l'article
 (profils PBP Actu, Terrain, Agenda), un Google Doc est écrit à côté de la fiche et un **brouillon** est créé dans
 WordPress. Mise en place : [`automation/README.md`](automation/README.md) (programme Google Apps Script, clés gardées
 hors de l'appli).

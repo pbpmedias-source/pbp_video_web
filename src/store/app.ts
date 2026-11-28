@@ -99,6 +99,12 @@ class AppStore {
     this.brandTimer = window.setTimeout(() => { void db.saveBranding(this.state.branding) }, 400)
   }
 
+  /** Enregistre tout de suite le projet ouvert (sans attendre l'enregistrement automatique). */
+  async flushSave() {
+    clearTimeout(this.saveTimer)
+    if (this.editing) await db.saveProject({ ...this.state.project, updatedAt: Date.now() })
+  }
+
   toast(text: string) { this.set({ message: { id: Date.now(), text } }) }
   clearMessage() { this.set({ message: null }) }
 

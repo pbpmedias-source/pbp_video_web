@@ -8,7 +8,11 @@ import { store, useApp } from '../../store/app'
 import { describeDriveError, docUrl, folderUrl, sendBriefToDrive } from '../../google/drive'
 import { prepareAuth } from '../../youtube/auth'
 import type { RedactionConfig } from '../../automation/redaction'
-import { getRedactionConfig, requestArticle } from '../../automation/redaction'
+import { getRedactionConfig } from '../../automation/redaction'
+import type { PipelineProgress, PipelineStep } from '../../article/pipeline'
+import { needsYouTube, NeedsAuth, runPipeline } from '../../article/pipeline'
+import { AuthError, connect, connectedEmail, describeAuthError, getAccessToken, hasYouTubeToken } from '../../youtube/auth'
+import { driveToken, hasDriveToken } from '../../google/drive'
 import { Field, TopBar } from '../components/common'
 import { IcAdd, IcCheck, IcCopy, IcDelete } from '../icons'
 
@@ -25,8 +29,17 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const [showMissing, setShowMissing] = useState(false)
   const [config, setConfig] = useState<RedactionConfig | null>(null)
-  const [redacting, setRedacting] = useState<null | 'drive' | 'writing'>(null)
+  const [progress, setProgress] = useState<PipelineProgress | null>(null)
+  const [awaitingAuth, setAwaitingAuth] = useState<null | 'youtube' | 'drive'>(null)
+  const redacting = progress !== null
   useEffect(() => { void getRedactionConfig().then(setConfig) }, [])
+  // Fermer la page interromprait l'export, l'envoi YouTube ou la rédaction : le navigateur demande confirmation.
+  useEffect(() => {
+    if (!progress) return
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', h)
+    return () => window.removeEventListener('beforeunload', h)
+  }, [progress])
   if (!b) return null
   const set = (patch: Partial<ArticleBrief>) => store.setArticle({ ...b, ...patch })
   const missing = missingFields(b)
@@ -48,19 +61,28 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
     setSending(true)
     try { if (await pushToDrive()) store.toast('Fiche envoyée dans Google Drive.') } finally { setSending(false) }
   }
-  /** Fiche envoyée dans Drive, puis rédaction par Claude et brouillon WordPress (programme Apps Script). */
-  const redact = async () => {
+  /**
+   * Chaîne complète : export et envoi YouTube (non répertoriée) si besoin, lien dans la fiche, fiche dans Drive,
+   * rédaction et brouillon WordPress. La première autorisation Google manquante est demandée tout de suite
+   * (le navigateur n'en accepte qu'une par appui) ; une autre éventuelle le sera par « Autoriser … et continuer ».
+   */
+  const redact = async (authFirst?: 'youtube' | 'drive') => {
     if (!config) return
-    setRedacting('drive')
+    setShowMissing(true)
+    if (missing.length) { setError(`À compléter avant la rédaction : ${missing.join(' et ')}.`); return }
+    setError(null); setAwaitingAuth(null)
+    setProgress({ step: needsYouTube() ? (project.lastExport ? 'youtube' : 'export') : 'drive', pct: null })
     try {
-      const next = await pushToDrive()
-      if (!next?.drive) return
-      setRedacting('writing')
-      const r = await requestArticle(config, next.drive.jsonId)
-      store.setArticle({ ...next, redaction: { title: r.title, profile: r.profile, docUrl: r.docUrl, wpEditUrl: r.wpEditUrl, wpError: r.wpError, missing: r.missing ?? [], at: Date.now() } })
-      store.toast(r.wpEditUrl ? 'Article rédigé : brouillon créé dans WordPress.' : 'Article rédigé dans Google Drive.')
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
-    finally { setRedacting(null) }
+      // Une seule fenêtre Google par appui : celle dont la chaîne aura besoin en premier.
+      const first = authFirst ?? (needsYouTube() && !hasYouTubeToken() ? 'youtube' : !hasDriveToken() ? 'drive' : null)
+      if (first === 'youtube') { if (connectedEmail()) await getAccessToken(true); else await connect() }
+      if (first === 'drive') await driveToken()
+      const r = await runPipeline(config, setProgress)
+      store.toast(r.wpEditUrl ? 'Vidéo sur YouTube et brouillon créé dans WordPress.' : 'Article rédigé dans Google Drive.')
+    } catch (e) {
+      if (e instanceof NeedsAuth) setAwaitingAuth(e.service)
+      else setError(e instanceof AuthError ? describeAuthError(e) : e instanceof Error ? e.message : String(e))
+    } finally { setProgress(null) }
   }
   const copy = async () => {
     try { await navigator.clipboard.writeText(briefMarkdown(b, project)); store.toast('Fiche copiée : collez-la dans votre IA.') }
@@ -148,10 +170,20 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
             )}
             {config ? (
               <>
-                <button className="btn lg block" disabled={!!redacting || sending} onClick={() => void redact()}>
-                  {redacting === 'drive' ? 'Envoi de la fiche…' : redacting === 'writing' ? 'Rédaction par Claude… (1 à 3 min)' : b.redaction ? "Rédiger à nouveau l'article (brouillon WordPress)" : "Rédiger l'article et créer le brouillon WordPress"}
-                </button>
-                {redacting === 'writing' && <><div className="progress indeterminate"><div /></div><span className="body-sm muted">Gardez cette page ouverte. Le brouillon reste en brouillon : rien n'est publié sans vous.</span></>}
+                {awaitingAuth ? (
+                  <div className="notice info" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <span>{awaitingAuth === 'youtube' ? "Une autorisation YouTube est nécessaire pour envoyer la vidéo." : 'Une autorisation Google Drive est nécessaire pour envoyer la fiche.'} La suite reprend automatiquement.</span>
+                    <button className="btn block" onClick={() => void redact(awaitingAuth)}>{awaitingAuth === 'youtube' ? 'Autoriser YouTube et continuer' : 'Autoriser Google Drive et continuer'}</button>
+                  </div>
+                ) : (
+                  <button className="btn lg block" disabled={redacting || sending} onClick={() => void redact()}>
+                    {redacting ? 'Traitement en cours…' : b.redaction ? "Rédiger à nouveau l'article (brouillon WordPress)" : needsYouTube() ? 'Publier sur YouTube, puis rédiger l\'article' : "Rédiger l'article et créer le brouillon WordPress"}
+                  </button>
+                )}
+                {!redacting && !awaitingAuth && needsYouTube() && (
+                  <span className="body-sm muted">La vidéo sera {project.lastExport ? '' : 'exportée puis '}envoyée sur YouTube en non répertoriée ; son lien sera intégré à l'article.</span>
+                )}
+                {progress && <PipelineSteps progress={progress} withYouTube={progress.step === 'export' || progress.step === 'youtube' || !!project.youtube} withExport={progress.step === 'export'} />}
                 <button className="btn-outline block" disabled={sending || !!redacting} onClick={() => void send()}>
                   {sending ? 'Envoi…' : b.drive ? <><IcCheck size={18} /> Mettre à jour la fiche dans Google Drive</> : 'Envoyer seulement la fiche dans Google Drive'}
                 </button>
@@ -212,6 +244,39 @@ function QuoteCard({ quote, onChange, onDelete }: { quote: BriefQuote; onChange:
       <TextArea label="Citation, mot pour mot" rows={2} value={quote.text} onChange={v => onChange({ ...quote, text: v })} />
       <TextInput label="Auteur" value={quote.author} onChange={v => onChange({ ...quote, author: v })} />
       <button className="btn-text" style={{ alignSelf: 'flex-start' }} onClick={onDelete}><IcDelete size={18} /> Retirer</button>
+    </div>
+  )
+}
+
+const STEP_LABELS: Record<PipelineStep, string> = {
+  export: 'Export de la vidéo (1080p)',
+  youtube: 'Envoi sur YouTube (non répertoriée)',
+  drive: 'Fiche et lien vidéo dans Google Drive',
+  writing: 'Rédaction par Claude et brouillon WordPress',
+}
+
+/** Étapes de la chaîne, avec la progression de l'étape en cours. */
+function PipelineSteps({ progress, withYouTube, withExport }: { progress: PipelineProgress; withYouTube: boolean; withExport: boolean }) {
+  const steps: PipelineStep[] = [...(withExport ? ['export' as const] : []), ...(withYouTube ? ['youtube' as const] : []), 'drive', 'writing']
+  const current = steps.indexOf(progress.step)
+  return (
+    <div className="card column" style={{ padding: '8px 14px', gap: 0 }}>
+      {steps.map((st, i) => {
+        const status = i < current ? 2 : i === current ? 1 : 0
+        return (
+          <div key={st} className="col" style={{ gap: 4, padding: '8px 0' }}>
+            <div className="row" style={{ gap: 10 }}>
+              {status === 2
+                ? <span style={{ width: 22, height: 22, borderRadius: 11, background: 'var(--success)', color: '#0B1F18', display: 'grid', placeItems: 'center', flex: 'none' }}><IcCheck size={14} /></span>
+                : <span style={{ width: 22, height: 22, borderRadius: 11, border: status === 1 ? '3px solid var(--accent)' : '2px solid var(--outline)', flex: 'none' }} />}
+              <span className="body-md grow" style={{ color: status === 0 ? 'var(--muted)' : 'var(--ink)', fontWeight: status === 1 ? 600 : 400 }}>{STEP_LABELS[st]}</span>
+              {status === 1 && progress.pct !== null && <span className="body-sm muted">{progress.pct} %</span>}
+            </div>
+            {status === 1 && <div className={`progress${progress.pct === null ? ' indeterminate' : ''}`}><div style={{ width: `${progress.pct ?? 0}%` }} /></div>}
+          </div>
+        )
+      })}
+      <span className="body-sm muted" style={{ padding: '4px 0 8px' }}>Gardez cette page ouverte. Rien n'est publié sur le site sans vous : l'article reste en brouillon.</span>
     </div>
   )
 }

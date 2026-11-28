@@ -60,7 +60,12 @@ Le message doit indiquer « Connecté : Claude et WordPress sont prêts ».
 
 ## Utilisation
 Fiche article d'un projet › complétez au moins le sujet et les faits › choisissez un **profil de rédaction**
-(ou Automatique) › **Rédiger l'article et créer le brouillon WordPress**. Comptez 1 à 3 minutes.
+(ou Automatique) › **Publier sur YouTube, puis rédiger l'article** (ou **Rédiger l'article…** si la vidéo est déjà sur YouTube).
+
+L'appli enchaîne : export de la vidéo (s'il n'y en a pas) › envoi sur YouTube en **non répertoriée** (si elle n'y est
+pas déjà) › lien YouTube inscrit dans la fiche › fiche dans Drive › rédaction et brouillon WordPress avec la vidéo intégrée.
+Le navigateur n'ouvre qu'une fenêtre Google par appui : si YouTube et Drive demandent chacun une autorisation, l'appli
+s'arrête sur **« Autoriser … et continuer »** (un appui) puis reprend où elle en était. Gardez la page ouverte.
 Le résultat affiche les liens **Ouvrir le brouillon WordPress** et **Article (Google Doc)**, et ce qui manquait dans la fiche.
 
 ## Modifier la ligne éditoriale

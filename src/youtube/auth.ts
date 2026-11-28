@@ -121,6 +121,8 @@ let token: { value: string; expiresAt: number } | null = null
 let pending: Promise<string> | null = null
 
 const validToken = () => (token && Date.now() < token.expiresAt - EXPIRY_MARGIN_MS ? token.value : null)
+/** Un jeton YouTube valide est-il déjà en mémoire (aucune fenêtre Google nécessaire) ? */
+export const hasYouTubeToken = () => validToken() !== null
 
 function requestToken(prompt: '' | 'consent' | 'select_account'): Promise<string> {
   if (pending) return pending

@@ -13,6 +13,8 @@ const API = 'https://www.googleapis.com/drive/v3/files'
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files'
 
 let token: { value: string; expiresAt: number } | null = null
+/** Un jeton Drive valide est-il déjà en mémoire (aucune fenêtre Google nécessaire) ? */
+export const hasDriveToken = () => !!token && Date.now() < token.expiresAt - 60_000
 
 /** Jeton Drive (à appeler depuis un clic : une fenêtre Google peut s'ouvrir). */
 export async function driveToken(): Promise<string> {
