@@ -45,7 +45,7 @@ async function describeImportError(e: unknown): Promise<string> {
     return `espace de stockage de l'appli plein${used}. Supprimez d'anciens projets (leurs vidéos exportées sont libérées), puis réessayez.`
   }
   if (name === 'NotReadableError' || name === 'NotFoundError') {
-    return "fichier inaccessible : il est peut-être encore dans le cloud (Google Photos). Ouvrez-le une fois dans la galerie pour le télécharger sur le téléphone, puis réessayez."
+    return "fichier inaccessible depuis la galerie. Ajoutez-le par « Ajouter des médias › Fichiers du téléphone » (dossier DCIM › Camera), qui transmet le fichier d'origine. S'il est encore dans le cloud (Google Photos), ouvrez-le d'abord une fois dans la galerie."
   }
   const detail = e instanceof Error ? `${e.name}${e.message ? ` : ${e.message}` : ''}` : String(e)
   return `fichier illisible (${detail}).`

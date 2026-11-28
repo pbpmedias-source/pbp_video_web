@@ -5,10 +5,13 @@ import { cardStyleLabel, clipFraming, clipSourceVolume, clipSpeed, editedDuratio
 import { store, useApp } from '../../store/app'
 import { planTimeline } from '../../render/timeline'
 import { briefStatus } from '../../article/brief'
-import { DurationBadge, IconTile, MediaThumbnail, Progress, RenameDialog, TopBar, TypeTag } from '../components/common'
-import { IcAdd, IcDelete, IcDown, IcLines, IcMusic, IcTitle, IcTransition, IcUp, IcYouTube } from '../icons'
+import { BottomSheet, SheetAction, DurationBadge, IconTile, MediaThumbnail, Progress, RenameDialog, TopBar, TypeTag } from '../components/common'
+import { IcAdd, IcDelete, IcDown, IcImage, IcLines, IcMusic, IcTitle, IcTransition, IcUp, IcYouTube } from '../icons'
 import { useUploadState } from '../../youtube/upload'
 import { relative } from '../components/common'
+
+/** Sur Android, la galerie peut transmettre des fichiers modifiés que Chrome refuse de lire : on propose aussi « Fichiers ». */
+const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
 
 export function HomeScreen(p: {
   onEditClip: (id: number) => void; onEditTitle: () => void; onEditEnd: () => void; onMusic: () => void
@@ -18,6 +21,8 @@ export function HomeScreen(p: {
   const busy = useApp(s => s.busy)
   const [renaming, setRenaming] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
+  const filesPicker = useRef<HTMLInputElement>(null)
+  const [sourceSheet, setSourceSheet] = useState(false)
   const totalMs = useMemo(() => planTimeline(project).totalMs, [project])
   const hasClips = project.clips.length > 0
   const t = project.titleCard, e = project.endCard
@@ -71,10 +76,23 @@ export function HomeScreen(p: {
             : briefStatus(project.article) === 'brouillon' ? 'Brouillon · pas encore envoyée' : "Informations pour l'article du site, pré-remplies avec le montage"}
           onClick={p.onArticle} />
       </main>
-      <button className="fab" onClick={() => picker.current?.click()}><IcAdd /> Ajouter des médias</button>
-      {/* Sélecteur de fichiers du système : photos et vidéos de l'appareil, sans autre autorisation. */}
+      <button className="fab" onClick={() => (IS_ANDROID ? setSourceSheet(true) : picker.current?.click())}><IcAdd /> Ajouter des médias</button>
+      {/* Galerie : sélecteur de photos du système, sans autre autorisation. */}
       <input ref={picker} type="file" accept="image/*,video/*" multiple hidden
         onChange={ev => { const f = Array.from(ev.target.files ?? []); ev.target.value = ''; void store.addMedia(f.slice(0, 50)) }} />
+      {/* Fichiers : explorateur de fichiers d'Android, qui donne le fichier d'origine intact. */}
+      <input ref={filesPicker} type="file" accept="*/*" multiple hidden
+        onChange={ev => { const f = Array.from(ev.target.files ?? []); ev.target.value = ''; void store.addMedia(f.slice(0, 50)) }} />
+      {sourceSheet && (
+        <BottomSheet onDismiss={() => setSourceSheet(false)}>
+          <h2 className="title-md" style={{ padding: '0 8px 8px' }}>Ajouter des médias</h2>
+          <SheetAction icon={<IcImage size={20} />} label="Galerie (photos et vidéos)" onClick={() => { setSourceSheet(false); picker.current?.click() }} />
+          <SheetAction icon={<IcLines size={20} />} label="Fichiers du téléphone" onClick={() => { setSourceSheet(false); filesPicker.current?.click() }} />
+          <p className="body-sm muted" style={{ margin: '8px 8px 0' }}>
+            Si la galerie refuse un média (« fichier inaccessible »), choisissez « Fichiers du téléphone » puis le dossier DCIM › Camera : le fichier d'origine est alors transmis intact.
+          </p>
+        </BottomSheet>
+      )}
       {renaming && <RenameDialog current={project.name} onDismiss={() => setRenaming(false)} onConfirm={n => { store.renameCurrent(n); setRenaming(false) }} />}
     </div>
   )
