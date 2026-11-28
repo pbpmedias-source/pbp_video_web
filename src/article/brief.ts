@@ -25,6 +25,15 @@ export const ARTICLE_LENGTHS: { id: ArticleLength; label: string; words: number 
   { id: 'long', label: 'Long · ~1 000 mots', words: 1000 },
 ]
 
+/** Profils de rédaction (voir automation/apps-script/Code.gs). */
+export type WriterProfile = 'auto' | 'PBP Actu' | 'PBP Terrain' | 'PBP Agenda'
+export const WRITER_PROFILES: { id: WriterProfile; label: string; description: string }[] = [
+  { id: 'auto', label: 'Automatique', description: "Choisi d'après le format de l'article" },
+  { id: 'PBP Actu', label: 'PBP Actu', description: 'Factuel, phrases courtes, l\'essentiel d\'abord' },
+  { id: 'PBP Terrain', label: 'PBP Terrain', description: 'Récit vivant, scènes et citations' },
+  { id: 'PBP Agenda', label: 'PBP Agenda', description: 'Chaleureux et pratique, infos pratiques à la fin' },
+]
+
 /** Statut suivi par la chaîne automatique : « a_rediger » à l'envoi, puis à elle de le faire évoluer. */
 export type BriefStatus = 'brouillon' | 'a_rediger'
 
@@ -45,6 +54,10 @@ export interface ArticleBrief {
   author: string
   videoUrl: string
   instructions: string
+  /** Profil de rédaction voulu (absent ou 'auto' : choisi par l'IA d'après le format). */
+  writer?: WriterProfile
+  /** Dernière rédaction automatique (article Google Doc + brouillon WordPress). */
+  redaction?: { title: string; profile: string; docUrl: string; wpEditUrl: string | null; wpError: string | null; missing: string[]; at: number } | null
   /** Dernier envoi dans Google Drive (identifiants des fichiers pour les mettre à jour). */
   drive?: { jsonId: string; docId: string; folderId: string; sentAt: number } | null
 }
@@ -127,6 +140,7 @@ export function briefJson(b: ArticleBrief, p: Project) {
     format: b.format,
     longueur_mots: len.words,
     consignes: b.instructions.trim(),
+    redacteur: b.writer && b.writer !== 'auto' ? b.writer : null,
     video: {
       url: b.videoUrl.trim(),
       youtube_id: p.youtube?.videoId ?? null,

@@ -1,0 +1,358 @@
+/**
+ * Mon Montage — rédaction automatique des articles (Google Apps Script).
+ *
+ * Appelé par l'appli (bouton « Rédiger et créer le brouillon WordPress » de la Fiche article) :
+ *   1. lit la fiche .json dans Google Drive (dossier « Mon Montage – Articles ») ;
+ *   2. demande l'article à Claude (API Anthropic), selon le profil de rédaction ;
+ *   3. écrit l'article en Google Doc à côté de la fiche ;
+ *   4. crée (ou met à jour) le brouillon dans WordPress, avec la vidéo YouTube intégrée ;
+ *   5. met à jour la fiche (statut « brouillon_wordpress », liens).
+ *
+ * Les secrets restent ici, dans les « Propriétés du script » (jamais dans l'appli ni dans le dépôt) :
+ *   SHARED_SECRET     clé partagée avec l'appli (texte long au hasard)
+ *   ANTHROPIC_API_KEY clé de l'API Claude (console.anthropic.com)
+ *   WP_URL            adresse du site, ex. https://www.monsite.fr
+ *   WP_USER           identifiant WordPress de l'auteur des brouillons
+ *   WP_APP_PASSWORD   mot de passe d'application WordPress (Profil › Mots de passe d'application)
+ * Facultatifs : MODEL (défaut claude-opus-5-5), EFFORT (low / medium / high, défaut medium).
+ */
+
+const PROPS = PropertiesService.getScriptProperties()
+const API_URL = 'https://api.anthropic.com/v1/messages'
+const DEFAULT_MODEL = 'claude-opus-5-5'
+
+// ---------------------------------------------------------------------------------------------
+// Ligne éditoriale (instructions de rédaction). À adapter librement : c'est le « prompt » de la rédaction.
+// ---------------------------------------------------------------------------------------------
+const SYSTEM_PROMPT = `Tu es la rédaction web de PBP Médias. Tu rédiges, en français, des articles pour le site WordPress
+à partir d'une fiche d'informations (JSON, schéma monmontage.article/1) préparée par la personne qui a filmé le reportage.
+
+RÈGLES ABSOLUES
+- N'utilise QUE les informations de la fiche. N'invente aucun fait, chiffre, nom, fonction, date, lieu ni citation.
+- Les citations du champ « citations » sont reprises mot pour mot, entre guillemets français « », attribuées à leur auteur.
+- S'il manque une information indispensable, écris l'article avec ce qui est disponible et liste le manque
+  dans « infos_manquantes » (ne comble jamais un manque par une supposition).
+- Respecte « longueur_mots » (à 15 % près), le « format » et les « consignes » de la fiche.
+
+PROFILS DE RÉDACTION
+1. « PBP Actu » (formats actualite, compte_rendu) : pyramide inversée, phrases courtes, ton neutre et précis ;
+   le chapô répond à qui, quoi, quand, où.
+2. « PBP Terrain » (formats reportage, portrait) : ouverture sur une scène ou une personne, récit vivant,
+   citations mises en valeur, présent de narration.
+3. « PBP Agenda » (format evenement) : ton chaleureux et pratique, donne envie de venir ; termine par un
+   intertitre « Infos pratiques » (date, lieu, horaires, tarifs… seulement s'ils figurent dans la fiche).
+Si la fiche contient « redacteur », utilise ce profil ; sinon choisis-le d'après le format.
+
+FORME
+- « titre » : 70 caractères maximum, informatif, sans point final ; « variantes_titre » : 2 autres propositions.
+- « chapo » : 2 ou 3 phrases (texte simple, sans HTML).
+- « corps_html » : le corps de l'article en HTML simple : <h2> pour 2 à 4 intertitres, <p>, <blockquote> pour une
+  citation mise en avant, <strong> avec parcimonie. Pas de <h1>, pas de styles, pas d'images, pas de lien inventé.
+  Ne répète pas le chapô. N'insère pas la vidéo (elle est ajoutée automatiquement après le chapô).
+- « signature » : le nom du profil utilisé.
+- « extrait » : résumé de 155 caractères maximum pour le référencement.
+- « categorie » et « etiquettes » : ceux de la fiche (champ wordpress) s'ils existent, sinon propose-les (3 à 6 étiquettes).
+- « infos_non_utilisees » : les éléments de la fiche que tu n'as pas pu intégrer (peut être vide).`
+
+const ARTICLE_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['titre', 'variantes_titre', 'chapo', 'corps_html', 'signature', 'extrait', 'categorie', 'etiquettes', 'profil', 'infos_manquantes', 'infos_non_utilisees'],
+  properties: {
+    titre: { type: 'string' },
+    variantes_titre: { type: 'array', items: { type: 'string' } },
+    chapo: { type: 'string' },
+    corps_html: { type: 'string' },
+    signature: { type: 'string' },
+    extrait: { type: 'string' },
+    categorie: { type: 'string' },
+    etiquettes: { type: 'array', items: { type: 'string' } },
+    profil: { type: 'string', enum: ['PBP Actu', 'PBP Terrain', 'PBP Agenda'] },
+    infos_manquantes: { type: 'array', items: { type: 'string' } },
+    infos_non_utilisees: { type: 'array', items: { type: 'string' } },
+  },
+}
+
+const AI_NOTICE = "Article préparé avec l'aide d'une IA et relu par la rédaction."
+
+// ---------------------------------------------------------------------------------------------
+// Point d'entrée web
+// ---------------------------------------------------------------------------------------------
+
+function doGet() {
+  return json_({ ok: true, service: 'Mon Montage – rédaction automatique' })
+}
+
+function doPost(e) {
+  try {
+    const req = JSON.parse((e && e.postData && e.postData.contents) || '{}')
+    const secret = PROPS.getProperty('SHARED_SECRET')
+    if (!secret || req.secret !== secret) return json_({ ok: false, error: "Clé de l'automatisation refusée : vérifiez la clé saisie dans l'appli." })
+    if (req.action === 'ping') {
+      return json_({
+        ok: true,
+        message: 'Automatisation prête.',
+        claude: !!PROPS.getProperty('ANTHROPIC_API_KEY'),
+        wordpress: !!(PROPS.getProperty('WP_URL') && PROPS.getProperty('WP_USER') && PROPS.getProperty('WP_APP_PASSWORD')),
+      })
+    }
+    if (!req.jsonId) return json_({ ok: false, error: 'Fiche non précisée.' })
+    // Une seule rédaction à la fois (évite deux brouillons si l'on appuie deux fois).
+    const lock = LockService.getScriptLock()
+    if (!lock.tryLock(5000)) return json_({ ok: false, error: 'Une rédaction est déjà en cours, réessayez dans une minute.' })
+    try {
+      return json_(Object.assign({ ok: true }, processFiche_(req.jsonId)))
+    } finally {
+      lock.releaseLock()
+    }
+  } catch (err) {
+    console.error(err)
+    return json_({ ok: false, error: String((err && err.message) || err) })
+  }
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Traitement d'une fiche
+// ---------------------------------------------------------------------------------------------
+
+function processFiche_(jsonId) {
+  const file = DriveApp.getFileById(jsonId)
+  const fiche = JSON.parse(file.getBlob().getDataAsString('UTF-8'))
+  if (fiche.schema !== 'monmontage.article/1') throw new Error("Ce fichier n'est pas une fiche Mon Montage.")
+
+  const article = writeArticle_(fiche)
+  const html = articleHtml_(article, fiche)
+  const previous = fiche.redaction || {}
+
+  // Google Doc de l'article, à côté de la fiche.
+  const parent = file.getParents().hasNext() ? file.getParents().next() : DriveApp.getRootFolder()
+  const docName = file.getName().replace(/\.json$/, '') + ' – article'
+  const docId = upsertDoc_(previous.doc_id, docName, docHtml_(article, html), parent.getId())
+
+  // Brouillon WordPress (si configuré).
+  let wp = null
+  let wpError = null
+  if (PROPS.getProperty('WP_URL')) {
+    try { wp = upsertWordPressDraft_(previous.wp_post_id, article, html) } catch (err) { wpError = String(err.message || err) }
+  }
+
+  // Fiche mise à jour : statut et liens, lus par l'appli et par une éventuelle suite de l'automatisation.
+  fiche.statut = wp ? 'brouillon_wordpress' : 'redige'
+  fiche.redaction = {
+    date: new Date().toISOString(),
+    modele: PROPS.getProperty('MODEL') || DEFAULT_MODEL,
+    profil: article.profil,
+    titre: article.titre,
+    doc_id: docId,
+    wp_post_id: wp ? wp.id : (previous.wp_post_id || null),
+    wp_edit_url: wp ? wp.editUrl : (previous.wp_edit_url || null),
+  }
+  file.setContent(JSON.stringify(fiche, null, 2))
+
+  return {
+    title: article.titre,
+    profile: article.profil,
+    docUrl: 'https://docs.google.com/document/d/' + docId + '/edit',
+    docId: docId,
+    wpPostId: wp ? wp.id : null,
+    wpEditUrl: wp ? wp.editUrl : null,
+    wpError: wpError,
+    missing: article.infos_manquantes,
+    unused: article.infos_non_utilisees,
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Claude (API Anthropic, appel HTTP direct : pas de SDK dans Apps Script)
+// ---------------------------------------------------------------------------------------------
+
+function writeArticle_(fiche) {
+  const key = PROPS.getProperty('ANTHROPIC_API_KEY')
+  if (!key) throw new Error('Clé ANTHROPIC_API_KEY absente des propriétés du script.')
+  const body = {
+    model: PROPS.getProperty('MODEL') || DEFAULT_MODEL,
+    max_tokens: 16000,
+    system: SYSTEM_PROMPT,
+    // Réponse au format JSON imposé ; « effort » règle la profondeur de réflexion (et la durée).
+    output_config: { effort: PROPS.getProperty('EFFORT') || 'medium', format: { type: 'json_schema', schema: ARTICLE_SCHEMA } },
+    // Si le modèle décline la demande, l'API la confie à un modèle de secours (activé par défaut).
+    fallbacks: 'default',
+    messages: [{ role: 'user', content: 'Voici la fiche. Rédige l\'article.\n\n' + JSON.stringify(fiche, null, 2) }],
+  }
+  const options = {
+    method: 'post',
+    contentType: 'application/json',
+    headers: {
+      'x-api-key': key,
+      'anthropic-version': '2026-10-21',
+      'anthropic-beta': 'server-side-fallback-2026-07-01',
+    },
+    payload: JSON.stringify(body),
+    muteHttpExceptions: true,
+  }
+  let res
+  for (let attempt = 0; attempt < 3; attempt++) {
+    res = UrlFetchApp.fetch(API_URL, options)
+    const code = res.getResponseCode()
+    // Surcharge ou limite de débit : on patiente puis on réessaie.
+    if (code === 429 || code === 529 || code >= 500) { Utilities.sleep(4000 * (attempt + 1)); continue }
+    break
+  }
+  const code = res.getResponseCode()
+  const data = JSON.parse(res.getContentText() || '{}')
+  if (code !== 200) {
+    const msg = (data.error && data.error.message) || res.getContentText().slice(0, 300)
+    if (code === 401) throw new Error('Clé API Claude refusée (401) : vérifiez ANTHROPIC_API_KEY.')
+    if (code === 400 && /credit|billing/i.test(msg)) throw new Error('Crédit API Claude insuffisant : ajoutez du crédit sur console.anthropic.com.')
+    throw new Error('Erreur Claude (' + code + ') : ' + msg)
+  }
+  if (data.stop_reason === 'refusal') throw new Error('Claude a décliné cette demande. Vérifiez le contenu de la fiche.')
+  if (data.stop_reason === 'max_tokens') throw new Error('Article interrompu (trop long) : réduisez la longueur demandée.')
+  const text = (data.content || []).filter(function (b) { return b.type === 'text' }).map(function (b) { return b.text }).join('')
+  return JSON.parse(text)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Mise en forme
+// ---------------------------------------------------------------------------------------------
+
+function esc_(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+/** Contenu WordPress : chapô, vidéo YouTube (bloc d'intégration), corps, signature, mention IA. */
+function articleHtml_(a, fiche) {
+  const parts = ['<p><strong>' + esc_(a.chapo) + '</strong></p>']
+  const url = fiche.video && fiche.video.url
+  if (url) {
+    parts.push(
+      '<!-- wp:embed {"url":"' + url + '","type":"video","providerNameSlug":"youtube","responsive":true} -->' +
+      '<figure class="wp-block-embed is-type-video is-provider-youtube wp-block-embed-youtube"><div class="wp-block-embed__wrapper">\n' +
+      url + '\n</div></figure><!-- /wp:embed -->')
+  }
+  parts.push(a.corps_html)
+  parts.push('<p><em>' + esc_(a.signature) + '</em></p>')
+  parts.push('<p><small>' + esc_(AI_NOTICE) + '</small></p>')
+  return parts.join('\n\n')
+}
+
+/** Version Google Doc : article + éléments utiles à la relecture. */
+function docHtml_(a, html) {
+  const list = function (title, items) {
+    return items && items.length ? '<h3>' + title + '</h3><ul>' + items.map(function (i) { return '<li>' + esc_(i) + '</li>' }).join('') + '</ul>' : ''
+  }
+  return '<html><head><meta charset="utf-8"></head><body>' +
+    '<h1>' + esc_(a.titre) + '</h1>' +
+    html.replace(/<!--[\s\S]*?-->/g, '') +
+    '<hr><h2>Pour la relecture</h2>' +
+    '<p><b>Profil :</b> ' + esc_(a.profil) + ' · <b>Catégorie :</b> ' + esc_(a.categorie) + ' · <b>Étiquettes :</b> ' + esc_((a.etiquettes || []).join(', ')) + '</p>' +
+    '<p><b>Extrait :</b> ' + esc_(a.extrait) + '</p>' +
+    list('Autres titres possibles', a.variantes_titre) +
+    list('Informations manquantes', a.infos_manquantes) +
+    list('Informations de la fiche non utilisées', a.infos_non_utilisees) +
+    '</body></html>'
+}
+
+// ---------------------------------------------------------------------------------------------
+// Google Drive : Google Doc créé à partir de HTML (API Drive, conversion automatique)
+// ---------------------------------------------------------------------------------------------
+
+function upsertDoc_(existingId, name, html, folderId) {
+  const boundary = 'mm' + Utilities.getUuid()
+  const send = function (url, method, meta) {
+    const payload =
+      '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) + '\r\n' +
+      '--' + boundary + '\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n' + html + '\r\n--' + boundary + '--'
+    return UrlFetchApp.fetch(url, {
+      method: method,
+      contentType: 'multipart/related; boundary=' + boundary,
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+      payload: Utilities.newBlob(payload).getBytes(),
+      muteHttpExceptions: true,
+    })
+  }
+  if (existingId) {
+    const r = send('https://www.googleapis.com/upload/drive/v3/files/' + existingId + '?uploadType=multipart', 'patch', { name: name })
+    if (r.getResponseCode() === 200) return existingId
+  }
+  const r = send('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', 'post',
+    { name: name, mimeType: 'application/vnd.google-apps.document', parents: [folderId] })
+  if (r.getResponseCode() !== 200) throw new Error('Google Drive : ' + r.getContentText().slice(0, 200))
+  return JSON.parse(r.getContentText()).id
+}
+
+// ---------------------------------------------------------------------------------------------
+// WordPress (API REST, authentification par mot de passe d'application)
+// ---------------------------------------------------------------------------------------------
+
+function wp_(path, method, body) {
+  const base = PROPS.getProperty('WP_URL').replace(/\/+$/, '')
+  const auth = Utilities.base64Encode(PROPS.getProperty('WP_USER') + ':' + PROPS.getProperty('WP_APP_PASSWORD').replace(/\s+/g, ''))
+  const res = UrlFetchApp.fetch(base + '/wp-json/wp/v2' + path, {
+    method: method || 'get',
+    contentType: 'application/json',
+    headers: { Authorization: 'Basic ' + auth },
+    payload: body ? JSON.stringify(body) : undefined,
+    muteHttpExceptions: true,
+  })
+  const code = res.getResponseCode()
+  const text = res.getContentText()
+  if (code === 401 || code === 403) throw new Error('WordPress a refusé l\'accès (' + code + ') : vérifiez WP_USER et le mot de passe d\'application.')
+  if (code === 404) throw new Error('API WordPress introuvable : vérifiez WP_URL (et que l\'API REST n\'est pas désactivée).')
+  if (code >= 300) throw new Error('WordPress (' + code + ') : ' + text.slice(0, 200))
+  return JSON.parse(text)
+}
+
+/** Identifiant d'une catégorie ou d'une étiquette, créée si elle n'existe pas encore. */
+function termId_(taxonomy, name) {
+  const found = wp_('/' + taxonomy + '?per_page=100&search=' + encodeURIComponent(name))
+  const lower = name.toLowerCase()
+  for (let i = 0; i < found.length; i++) {
+    const n = String(found[i].name).replace(/&amp;/g, '&').toLowerCase()
+    if (n === lower) return found[i].id
+  }
+  try { return wp_('/' + taxonomy, 'post', { name: name }).id } catch (err) { return null } // droits insuffisants : on ignore
+}
+
+function upsertWordPressDraft_(existingId, a, html) {
+  const categories = a.categorie ? [termId_('categories', a.categorie)].filter(Boolean) : []
+  const tags = (a.etiquettes || []).map(function (t) { return termId_('tags', t) }).filter(Boolean)
+  const post = { title: a.titre, content: html, excerpt: a.extrait, status: 'draft', categories: categories, tags: tags }
+  let res = null
+  if (existingId) {
+    // Nouvelle rédaction de la même fiche : on remplace le brouillon existant (s'il est toujours en brouillon).
+    try {
+      const current = wp_('/posts/' + existingId + '?context=edit')
+      if (current && current.status === 'draft') res = wp_('/posts/' + existingId, 'post', post)
+    } catch (err) { res = null }
+  }
+  if (!res) res = wp_('/posts', 'post', post)
+  const base = PROPS.getProperty('WP_URL').replace(/\/+$/, '')
+  return { id: res.id, editUrl: base + '/wp-admin/post.php?post=' + res.id + '&action=edit' }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Outils de mise en route (à lancer depuis l'éditeur Apps Script)
+// ---------------------------------------------------------------------------------------------
+
+/** Génère la clé partagée avec l'appli, l'enregistre et l'affiche dans le journal d'exécution. */
+function creerCleAppli() {
+  const secret = Utilities.getUuid() + Utilities.getUuid().replace(/-/g, '')
+  PROPS.setProperty('SHARED_SECRET', secret)
+  console.log('Clé à coller dans l\'appli (Réglages généraux › Rédaction automatique) : ' + secret)
+}
+
+/** Vérifie la configuration : Claude et WordPress. */
+function testerConfiguration() {
+  console.log('Claude : ' + (PROPS.getProperty('ANTHROPIC_API_KEY') ? 'clé présente' : 'clé ABSENTE'))
+  if (PROPS.getProperty('WP_URL')) {
+    const me = wp_('/users/me?context=edit')
+    console.log('WordPress : connecté en tant que ' + me.name + ' (rôles : ' + (me.roles || []).join(', ') + ')')
+  } else {
+    console.log('WordPress : non configuré (WP_URL absent)')
+  }
+}

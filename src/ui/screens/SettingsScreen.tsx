@@ -4,6 +4,7 @@ import type { BrandKit, EndCard, TitleCard } from '../../model/model'
 import { defaultKit } from '../../model/model'
 import { store, useApp } from '../../store/app'
 import { putMedia, storageEstimate } from '../../store/db'
+import { getRedactionConfig, looksLikeScriptUrl, pingRedaction, setRedactionConfig } from '../../automation/redaction'
 import { dominantColors, drawCaptionPreview, drawEndCard, drawTitleCard, kitColors } from '../../render/painter'
 import { Dialog, FilePickButton, TopBar } from '../components/common'
 import { PainterCanvas, useImageBitmap, useLogoUrl } from '../components/painted'
@@ -33,6 +34,7 @@ export function SettingsScreen({ onBack, onEditKit, onYouTube }: { onBack: () =>
         ))}
         <button className="btn lg block" onClick={() => onEditKit(store.newKit())}><IcAdd /> Nouvelle charte</button>
         <hr className="divider" style={{ margin: '12px 0 4px' }} />
+        <RedactionCard />
         <StorageCard />
         <button className="card" onClick={onYouTube}>
           <div className="icon-tile" style={{ width: 40, height: 40, background: '#2A3550', color: 'var(--link)' }}>▶</div>
@@ -215,6 +217,43 @@ function StorageCard() {
       <div className="row"><span className="body-lg semi grow">Stockage de l'appli</span><span className="body-sm muted">{mo(est.usage)} / {mo(est.quota)}</span></div>
       <div className="progress"><div style={{ width: `${pct}%`, background: pct > 85 ? 'var(--error)' : undefined }} /></div>
       <span className="body-sm muted">Photos, vidéos et exports copiés dans le navigateur. Pour libérer de la place : supprimez les projets terminés (après avoir téléchargé ou publié leur vidéo).</span>
+    </div>
+  )
+}
+
+/** Rédaction automatique : adresse du programme Apps Script et clé partagée (voir automation/README.md). */
+function RedactionCard() {
+  const [url, setUrl] = useState('')
+  const [secret, setSecret] = useState('')
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { void getRedactionConfig().then(c => { if (c) { setUrl(c.url); setSecret(c.secret) } }) }, [])
+  const test = async () => {
+    setBusy(true); setStatus(null)
+    try {
+      if (!looksLikeScriptUrl(url)) throw new Error("L'adresse doit ressembler à https://script.google.com/macros/s/…/exec")
+      if (!secret.trim()) throw new Error('Collez la clé générée par creerCleAppli dans Apps Script.')
+      await setRedactionConfig({ url, secret })
+      const r = await pingRedaction({ url: url.trim(), secret: secret.trim() })
+      const issues = [!r.claude && 'clé API Claude absente', !r.wordpress && 'WordPress non configuré (les articles iront seulement dans Drive)'].filter(Boolean)
+      setStatus({ ok: r.claude, text: issues.length ? `Connecté, mais : ${issues.join(' ; ')}.` : 'Connecté : Claude et WordPress sont prêts.' })
+    } catch (e) { setStatus({ ok: false, text: e instanceof Error ? e.message : String(e) }) }
+    finally { setBusy(false) }
+  }
+  return (
+    <div className="card column" style={{ gap: 10 }}>
+      <span className="body-lg semi">Rédaction automatique</span>
+      <span className="body-sm muted">Rédige l'article de la fiche avec Claude et crée le brouillon WordPress. Les clés secrètes restent dans votre programme Google Apps Script (guide : automation/README.md du dépôt).</span>
+      <div className="field">
+        <label htmlFor="redac-url">Adresse du programme (Application Web)</label>
+        <input id="redac-url" className="input" placeholder="https://script.google.com/macros/s/…/exec" value={url} onChange={e => setUrl(e.target.value)} autoComplete="off" spellCheck={false} />
+      </div>
+      <div className="field">
+        <label htmlFor="redac-secret">Clé de l'appli</label>
+        <input id="redac-secret" className="input" type="password" value={secret} onChange={e => setSecret(e.target.value)} autoComplete="off" />
+      </div>
+      {status && <div className={`notice${status.ok ? ' ok' : ''}`}>{status.text}</div>}
+      <button className="btn" style={{ alignSelf: 'flex-start' }} disabled={busy || !url.trim()} onClick={() => void test()}>{busy ? 'Test…' : 'Enregistrer et tester'}</button>
     </div>
   )
 }

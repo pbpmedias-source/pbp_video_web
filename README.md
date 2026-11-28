@@ -106,6 +106,13 @@ Principaux champs du JSON : `sujet`, `angle`, `faits`, `date`, `lieu`, `personne
 `citations[] {texte, auteur}`, `contexte`, `sources[]`, `wordpress {categorie, etiquettes[], auteur}`, `format`,
 `longueur_mots`, `consignes`, `video {url, youtube_id, duree, chapitres[]}`, `credits[]`.
 
+### Rédaction automatique (Claude → brouillon WordPress)
+
+Bouton **« Rédiger l'article et créer le brouillon WordPress »** dans la Fiche article : Claude rédige l'article
+(profils PBP Actu, Terrain, Agenda), un Google Doc est écrit à côté de la fiche et un **brouillon** est créé dans
+WordPress. Mise en place : [`automation/README.md`](automation/README.md) (programme Google Apps Script, clés gardées
+hors de l'appli).
+
 ## Mise en ligne (GitHub Pages)
 
 Le workflow `.github/workflows/deploy.yml` compile et publie le site à chaque push sur `main`.

@@ -2,11 +2,13 @@
 // envoyée dans Google Drive (JSON pour la rédaction automatique + Google Doc lisible) ou copiée pour une IA.
 import { useEffect, useState } from 'react'
 import type { ArticleBrief, BriefPerson, BriefQuote } from '../../article/brief'
-import { ARTICLE_FORMATS, ARTICLE_LENGTHS, briefFileName, briefHtml, briefJson, briefMarkdown, missingFields, prefillBrief, refreshBrief } from '../../article/brief'
+import { WRITER_PROFILES, ARTICLE_FORMATS, ARTICLE_LENGTHS, briefFileName, briefHtml, briefJson, briefMarkdown, missingFields, prefillBrief, refreshBrief } from '../../article/brief'
 import { nextId } from '../../model/model'
 import { store, useApp } from '../../store/app'
 import { describeDriveError, docUrl, folderUrl, sendBriefToDrive } from '../../google/drive'
 import { prepareAuth } from '../../youtube/auth'
+import type { RedactionConfig } from '../../automation/redaction'
+import { getRedactionConfig, requestArticle } from '../../automation/redaction'
 import { Field, TopBar } from '../components/common'
 import { IcAdd, IcCheck, IcCopy, IcDelete } from '../icons'
 
@@ -22,21 +24,43 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [showMissing, setShowMissing] = useState(false)
+  const [config, setConfig] = useState<RedactionConfig | null>(null)
+  const [redacting, setRedacting] = useState<null | 'drive' | 'writing'>(null)
+  useEffect(() => { void getRedactionConfig().then(setConfig) }, [])
   if (!b) return null
   const set = (patch: Partial<ArticleBrief>) => store.setArticle({ ...b, ...patch })
   const missing = missingFields(b)
 
-  const send = async () => {
+  /** Envoie (ou met à jour) la fiche dans Drive ; renvoie la fiche à jour, ou null en cas d'erreur. */
+  const pushToDrive = async (): Promise<ArticleBrief | null> => {
     setShowMissing(true)
-    if (missing.length) { setError(`À compléter avant l'envoi : ${missing.join(' et ')}.`); return }
-    setError(null); setSending(true)
+    if (missing.length) { setError(`À compléter avant l'envoi : ${missing.join(' et ')}.`); return null }
+    setError(null)
     try {
       const md = briefMarkdown(b, project)
       const r = await sendBriefToDrive(briefFileName(b), briefJson(b, project), briefHtml(md), project.id, b.drive)
-      store.setArticle({ ...b, drive: r })
-      store.toast('Fiche envoyée dans Google Drive.')
-    } catch (e) { setError(describeDriveError(e)) }
-    finally { setSending(false) }
+      const next = { ...b, drive: r }
+      store.setArticle(next)
+      return next
+    } catch (e) { setError(describeDriveError(e)); return null }
+  }
+  const send = async () => {
+    setSending(true)
+    try { if (await pushToDrive()) store.toast('Fiche envoyée dans Google Drive.') } finally { setSending(false) }
+  }
+  /** Fiche envoyée dans Drive, puis rédaction par Claude et brouillon WordPress (programme Apps Script). */
+  const redact = async () => {
+    if (!config) return
+    setRedacting('drive')
+    try {
+      const next = await pushToDrive()
+      if (!next?.drive) return
+      setRedacting('writing')
+      const r = await requestArticle(config, next.drive.jsonId)
+      store.setArticle({ ...next, redaction: { title: r.title, profile: r.profile, docUrl: r.docUrl, wpEditUrl: r.wpEditUrl, wpError: r.wpError, missing: r.missing ?? [], at: Date.now() } })
+      store.toast(r.wpEditUrl ? 'Article rédigé : brouillon créé dans WordPress.' : 'Article rédigé dans Google Drive.')
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+    finally { setRedacting(null) }
   }
   const copy = async () => {
     try { await navigator.clipboard.writeText(briefMarkdown(b, project)); store.toast('Fiche copiée : collez-la dans votre IA.') }
@@ -95,16 +119,51 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
             <TextArea label="Consignes pour l'IA (facultatif)" rows={3} value={b.instructions} onChange={v => set({ instructions: v })}
               helper="Ex. : ton chaleureux, mettre en avant l'association, finir par les horaires d'ouverture." />
 
+            <span className="field-label">Profil de rédaction</span>
+            <div className="chips" role="radiogroup" aria-label="Profil de rédaction">
+              {WRITER_PROFILES.map(w => (
+                <button key={w.id} role="radio" aria-checked={(b.writer ?? 'auto') === w.id} title={w.description}
+                  className={`chip${(b.writer ?? 'auto') === w.id ? ' sel' : ''}`} onClick={() => set({ writer: w.id })}>{w.label}</button>
+              ))}
+            </div>
+            <span className="body-sm muted">{WRITER_PROFILES.find(w => w.id === (b.writer ?? 'auto'))!.description}.</span>
+
             {error && <div className="notice">{error}</div>}
+            {b.redaction && (
+              <div className="notice ok" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <span><b>Article rédigé</b> ({b.redaction.profile}) le {new Date(b.redaction.at).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} : « {b.redaction.title} »</span>
+                <span>
+                  {b.redaction.wpEditUrl && <><a href={b.redaction.wpEditUrl} target="_blank" rel="noopener">Ouvrir le brouillon WordPress</a> · </>}
+                  <a href={b.redaction.docUrl} target="_blank" rel="noopener">Article (Google Doc)</a>
+                </span>
+                {b.redaction.wpError && <span style={{ color: '#FFD2AE' }}>WordPress : {b.redaction.wpError}</span>}
+                {b.redaction.missing.length > 0 && <span>À compléter avant publication : {b.redaction.missing.join(' ; ')}</span>}
+              </div>
+            )}
             {b.drive && (
               <div className="notice ok">
                 Envoyée le {new Date(b.drive.sentAt).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}, statut « à rédiger ».{' '}
                 <a href={docUrl(b.drive.docId)} target="_blank" rel="noopener">Ouvrir la fiche</a> · <a href={folderUrl(b.drive.folderId)} target="_blank" rel="noopener">Dossier Drive</a>
               </div>
             )}
-            <button className="btn lg block" disabled={sending} onClick={() => void send()}>
-              {sending ? 'Envoi…' : b.drive ? <><IcCheck size={18} /> Mettre à jour dans Google Drive</> : 'Envoyer dans Google Drive'}
-            </button>
+            {config ? (
+              <>
+                <button className="btn lg block" disabled={!!redacting || sending} onClick={() => void redact()}>
+                  {redacting === 'drive' ? 'Envoi de la fiche…' : redacting === 'writing' ? 'Rédaction par Claude… (1 à 3 min)' : b.redaction ? "Rédiger à nouveau l'article (brouillon WordPress)" : "Rédiger l'article et créer le brouillon WordPress"}
+                </button>
+                {redacting === 'writing' && <><div className="progress indeterminate"><div /></div><span className="body-sm muted">Gardez cette page ouverte. Le brouillon reste en brouillon : rien n'est publié sans vous.</span></>}
+                <button className="btn-outline block" disabled={sending || !!redacting} onClick={() => void send()}>
+                  {sending ? 'Envoi…' : b.drive ? <><IcCheck size={18} /> Mettre à jour la fiche dans Google Drive</> : 'Envoyer seulement la fiche dans Google Drive'}
+                </button>
+              </>
+            ) : (
+              <>
+                <button className="btn lg block" disabled={sending} onClick={() => void send()}>
+                  {sending ? 'Envoi…' : b.drive ? <><IcCheck size={18} /> Mettre à jour dans Google Drive</> : 'Envoyer dans Google Drive'}
+                </button>
+                <span className="body-sm muted">Rédaction automatique et brouillon WordPress : à activer dans Mes projets › Réglages généraux › Rédaction automatique.</span>
+              </>
+            )}
             <button className="btn-outline block" onClick={() => void copy()}><IcCopy size={18} /> Copier la fiche (pour coller dans une IA)</button>
             <p className="body-sm muted" style={{ margin: 0 }}>
               Dans le dossier « Mon Montage – Articles » : un fichier .json lu par la rédaction automatique, et un Google Doc lisible. Un nouvel envoi met à jour les mêmes fichiers.
