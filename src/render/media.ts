@@ -55,6 +55,33 @@ export function guessKind(file: File): 'video' | 'image' | null {
   return null
 }
 
+/**
+ * Copie fiable d'un fichier choisi par l'utilisateur. Sur Android, le sélecteur de médias peut fournir un fichier
+ * encore en cours de téléchargement (Google Photos) ou de conversion par le système : une lecture peut alors échouer
+ * au hasard. On relit donc le fichier par blocs de 8 Mo, chaque bloc étant réessayé, et on travaille sur la copie.
+ */
+export async function stableCopy(file: File, onProgress?: (fraction: number) => void): Promise<File> {
+  const CHUNK = 8 * 1024 * 1024
+  const parts: ArrayBuffer[] = []
+  for (let pos = 0; pos < file.size; pos += CHUNK) {
+    let lastError: unknown = null
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        parts.push(await file.slice(pos, Math.min(file.size, pos + CHUNK)).arrayBuffer())
+        lastError = null
+        break
+      } catch (e) {
+        lastError = e
+        await new Promise(r => setTimeout(r, 500 * (attempt + 1))) // le fichier n'est peut-être pas encore prêt
+      }
+    }
+    if (lastError) throw lastError
+    onProgress?.(Math.min(1, (pos + CHUNK) / file.size))
+  }
+  if (file.size === 0) throw new MediaImportError('fichier vide (encore en cours de téléchargement ?).')
+  return new File(parts, file.name, { type: file.type, lastModified: file.lastModified })
+}
+
 /** Reconnaît le format d'après les premiers octets du fichier (signature), quand ni le type ni l'extension ne le disent. */
 async function sniff(file: Blob): Promise<{ kind: 'video' | 'image'; type: string } | null> {
   const b = new Uint8Array(await file.slice(0, 32).arrayBuffer())

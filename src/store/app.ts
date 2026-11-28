@@ -6,7 +6,7 @@ import type { BrandKit, Branding, Caption, Framing, CardStyle, Clip, ClipType, E
 import { brandingDefaultKit, clipSpeed, hasMedia as clipHasMedia, INTERVIEW_THRESHOLD_MS, isVideo, kitFor, newClip, newProject, nextId, uuid } from '../model/model'
 import * as db from './db'
 import { planTimeline } from '../render/timeline'
-import { identifyMedia, MediaImportError, probeImageFile, probeMedia, probeVideoFile } from '../render/media'
+import { identifyMedia, MediaImportError, stableCopy, probeImageFile, probeMedia, probeVideoFile } from '../render/media'
 import type { OutputSpec } from '../render/renderer'
 import { EXPORT_SPEC, PREVIEW_SPEC, renderProject, describeError } from '../render/renderer'
 
@@ -205,7 +205,9 @@ class AppStore {
     this.set({ busy: false })
   }
 
-  private async buildClip(original: File): Promise<Clip> {
+  private async buildClip(picked: File): Promise<Clip> {
+    // Copie fiable d'abord : toutes les vérifications et l'enregistrement se font sur elle.
+    const original = await stableCopy(picked)
     const id = await identifyMedia(original)
     const kind = id?.kind ?? null
     const file = id?.file ?? original
