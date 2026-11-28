@@ -4,7 +4,8 @@
 
 import { ArrayBufferTarget, FileSystemWritableFileStreamTarget, Muxer } from 'mp4-muxer'
 import type { Branding, Project } from '../model/model'
-import { hasMedia as clipHasMedia, kitFor } from '../model/model'
+import { clipFraming, framedRect, hasMedia as clipHasMedia, kitFor } from '../model/model'
+import { timeStretch } from './timeStretch'
 import * as db from '../store/db'
 import type { KitColors } from './painter'
 import { drawCaption, drawCarton, drawEndCard, drawTitleCard, drawWatermark, kitColors, loadCardFonts } from './painter'
@@ -85,13 +86,6 @@ export async function loadLogo(logoMediaId: string | null, maxSide: number): Pro
     if (b) { try { return await decodeImage(b, maxSide, maxSide) } catch { /* logo illisible : logo par défaut */ } }
   }
   try { return await loadImageUrl(`${import.meta.env.BASE_URL}img/logo_pbp_medias.png`) } catch { return null }
-}
-
-/** Dessine `src` en entier dans le cadre (bandes noires si besoin), comme Presentation SCALE_TO_FIT. */
-function fitRect(sw: number, sh: number, w: number, h: number) {
-  const s = Math.min(w / sw, h / sh)
-  const dw = sw * s, dh = sh * s
-  return { dx: (w - dw) / 2, dy: (h - dh) / 2, dw, dh }
 }
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
@@ -350,10 +344,11 @@ async function drawBase(ctx: Ctx, item: TimelineItem, still: Map<string, Canvas>
     case 'title': ctx.drawImage(still.get('title')!, 0, 0); break
     case 'end': ctx.drawImage(still.get('end')!, 0, 0); break
     case 'carton': ctx.drawImage(still.get(`carton-${item.clip.id}`)!, 0, 0); break
-    case 'photo': if (photo) { const r = fitRect(photo.width, photo.height, W, H); ctx.drawImage(photo, r.dx, r.dy, r.dw, r.dh) } break
+    // Cadrage du média : image entière ou plein cadre, zoom et position (comme Presentation SCALE_TO_FIT par défaut).
+    case 'photo': if (photo) { const r = framedRect(photo.width, photo.height, W, H, clipFraming(item.clip)); ctx.drawImage(photo, r.dx, r.dy, r.dw, r.dh) } break
     case 'video': if (video) {
-      const r = fitRect(video.width || W, video.height || H, W, H)
-      await video.draw(ctx, item.segment.startMs + local, r.dx, r.dy, r.dw, r.dh)
+      const r = framedRect(video.width || W, video.height || H, W, H, clipFraming(item.clip))
+      await video.draw(ctx, item.segment.startMs + local * item.speed, r.dx, r.dy, r.dw, r.dh)
     } break
   }
 }
@@ -381,10 +376,17 @@ async function mixAudio(project: Project, items: TimelineItem[], totalMs: number
     check()
     if (!buf) continue
     const gain = audioGain(project.transition, index, count, item.durationMs)
-    const src0 = buf.getChannelData(0), src1 = buf.numberOfChannels > 1 ? buf.getChannelData(1) : src0
-    const from = Math.round((item.segment.startMs / 1000) * SAMPLE_RATE)
+    let src0 = buf.getChannelData(0), src1 = buf.numberOfChannels > 1 ? buf.getChannelData(1) : src0
+    let from = Math.round((item.segment.startMs / 1000) * SAMPLE_RATE)
     const at = Math.round((item.startMs / 1000) * SAMPLE_RATE)
     const len = Math.round((item.durationMs / 1000) * SAMPLE_RATE)
+    if (item.speed !== 1) {
+      // Vitesse modifiée : le passage est accéléré ou ralenti sans changer la hauteur de la voix.
+      const end = Math.min(src0.length, Math.round((item.segment.endMs / 1000) * SAMPLE_RATE))
+      const [a, b] = timeStretch([src0.subarray(from, end), src1.subarray(from, end)], item.speed)
+      src0 = a; src1 = b; from = 0
+      check()
+    }
     for (let i = 0; i < len; i++) {
       const s = from + i, d = at + i
       if (s >= src0.length || d >= n) break

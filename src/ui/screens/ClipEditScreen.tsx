@@ -1,14 +1,14 @@
 // Édition d'un média : découpe, légendes, logo (portage de ClipEditScreen.kt et TrimEditor.kt) ; édition d'un carton.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Caption, CardStyle, Clip, Segment } from '../../model/model'
-import { cardStyleLabel, editedDurationMs, formatMs, isCarton, isVideo, kitFor, nextId, SegmentOps } from '../../model/model'
+import type { Caption, CardStyle, Clip, Framing, Segment } from '../../model/model'
+import { cardStyleLabel, clipFraming, clipSpeed, DEFAULT_FRAMING, editedDurationMs, formatMs, framedRect, isCarton, isDefaultFraming, isVideo, keptSourceMs, kitFor, nextId, SegmentOps, SPEEDS, speedLabel } from '../../model/model'
 import { store, useApp } from '../../store/app'
 import { mediaUrl } from '../../store/db'
 import type { KitColors } from '../../render/painter'
 import { drawCaption, drawCarton, kitColors } from '../../render/painter'
 import { Field, Slider, Switch, TopBar, TypeTag } from '../components/common'
 import { PainterCanvas, useLogoUrl } from '../components/painted'
-import { IcDelete, IcScissors } from '../icons'
+import { IcDelete, IcPause, IcPlay, IcScissors } from '../icons'
 
 export function ClipEditScreen({ clipId, onBack }: { clipId: number; onBack: () => void }) {
   const project = useApp(s => s.project)
@@ -27,7 +27,7 @@ export function ClipEditScreen({ clipId, onBack }: { clipId: number; onBack: () 
 
   return (
     <div className="screen">
-      <TopBar wide title={video ? 'Découpe, légendes et logo' : 'Photo, légendes et logo'} onBack={onBack} />
+      <TopBar wide title={video ? 'Découpe, cadrage, vitesse' : 'Photo, cadrage, légendes'} onBack={onBack} />
       <main className="content wide">
         <div className="split">
           <section className="col sticky" style={{ gap: 14 }}>
@@ -45,12 +45,15 @@ export function ClipEditScreen({ clipId, onBack }: { clipId: number; onBack: () 
             )}
             {video
               ? <VideoTrimEditor clip={clip} onSegmentsChange={s => store.setSegments(clip.id, s)}
-                  overlay={pos => <MediaOverlay clip={clip} editedMs={SegmentOps.editedTimeAt(clip.segments, pos)} fallback={focused} logoUrl={logoUrl} colors={colors} />} />
+                  overlay={pos => <MediaOverlay clip={clip} editedMs={SegmentOps.editedTimeAt(clip.segments, pos, clipSpeed(clip))} fallback={focused} logoUrl={logoUrl} colors={colors} />} />
               : <PhotoEditor clip={clip} overlay={<MediaOverlay clip={clip} editedMs={null} fallback={focused ?? clip.captions[0] ?? null} logoUrl={logoUrl} colors={colors} />}
                   onDuration={ms => store.updateClip({ ...clip, photoDurationMs: ms })} />}
             <p className="body-sm muted" style={{ margin: 0 }}>L'aperçu simule le rendu final : légende façon JT et logo en miniature à leur place réelle.</p>
           </section>
           <section className="col" style={{ gap: 14 }}>
+            {video && <><hr className="divider" /><SpeedEditor clip={clip} /></>}
+            <hr className="divider" />
+            <FramingEditor clip={clip} />
             <hr className="divider" />
             <LogoOnClip clip={clip} />
             <hr className="divider" />
@@ -93,10 +96,7 @@ function PhotoEditor({ clip, overlay, onDuration }: { clip: Clip; overlay: React
   return (
     <>
       {/* Photo en « ajustement » sur fond noir : comme dans la vidéo (bandes noires si elle n'est pas en 16:9). */}
-      <div className="frame16x9">
-        {url && <img src={url} alt={clip.displayName} />}
-        {overlay}
-      </div>
+      <FramedMedia kind="image" url={url} clip={clip} label={clip.displayName}>{overlay}</FramedMedia>
       <div className="col" style={{ gap: 0 }}>
         <span>Durée d'affichage : {seconds} s</span>
         <Slider label="Durée d'affichage" value={seconds} min={2} max={10} onChange={v => onDuration(v * 1000)} />
@@ -116,7 +116,18 @@ function VideoTrimEditor({ clip, onSegmentsChange, overlay }: { clip: Clip; onSe
   const segments = clip.segments
   const [cutPreview, setCutPreview] = useState(false)
   const [positionMs, setPositionMs] = useState(0)
+  const [playing, setPlaying] = useState(false)
   const [selected, setSelected] = useState(0)
+  const speed = clipSpeed(clip)
+  // Lecture à la vitesse choisie ; la hauteur de la voix est conservée par le navigateur.
+  useEffect(() => {
+    const v = ref.current
+    if (!v) return
+    const apply = () => { v.playbackRate = speed; v.preservesPitch = true }
+    apply()
+    v.addEventListener('loadedmetadata', apply)
+    return () => v.removeEventListener('loadedmetadata', apply)
+  }, [speed, url])
   const sel = Math.min(Math.max(0, selected), Math.max(0, segments.length - 1))
   const segsRef = useRef(segments); segsRef.current = segments
   const cutRef = useRef(cutPreview); cutRef.current = cutPreview
@@ -138,6 +149,7 @@ function VideoTrimEditor({ clip, onSegmentsChange, overlay }: { clip: Clip; onSe
         }
       }
       setPositionMs(Math.round(v.currentTime * 1000))
+      setPlaying(!v.paused)
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
@@ -158,15 +170,19 @@ function VideoTrimEditor({ clip, onSegmentsChange, overlay }: { clip: Clip; onSe
 
   return (
     <>
-      <div className="frame16x9">
-        {url && <video ref={ref} src={url} controls playsInline preload="auto" />}
-        {overlay(positionMs)}
+      <FramedMedia kind="video" url={url} clip={clip} label={clip.displayName} videoRef={ref}>{overlay(positionMs)}</FramedMedia>
+      <div className="row" style={{ gap: 8 }}>
+        <button className="icon-btn" style={{ background: 'var(--track)' }} aria-label={playing ? 'Pause' : 'Lecture'}
+          onClick={() => { const v = ref.current; if (!v) return; if (v.paused) void v.play().catch(() => {}); else v.pause() }}>
+          {playing ? <IcPause size={20} /> : <IcPlay size={20} />}
+        </button>
+        <span className="body-sm muted grow">{clipSpeed(clip) !== 1 ? `Lecture à la vitesse du montage (${speedLabel(clipSpeed(clip))})` : 'Touchez la barre pour vous placer'}</span>
       </div>
       <SegmentBar durationMs={dur} segments={segments} selected={sel} positionMs={positionMs}
         onTap={ms => { if (!cutPreview) seek(ms); const i = SegmentOps.indexAt(segments, ms); if (i >= 0) setSelected(i) }} />
       <div className="row body-sm muted">
         <span className="grow">Position {formatMs(positionMs)} / {formatMs(clip.sourceDurationMs)}</span>
-        <span>Conservé {formatMs(editedDurationMs(clip))}</span>
+        <span>Conservé {formatMs(keptSourceMs(clip))}{clipSpeed(clip) !== 1 ? ` · ${speedLabel(clipSpeed(clip))} → ${formatMs(editedDurationMs(clip))}` : ''}</span>
       </div>
       <div className="row" style={{ gap: 8 }}>
         <button className="btn-outline grow" style={{ height: 44, borderRadius: 12, background: 'var(--surface-high)', border: 0, padding: '0 6px' }} disabled={!editing}
@@ -337,5 +353,106 @@ function CartonEditScreen({ clip, style, colors, onBack }: { clip: Clip; style: 
         </div>
       </main>
     </div>
+  )
+}
+
+/**
+ * Média affiché dans le cadre 16:9 avec son cadrage (même calcul que l'export).
+ * On peut faire glisser l'image pour choisir la partie visible quand elle dépasse du cadre.
+ */
+function FramedMedia({ kind, url, clip, label, videoRef, children }: {
+  kind: 'image' | 'video'; url: string | null; clip: Clip; label: string; videoRef?: React.RefObject<HTMLVideoElement>; children?: React.ReactNode
+}) {
+  const framing = clipFraming(clip)
+  const [dims, setDims] = useState<{ w: number; h: number } | null>(null)
+  const frame = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ x: number; y: number; f: Framing; rw: number; rh: number } | null>(null)
+  const r = dims ? framedRect(dims.w, dims.h, 16, 9, framing) : { dx: 0, dy: 0, dw: 16, dh: 9 }
+  const style: React.CSSProperties = {
+    position: 'absolute', left: `${(r.dx / 16) * 100}%`, top: `${(r.dy / 9) * 100}%`,
+    width: `${(r.dw / 16) * 100}%`, height: `${(r.dh / 9) * 100}%`, objectFit: 'fill', maxWidth: 'none',
+  }
+  const movable = r.dw > 16.01 || r.dh > 9.01
+  return (
+    <div ref={frame} className="frame16x9" style={{ touchAction: movable ? 'none' : 'auto', cursor: movable ? 'grab' : 'default' }}
+      onPointerDown={e => {
+        if (!movable || !frame.current) return
+        const b = frame.current.getBoundingClientRect()
+        drag.current = { x: e.clientX, y: e.clientY, f: framing, rw: (r.dw / 16) * b.width, rh: (r.dh / 9) * b.height }
+        ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+      }}
+      onPointerMove={e => {
+        const d = drag.current
+        if (!d) return
+        const cl = (v: number) => Math.min(1, Math.max(0, v))
+        store.setClipFraming(clip.id, { ...d.f, cx: cl(d.f.cx - (e.clientX - d.x) / d.rw), cy: cl(d.f.cy - (e.clientY - d.y) / d.rh) })
+      }}
+      onPointerUp={() => { drag.current = null }} onPointerCancel={() => { drag.current = null }}>
+      {url && kind === 'image' && <img src={url} alt={label} style={style} draggable={false} onLoad={e => setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />}
+      {url && kind === 'video' && <video ref={videoRef} src={url} playsInline preload="auto" style={style}
+        onLoadedMetadata={e => setDims({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })} />}
+      {children}
+    </div>
+  )
+}
+
+/** Cadrage d'une photo ou d'une vidéo : image entière ou plein cadre, zoom, position. */
+function FramingEditor({ clip }: { clip: Clip }) {
+  const f = clipFraming(clip)
+  const set = (patch: Partial<Framing>) => store.setClipFraming(clip.id, { ...f, ...patch })
+  return (
+    <>
+      <h2 className="title-md">Cadrage</h2>
+      <div className="row" role="radiogroup" style={{ gap: 0, border: '1px solid var(--outline)', borderRadius: 999, overflow: 'hidden' }}>
+        {([['fit', 'Image entière'], ['fill', 'Plein cadre']] as const).map(([m, l], i) => (
+          <button key={m} role="radio" aria-checked={f.mode === m} className="grow"
+            style={{ height: 40, border: 0, borderLeft: i ? '1px solid var(--outline)' : 0, background: f.mode === m ? 'var(--primary-container)' : 'transparent', color: f.mode === m ? '#DCE6FF' : 'var(--ink)', fontWeight: 500 }}
+            onClick={() => set({ mode: m })}>{f.mode === m ? '✓ ' : ''}{l}</button>
+        ))}
+      </div>
+      <p className="body-sm muted" style={{ margin: 0 }}>
+        {f.mode === 'fit' ? "Toute l'image est visible, avec des bandes noires si elle n'est pas au format 16:9." : 'L\'image remplit tout le cadre 16:9 ; les bords qui dépassent sont coupés.'}
+      </p>
+      <div className="col" style={{ gap: 0 }}>
+        <div className="row"><span className="grow">Zoom</span><span className="semi">{Math.round(f.zoom * 100)} %</span></div>
+        <Slider label="Zoom" value={f.zoom} min={1} max={4} step={0.05} onChange={v => set({ zoom: v })} />
+      </div>
+      <div className="grid-2" style={{ gap: 12 }}>
+        <div className="col" style={{ gap: 0 }}>
+          <span className="body-sm muted">Position horizontale</span>
+          <Slider label="Position horizontale" value={f.cx} min={0} max={1} step={0.01} onChange={v => set({ cx: v })} />
+        </div>
+        <div className="col" style={{ gap: 0 }}>
+          <span className="body-sm muted">Position verticale</span>
+          <Slider label="Position verticale" value={f.cy} min={0} max={1} step={0.01} onChange={v => set({ cy: v })} />
+        </div>
+      </div>
+      <p className="body-sm muted" style={{ margin: 0 }}>Quand l'image dépasse du cadre, faites-la glisser dans l'aperçu pour choisir la partie visible.</p>
+      {!isDefaultFraming(f) && <button className="btn-text" style={{ alignSelf: 'flex-start' }} onClick={() => store.setClipFraming(clip.id, DEFAULT_FRAMING)}>Réinitialiser le cadrage</button>}
+    </>
+  )
+}
+
+/** Vitesse d'une vidéo : ralenti ou accéléré, son à hauteur normale. */
+function SpeedEditor({ clip }: { clip: Clip }) {
+  const speed = clipSpeed(clip)
+  return (
+    <>
+      <h2 className="title-md">Vitesse</h2>
+      <div className="chips" role="radiogroup" aria-label="Vitesse de la vidéo">
+        {SPEEDS.map(v => (
+          <button key={v} role="radio" aria-checked={speed === v} className={`chip${speed === v ? ' sel' : ''}`} onClick={() => store.setClipSpeed(clip.id, v)}>
+            {speedLabel(v)}
+          </button>
+        ))}
+      </div>
+      <p className="body-sm muted" style={{ margin: 0 }}>
+        Durée dans le montage : {formatMs(editedDurationMs(clip))}
+        {speed !== 1 && ` (au lieu de ${formatMs(keptSourceMs(clip))})`}.{' '}
+        {clip.type === 'INTERVIEW'
+          ? 'La voix garde sa hauteur normale ; au-delà de ×1,5 elle devient difficile à comprendre.'
+          : "Illustration : son d'origine coupé, la musique continue normalement."}
+      </p>
+    </>
   )
 }

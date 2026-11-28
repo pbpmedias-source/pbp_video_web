@@ -1,7 +1,7 @@
 // Portage de TimelinePlanner.kt, MusicEnvelope.kt et de la partie calcul de TransitionEffects.kt.
 
 import type { Caption, Clip, Project, Segment, TransitionSettings } from '../model/model'
-import { isCarton, isVideo, segDuration } from '../model/model'
+import { clipSpeed, isCarton, isVideo, segDuration } from '../model/model'
 
 /** Légende ramenée au temps local d'un élément de la timeline (ms). */
 export interface LocalCaption { name: string; role: string; startMs: number; endMs: number }
@@ -11,7 +11,8 @@ export type TimelineItem =
   | { kind: 'end'; startMs: number; durationMs: number }
   | { kind: 'photo'; clip: Clip; startMs: number; durationMs: number; captions: LocalCaption[] }
   | { kind: 'carton'; clip: Clip; startMs: number; durationMs: number }
-  | { kind: 'video'; clip: Clip; segment: Segment; startMs: number; durationMs: number; captions: LocalCaption[] }
+  /** speed : vitesse du clip ; l'image au temps local t vient de segment.startMs + t × speed. */
+  | { kind: 'video'; clip: Clip; segment: Segment; speed: number; startMs: number; durationMs: number; captions: LocalCaption[] }
 
 export interface Timeline {
   items: TimelineItem[]
@@ -39,11 +40,12 @@ export function planTimeline(project: Project): Timeline {
       items.push({ kind: 'photo', clip, startMs: t, durationMs: d, captions: localCaptions(clip.captions, 0, d) })
       t += d
     } else {
+      const speed = clipSpeed(clip)
       let editedOffset = 0
       for (const seg of clip.segments) {
-        const d = segDuration(seg)
+        const d = Math.round(segDuration(seg) / speed) // durée dans le montage
         if (d >= MIN_ITEM_MS) {
-          items.push({ kind: 'video', clip, segment: seg, startMs: t, durationMs: d, captions: localCaptions(clip.captions, editedOffset, d) })
+          items.push({ kind: 'video', clip, segment: seg, speed, startMs: t, durationMs: d, captions: localCaptions(clip.captions, editedOffset, d) })
           t += d
         }
         editedOffset += d

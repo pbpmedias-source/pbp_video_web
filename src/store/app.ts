@@ -1,8 +1,8 @@
 // État de l'application : portage web de MontageViewModel (un seul « ViewModel », abonnement React).
 
 import { useSyncExternalStore } from 'react'
-import type { BrandKit, Branding, Caption, CardStyle, Clip, ClipType, EndCard, ExportInfo, MusicTrackId, Project, Segment, TitleCard, TransitionStyle, YouTubeInfo } from '../model/model'
-import { brandingDefaultKit, hasMedia as clipHasMedia, INTERVIEW_THRESHOLD_MS, isVideo, kitFor, newClip, newProject, nextId, uuid } from '../model/model'
+import type { BrandKit, Branding, Caption, Framing, CardStyle, Clip, ClipType, EndCard, ExportInfo, MusicTrackId, Project, Segment, TitleCard, TransitionStyle, YouTubeInfo } from '../model/model'
+import { brandingDefaultKit, clipSpeed, hasMedia as clipHasMedia, INTERVIEW_THRESHOLD_MS, isVideo, kitFor, newClip, newProject, nextId, uuid } from '../model/model'
 import * as db from './db'
 import { planTimeline } from '../render/timeline'
 import { guessKind, MediaImportError, probeImageFile, probeMedia, probeVideoFile } from '../render/media'
@@ -211,6 +211,15 @@ class AppStore {
     this.updateProject(p => ({ ...p, clips: p.clips.map(c => (c.id === id && isVideo(c) && type !== 'PHOTO' ? { ...c, type } : c)) }))
   }
   setSegments(id: number, segments: Segment[]) { this.updateProject(p => ({ ...p, clips: p.clips.map(c => (c.id === id ? { ...c, segments } : c)) })) }
+  /** Vitesse d'une vidéo : les légendes gardent leur place relative dans le clip. */
+  setClipSpeed(id: number, speed: number) {
+    this.updateProject(p => ({ ...p, clips: p.clips.map(c => {
+      if (c.id !== id) return c
+      const k = clipSpeed(c) / speed
+      return { ...c, speed, captions: c.captions.map(cap => ({ ...cap, startMs: Math.round(cap.startMs * k), durationMs: Math.max(500, Math.round(cap.durationMs * k)) })) }
+    }) }))
+  }
+  setClipFraming(id: number, framing: Framing) { this.updateProject(p => ({ ...p, clips: p.clips.map(c => (c.id === id ? { ...c, framing } : c)) })) }
   setCaptions(id: number, captions: Caption[]) { this.updateProject(p => ({ ...p, clips: p.clips.map(c => (c.id === id ? { ...c, captions } : c)) })) }
 
   /** Ajoute un carton (intertitre par défaut) à la fin du montage et renvoie son identifiant. */

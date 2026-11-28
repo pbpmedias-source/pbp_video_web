@@ -1,7 +1,7 @@
 // Écran de montage d'un projet (portage de HomeScreen.kt).
 import { useMemo, useRef, useState } from 'react'
 import type { Clip, ClipType } from '../../model/model'
-import { cardStyleLabel, editedDurationMs, formatShort, isCarton, isVideo, musicLabel, transitionLabel } from '../../model/model'
+import { cardStyleLabel, clipFraming, clipSpeed, editedDurationMs, isDefaultFraming, speedLabel, formatShort, isCarton, isVideo, musicLabel, transitionLabel } from '../../model/model'
 import { store, useApp } from '../../store/app'
 import { planTimeline } from '../../render/timeline'
 import { DurationBadge, IconTile, MediaThumbnail, Progress, RenameDialog, TopBar, TypeTag } from '../components/common'
@@ -104,6 +104,8 @@ function ClipRow({ clip, index, count, onEdit, onUp, onDown, onDelete, onType }:
   const details: string[] = []
   if (isVideo(clip) && clip.segments.length > 1) details.push(`${clip.segments.length} segments`)
   if (clip.captions.length) details.push(`${clip.captions.length} légende(s)`)
+  if (isVideo(clip) && clipSpeed(clip) !== 1) details.push(`vitesse ${speedLabel(clipSpeed(clip))}`)
+  if (!isCarton(clip) && !isDefaultFraming(clipFraming(clip))) details.push('recadré')
   if (clip.showLogo) details.push('logo')
   const name = isCarton(clip) ? (clip.cartonQuote ? 'Citation' : clip.cartonText.trim() || 'Intertitre') : clip.displayName
   const dur = <DurationBadge text={formatShort(editedDurationMs(clip))} />

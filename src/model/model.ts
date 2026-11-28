@@ -33,7 +33,35 @@ export interface Clip {
   cartonText: string
   cartonAuthor: string
   cartonQuote: boolean
+  /** Vitesse de lecture d'une vidéo (1 = normale). Absente dans les projets anciens. */
+  speed?: number
+  /** Cadrage d'une photo ou d'une vidéo dans le cadre 16:9. Absent = image entière. */
+  framing?: Framing
 }
+
+/**
+ * Cadrage : « fit » = image entière (bandes noires si besoin), « fill » = remplit le cadre 16:9.
+ * zoom ≥ 1 agrandit encore ; (cx, cy) = point de l'image (0 à 1) placé au centre du cadre.
+ */
+export interface Framing { mode: 'fit' | 'fill'; zoom: number; cx: number; cy: number }
+export const DEFAULT_FRAMING: Framing = { mode: 'fit', zoom: 1, cx: 0.5, cy: 0.5 }
+export const clipFraming = (c: Clip): Framing => c.framing ?? DEFAULT_FRAMING
+export const isDefaultFraming = (f: Framing) => f.mode === 'fit' && f.zoom === 1 && f.cx === 0.5 && f.cy === 0.5
+
+/** Rectangle où dessiner une image de taille sw × sh dans un cadre W × H, selon le cadrage. */
+export function framedRect(sw: number, sh: number, W: number, H: number, f: Framing = DEFAULT_FRAMING) {
+  const base = f.mode === 'fill' ? Math.max(W / sw, H / sh) : Math.min(W / sw, H / sh)
+  const s = base * Math.max(1, f.zoom)
+  const dw = sw * s, dh = sh * s
+  // Le point choisi va au centre, sans laisser de bord vide quand l'image dépasse le cadre.
+  const place = (size: number, frame: number, c: number) =>
+    size <= frame ? (frame - size) / 2 : Math.min(0, Math.max(frame - size, frame / 2 - c * size))
+  return { dx: place(dw, W, f.cx), dy: place(dh, H, f.cy), dw, dh }
+}
+
+export const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
+export const clipSpeed = (c: Clip) => (isVideo(c) && c.speed && c.speed > 0 ? c.speed : 1)
+export const speedLabel = (v: number) => `×${v.toLocaleString('fr-FR')}`
 
 export const DEFAULT_PHOTO_MS = 4000
 export const INTERVIEW_THRESHOLD_MS = 30000
@@ -41,8 +69,11 @@ export const INTERVIEW_THRESHOLD_MS = 30000
 export const isVideo = (c: Clip) => c.type === 'ILLUSTRATION' || c.type === 'INTERVIEW'
 export const isCarton = (c: Clip) => c.type === 'CARTON'
 export const hasMedia = (c: Clip) => !isCarton(c)
+/** Durée conservée dans la source (avant changement de vitesse). */
+export const keptSourceMs = (c: Clip) => c.segments.reduce((a, s) => a + segDuration(s), 0)
+/** Durée du clip dans le montage (vitesse comprise). */
 export const editedDurationMs = (c: Clip) =>
-  isVideo(c) ? c.segments.reduce((a, s) => a + segDuration(s), 0) : c.photoDurationMs
+  isVideo(c) ? Math.round(keptSourceMs(c) / clipSpeed(c)) : c.photoDurationMs
 
 export type CardStyle = 'EDITION_SOIR' | 'FLASH_INFO' | 'MAGAZINE'
 export const CARD_STYLES: { id: CardStyle; label: string; description: string }[] = [
@@ -208,10 +239,11 @@ export const SegmentOps = {
     if (posMs > max || posMs < s.startMs + this.MIN_MS) return segments
     return segments.map((x, i) => (i === index ? { ...x, endMs: posMs } : x))
   },
-  editedTimeAt(segments: Segment[], sourcePosMs: number): number | null {
+  /** Temps dans le montage (vitesse comprise) d'une position de la source, ou null si elle est coupée. */
+  editedTimeAt(segments: Segment[], sourcePosMs: number, speed = 1): number | null {
     let offset = 0
     for (const s of segments) {
-      if (sourcePosMs >= s.startMs && sourcePosMs <= s.endMs) return offset + (sourcePosMs - s.startMs)
+      if (sourcePosMs >= s.startMs && sourcePosMs <= s.endMs) return (offset + (sourcePosMs - s.startMs)) / speed
       offset += segDuration(s)
     }
     return null

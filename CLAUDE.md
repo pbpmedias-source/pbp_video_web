@@ -12,6 +12,8 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   légendes, logo, fondu) → VideoEncoder H.264 → mp4-muxer ; son mixé à 48 kHz (voix des interviews + musique et
   sa courbe `MusicEnvelope`), AAC si disponible sinon Opus. Vidéos lues image par image avec WebCodecs (`media.ts`,
   table d'échantillons lue avec mp4box, rotation gérée), repli sur `<video>`.
+- Propres au web : cadrage par média (`Clip.framing`, `framedRect` dans model.ts, partagé aperçu/export) et vitesse des
+  vidéos (`Clip.speed`, durées montées = source / vitesse ; son étiré sans changer la hauteur : `render/timeStretch.ts`, WSOLA).
 - Génériques/cartons/légendes : `render/painter.ts` (port fidèle de Painter.kt, maquette 960×540 × s).
 - YouTube : Google Identity Services (client OAuth « Application Web », ID collé dans l'appli), envoi reprenable 8 Mo.
 - Vérifier sur navigateur réel (Playwright) : Chromium Linux n'encode pas l'AAC (repli Opus attendu).

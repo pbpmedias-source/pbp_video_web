@@ -17,6 +17,8 @@ Adresse une fois publiée : **https://pbpmedias-source.github.io/pbp_video_web/*
 | **Bibliothèque** : recherche, filtres (brouillons, exportés, YouTube), tri, grille ou liste | « Tout voir » |
 | Photos et vidéos de l'appareil, ordre ↑↓, type Illustration / Interview | Montage d'un projet |
 | Découpe : scinder, ajuster début/fin, supprimer des portions, « Lire la découpe » | Toucher un clip vidéo |
+| **Cadrage** des photos et vidéos : image entière ou plein cadre, zoom jusqu'à 400 %, position (curseurs ou glisser dans l'aperçu) | Toucher un média |
+| **Vitesse** des vidéos de ×0,25 à ×4, voix à hauteur normale | Toucher un clip vidéo |
 | Légendes « bandeau JT » (nom + fonction) au moment choisi | Toucher un média |
 | Logo en miniature en bas à droite, média par média | Toucher un média |
 | **Cartons** intertitre ou citation | Montage › Ajouter un carton |
