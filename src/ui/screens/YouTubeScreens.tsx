@@ -6,6 +6,7 @@ import { buildDescription } from '../../youtube/description'
 import { connect, connectedEmail, describeAuthError, disconnect, getClientId, looksLikeClientId, prepareAuth, setClientId } from '../../youtube/auth'
 import { cancelUpload, retryUpload, startUpload, useUploadState } from '../../youtube/upload'
 import { Field, MediaThumbnail, Switch, TopBar } from '../components/common'
+import { DEFAULT_GOOGLE_CLIENT_ID } from '../../config'
 import { IcCheck, IcClose, IcCopy, IcYouTube } from '../icons'
 
 // ---------------------------------------------------------------------------------------------
@@ -49,10 +50,16 @@ export function YouTubeConnectScreen({ onBack, onConnected }: { onBack: () => vo
           <PermissionRow icon={<span aria-hidden style={{ fontSize: 16 }}>🔒</span>} tint="var(--muted)" text="Votre mot de passe reste chez Google, jamais dans l'application" />
         </div>
         {email && <div className="notice ok">Compte connecté : {email}. <button className="btn-text" onClick={onConnected}>Continuer</button></div>}
-        <Field label="ID client Google (application Web)" id="client-id"
-          helper={<>Une seule fois, depuis la console Google Cloud : voir « Configurer YouTube » dans le README du dépôt. L'origine autorisée de ce client doit être <b>{location.origin}</b>.</>}>
-          <input id="client-id" className="input" placeholder="123456-abc.apps.googleusercontent.com" value={clientId} onChange={e => setClientIdText(e.target.value)} autoComplete="off" spellCheck={false} />
-        </Field>
+        {/* L'identifiant du client est intégré à l'appli : le champ ne sert qu'à le remplacer (autre projet Google). */}
+        <details>
+          <summary className="body-sm muted" style={{ cursor: 'pointer' }}>Paramètres avancés</summary>
+          <div style={{ marginTop: 10 }}>
+            <Field label="ID client Google (application Web)" id="client-id"
+              helper={<>Déjà configuré pour Mon Montage : ne changez ce champ que pour utiliser un autre projet Google Cloud (origine autorisée : <b>{location.origin}</b>). Videz-le pour revenir à l'identifiant intégré.</>}>
+              <input id="client-id" className="input" placeholder={DEFAULT_GOOGLE_CLIENT_ID} value={clientId === DEFAULT_GOOGLE_CLIENT_ID ? '' : clientId} onChange={e => setClientIdText(e.target.value || DEFAULT_GOOGLE_CLIENT_ID)} autoComplete="off" spellCheck={false} />
+            </Field>
+          </div>
+        </details>
         {error && <p className="body-sm" style={{ color: 'var(--error)', margin: 0, overflowWrap: 'anywhere' }}>{error}</p>}
         <button className="btn lg block" disabled={waiting || !idValid} onClick={() => void login()}>{waiting ? 'Connexion…' : 'Se connecter avec Google'}</button>
         <p className="body-sm muted center" style={{ margin: 0 }}>Vous pourrez déconnecter le compte à tout moment, ici ou dans les réglages de votre compte Google.</p>

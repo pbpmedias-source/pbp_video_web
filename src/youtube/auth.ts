@@ -14,6 +14,7 @@
 // (réglage `youtubeClientId`).
 
 import { getSetting, setSetting } from '../store/db'
+import { DEFAULT_GOOGLE_CLIENT_ID } from '../config'
 
 const SCOPES = [
   'https://www.googleapis.com/auth/youtube.upload',
@@ -67,7 +68,7 @@ let clientIdCache: string | null | undefined
 export async function getClientId(): Promise<string | null> {
   if (clientIdCache === undefined) {
     const v = await getSetting<string>(CLIENT_ID_KEY).catch(() => undefined)
-    clientIdCache = v && v.trim() ? v.trim() : null
+    clientIdCache = v && v.trim() ? v.trim() : DEFAULT_GOOGLE_CLIENT_ID || null
   }
   return clientIdCache
 }
@@ -75,7 +76,7 @@ export async function getClientId(): Promise<string | null> {
 export async function setClientId(id: string): Promise<void> {
   const v = id.trim()
   if (v !== clientIdCache) { token = null } // autre client : l'ancien jeton ne vaut plus
-  clientIdCache = v || null
+  clientIdCache = v || DEFAULT_GOOGLE_CLIENT_ID || null
   await setSetting(CLIENT_ID_KEY, v)
 }
 

@@ -68,8 +68,9 @@ d'un **client OAuth de type « Application Web »**, autorisé pour l'adresse du
      ajoutez `http://localhost:5173` si vous lancez l'appli sur votre ordinateur ;
    * **URI de redirection autorisés** : laisser vide ;
    * **Créer**, puis copiez l'**ID client** (`….apps.googleusercontent.com`).
-5. Dans l'appli : **Publier sur YouTube** (ou Réglages généraux › Compte YouTube), collez l'ID client puis
-   **Se connecter avec Google**. L'ID reste enregistré dans ce navigateur.
+5. L'ID client est **intégré à l'appli** (`src/config.ts`) : il n'y a rien à saisir, il suffit de cliquer sur
+   **Se connecter avec Google**. Pour un autre projet Google Cloud : remplacez-le dans `src/config.ts`, ou dans
+   l'appli (Compte YouTube › Paramètres avancés).
 
 Le client Android existant reste valable : les deux clients cohabitent dans le même projet Google Cloud.
 Les changements d'origine peuvent mettre quelques minutes à s'appliquer. Erreur « origin_mismatch » : l'origine du
