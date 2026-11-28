@@ -28,7 +28,7 @@ const EXPIRY_MARGIN_MS = 60_000
 
 // ---------- Types minimaux de Google Identity Services (pas de paquet @types installé) ----------
 
-interface GisTokenResponse {
+export interface GisTokenResponse {
   access_token?: string
   expires_in?: number | string
   scope?: string
@@ -37,7 +37,7 @@ interface GisTokenResponse {
 }
 interface GisErrorObject { type?: string; message?: string }
 interface GisTokenClient { requestAccessToken(overrides?: Record<string, unknown>): void }
-interface GisOAuth2 {
+export interface GisOAuth2 {
   initTokenClient(config: {
     client_id: string
     scope: string
@@ -84,7 +84,7 @@ export const looksLikeClientId = (id: string) => /^[\w-]+\.apps\.googleuserconte
 
 let gsiPromise: Promise<GisOAuth2> | null = null
 
-function loadGsi(): Promise<GisOAuth2> {
+export function loadGsi(): Promise<GisOAuth2> {
   const ready = window.google?.accounts?.oauth2
   if (ready) return Promise.resolve(ready)
   if (!gsiPromise) {

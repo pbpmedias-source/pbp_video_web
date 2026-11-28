@@ -12,13 +12,14 @@ import { CardEditorScreen } from './screens/CardEditorScreen'
 import { MusicScreen, TransitionsScreen } from './screens/MusicTransitionsScreens'
 import { ExportScreen, PreviewScreen } from './screens/RenderScreens'
 import { KitEditorScreen, SettingsScreen } from './screens/SettingsScreen'
+import { ArticleScreen } from './screens/ArticleScreen'
 import { YouTubeConnectScreen, YouTubePublishScreen, YouTubeUploadScreen } from './screens/YouTubeScreens'
 
 type Screen =
   | { name: 'projects' } | { name: 'library' } | { name: 'settings' } | { name: 'kitEditor'; kitId: string }
   | { name: 'home' } | { name: 'editClip'; clipId: number }
   | { name: 'titleCard'; from: Screen } | { name: 'endCard'; from: Screen }
-  | { name: 'music' } | { name: 'transitions' } | { name: 'preview' } | { name: 'export' }
+  | { name: 'music' } | { name: 'transitions' } | { name: 'article' } | { name: 'preview' } | { name: 'export' }
   | { name: 'youtubeConnect'; from?: Screen } | { name: 'youtubePublish' } | { name: 'youtubeUpload' }
 
 const PROJECTS: Screen = { name: 'projects' }
@@ -98,6 +99,7 @@ export function App() {
           onEditEnd={() => setScreen({ name: 'endCard', from: HOME })}
           onMusic={() => setScreen({ name: 'music' })}
           onTransitions={() => setScreen({ name: 'transitions' })}
+          onArticle={() => setScreen({ name: 'article' })}
           onPreview={() => setScreen({ name: 'preview' })}
           onExport={() => { store.startExport(); setScreen({ name: 'export' }) }}
           onBack={goProjects}
@@ -107,6 +109,7 @@ export function App() {
       {s.name === 'titleCard' && <CardEditorScreen isTitle onBack={() => setScreen(s.from)} />}
       {s.name === 'endCard' && <CardEditorScreen isTitle={false} onBack={() => setScreen(s.from)} />}
       {s.name === 'music' && <MusicScreen onBack={goHome} />}
+      {s.name === 'article' && <ArticleScreen onBack={goHome} />}
       {s.name === 'transitions' && <TransitionsScreen onBack={goHome} onPreview={() => setScreen({ name: 'preview' })} />}
       {s.name === 'preview' && <PreviewScreen onBack={goHome} onExport={() => { store.startExport(); setScreen({ name: 'export' }) }} />}
       {s.name === 'export' && <ExportScreen onBack={() => { store.resetExportState(); goHome() }} onYouTube={goYouTube} />}

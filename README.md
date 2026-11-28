@@ -28,6 +28,7 @@ Adresse une fois publiée : **https://pbpmedias-source.github.io/pbp_video_web/*
 | **Transitions** Aucune / Fondu au noir / Flash blanc / Zoom doux, 0,3 / 0,6 / 1 s | Transitions |
 | **Aperçu** 480p calculé par le même moteur que l'export | Aperçu |
 | **Export MP4** 1920×1080, 30 i/s, H.264 12 Mb/s + AAC 192 kb/s, progression ; Télécharger, Partager, Ouvrir | Exporter |
+| **Fiche article** : informations pour l'article du site (sujet, angle, faits, personnes, citations, contexte, sources, catégorie et étiquettes WordPress, consignes), pré-remplie avec le montage ; envoi dans Google Drive (JSON + Google Doc) ou copie | Montage › Fiche article |
 | **Publication YouTube** : titre, description pré-remplie avec **chapitres automatiques**, visibilité, **publication programmée**, public visé, Wi-Fi seulement, envoi reprenable | Après l'export |
 
 ## Navigateurs
@@ -82,6 +83,26 @@ alors à la connexion, à accepter via *Paramètres avancés › Accéder à Mon
 Aucun jeton n'est enregistré : la connexion dure le temps de la session ; l'appli redemande l'accès si besoin.
 L'envoi se fait par blocs de 8 Mo et reprend après une coupure réseau ; si la page est fermée pendant l'envoi,
 il reprend à la prochaine ouverture (un clic sur « Reprendre » peut être nécessaire pour se reconnecter).
+
+## Fiche article et Google Drive
+
+Les vidéos illustrent des articles du site (WordPress) rédigés par une IA. L'onglet **Fiche article** de chaque projet
+rassemble les informations ; **Envoyer dans Google Drive** crée dans le dossier **« Mon Montage – Articles »** :
+
+* `AAAA-MM-JJ_sujet.json` : les données pour la rédaction automatique (schéma `monmontage.article/1`,
+  champ `statut` = `a_rediger`, à faire évoluer par l'automatisation : `redige`, `publie`…) ;
+* `AAAA-MM-JJ_sujet` : la même fiche en Google Doc, lisible.
+
+Un nouvel envoi met à jour les mêmes fichiers. **Copier la fiche** donne le même contenu en texte, à coller dans une IA.
+
+Configuration (une seule fois, même projet et même client Google Cloud que YouTube) :
+1. **API et services › Bibliothèque** : **Google Drive API** › **Activer**.
+2. **Google Auth Platform › Accès aux données** : ajoutez le champ d'application `.../auth/drive.file`.
+   L'appli ne voit alors que les fichiers qu'elle a créés elle-même, jamais le reste du Drive.
+
+Principaux champs du JSON : `sujet`, `angle`, `faits`, `date`, `lieu`, `personnes[] {nom, fonction, propos}`,
+`citations[] {texte, auteur}`, `contexte`, `sources[]`, `wordpress {categorie, etiquettes[], auteur}`, `format`,
+`longueur_mots`, `consignes`, `video {url, youtube_id, duree, chapitres[]}`, `credits[]`.
 
 ## Mise en ligne (GitHub Pages)
 

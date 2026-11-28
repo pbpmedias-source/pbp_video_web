@@ -4,12 +4,13 @@ import type { Clip, ClipType } from '../../model/model'
 import { cardStyleLabel, clipFraming, clipSpeed, editedDurationMs, isDefaultFraming, speedLabel, formatShort, isCarton, isVideo, musicLabel, transitionLabel } from '../../model/model'
 import { store, useApp } from '../../store/app'
 import { planTimeline } from '../../render/timeline'
+import { briefStatus } from '../../article/brief'
 import { DurationBadge, IconTile, MediaThumbnail, Progress, RenameDialog, TopBar, TypeTag } from '../components/common'
 import { IcAdd, IcDelete, IcDown, IcLines, IcMusic, IcTitle, IcTransition, IcUp } from '../icons'
 
 export function HomeScreen(p: {
   onEditClip: (id: number) => void; onEditTitle: () => void; onEditEnd: () => void; onMusic: () => void
-  onTransitions: () => void; onPreview: () => void; onExport: () => void; onBack: () => void
+  onTransitions: () => void; onArticle: () => void; onPreview: () => void; onExport: () => void; onBack: () => void
 }) {
   const project = useApp(s => s.project)
   const busy = useApp(s => s.busy)
@@ -62,6 +63,10 @@ export function HomeScreen(p: {
           <TileCard icon={<IcTransition size={18} />} bg="#2A3550" tint="var(--link)" title="Transitions"
             subtitle={transitionLabel(project.transition.style)} onClick={p.onTransitions} />
         </div>
+        <SectionCard icon={<IcLines size={20} />} title="Fiche article"
+          subtitle={briefStatus(project.article) === 'envoyee' ? 'Envoyée dans Google Drive · à rédiger par l\'IA'
+            : briefStatus(project.article) === 'brouillon' ? 'Brouillon · pas encore envoyée' : "Informations pour l'article du site, pré-remplies avec le montage"}
+          onClick={p.onArticle} />
       </main>
       <button className="fab" onClick={() => picker.current?.click()}><IcAdd /> Ajouter des médias</button>
       {/* Sélecteur de fichiers du système : photos et vidéos de l'appareil, sans autre autorisation. */}

@@ -1,3 +1,4 @@
+import type { ArticleBrief } from '../article/brief'
 // Modèle de données de Mon Montage (portage web de model/Models.kt).
 // Les médias ne sont pas des URI Android : chaque fichier importé est copié dans le stockage
 // du navigateur (voir store/media.ts) et désigné par un identifiant `mediaId`.
@@ -172,6 +173,8 @@ export interface Project {
   kitId: string | null
   lastExport: ExportInfo | null
   youtube: YouTubeInfo | null
+  /** Fiche d'informations pour l'article du site (absente tant qu'elle n'a pas été ouverte). */
+  article?: ArticleBrief | null
 }
 
 let idCounter = Date.now() * 1000

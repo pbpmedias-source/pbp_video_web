@@ -1,0 +1,202 @@
+// Fiche « Article » d'un projet : les éléments d'information que l'IA utilisera pour rédiger l'article
+// publié sur le site (WordPress), à côté de la vidéo. La fiche est pré-remplie avec ce que le montage
+// contient déjà, puis exportée en JSON (pour l'automatisation) et en texte lisible (Google Doc, copier-coller).
+
+import type { Project } from '../model/model'
+import { creditPairs, formatShort, nextId } from '../model/model'
+import { planTimeline } from '../render/timeline'
+import { chapters, timestamp } from '../youtube/description'
+
+export interface BriefPerson { id: number; name: string; role: string; says: string }
+export interface BriefQuote { id: number; text: string; author: string }
+
+export type ArticleFormat = 'actualite' | 'portrait' | 'evenement' | 'compte_rendu' | 'reportage'
+export const ARTICLE_FORMATS: { id: ArticleFormat; label: string }[] = [
+  { id: 'actualite', label: 'Actualité' },
+  { id: 'reportage', label: 'Reportage' },
+  { id: 'portrait', label: 'Portrait' },
+  { id: 'evenement', label: 'Annonce d\'événement' },
+  { id: 'compte_rendu', label: 'Compte rendu' },
+]
+export type ArticleLength = 'court' | 'moyen' | 'long'
+export const ARTICLE_LENGTHS: { id: ArticleLength; label: string; words: number }[] = [
+  { id: 'court', label: 'Court · ~300 mots', words: 300 },
+  { id: 'moyen', label: 'Moyen · ~600 mots', words: 600 },
+  { id: 'long', label: 'Long · ~1 000 mots', words: 1000 },
+]
+
+/** Statut suivi par la chaîne automatique : « a_rediger » à l'envoi, puis à elle de le faire évoluer. */
+export type BriefStatus = 'brouillon' | 'a_rediger'
+
+export interface ArticleBrief {
+  subject: string
+  angle: string
+  facts: string
+  date: string
+  place: string
+  people: BriefPerson[]
+  quotes: BriefQuote[]
+  context: string
+  sources: string
+  category: string
+  keywords: string
+  format: ArticleFormat
+  length: ArticleLength
+  author: string
+  videoUrl: string
+  instructions: string
+  /** Dernier envoi dans Google Drive (identifiants des fichiers pour les mettre à jour). */
+  drive?: { jsonId: string; docId: string; folderId: string; sentAt: number } | null
+}
+
+const uniq = <T,>(list: T[], key: (t: T) => string) => {
+  const seen = new Set<string>()
+  return list.filter(t => { const k = key(t).trim().toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true })
+}
+
+/** Fiche pré-remplie avec le projet : titre, sous-titre, lieu, date, auteur, personnes (légendes), citations (cartons), vidéo. */
+export function prefillBrief(p: Project): ArticleBrief {
+  const t = p.titleCard
+  const people = uniq(p.clips.flatMap(c => c.captions.map(cap => ({ id: nextId(), name: cap.name.trim(), role: cap.role.trim(), says: '' }))), x => x.name)
+    .filter(x => x.name && x.name !== 'Prénom Nom')
+  const quotes = p.clips.filter(c => c.type === 'CARTON' && c.cartonQuote && c.cartonText.trim())
+    .map(c => ({ id: nextId(), text: c.cartonText.trim(), author: c.cartonAuthor.trim() }))
+  return {
+    subject: t.title.trim() && t.title !== 'Titre du reportage' ? t.title.trim() : p.name,
+    angle: t.subtitle.trim(), facts: '', date: t.date.trim(), place: t.place.trim(),
+    people, quotes, context: '', sources: '', category: '', keywords: '',
+    format: 'reportage', length: 'moyen', author: t.author.trim(),
+    videoUrl: p.youtube ? `https://youtu.be/${p.youtube.videoId}` : '',
+    instructions: '', drive: null,
+  }
+}
+
+/**
+ * Complète la fiche enregistrée avec les nouveautés du projet (personnes et citations ajoutées depuis,
+ * vidéo publiée), sans écraser ce que l'utilisateur a saisi.
+ */
+export function refreshBrief(b: ArticleBrief, p: Project): ArticleBrief {
+  const fresh = prefillBrief(p)
+  const names = new Set(b.people.map(x => x.name.trim().toLowerCase()))
+  const texts = new Set(b.quotes.map(x => x.text.trim().toLowerCase()))
+  return {
+    ...b,
+    people: [...b.people, ...fresh.people.filter(x => !names.has(x.name.toLowerCase()))],
+    quotes: [...b.quotes, ...fresh.quotes.filter(x => !texts.has(x.text.toLowerCase()))],
+    videoUrl: b.videoUrl || fresh.videoUrl,
+    date: b.date || fresh.date, place: b.place || fresh.place, author: b.author || fresh.author,
+  }
+}
+
+export const briefStatus = (b: ArticleBrief | null | undefined): 'vide' | 'brouillon' | 'envoyee' =>
+  !b ? 'vide' : b.drive ? 'envoyee' : 'brouillon'
+
+/** Champs obligatoires manquants avant l'envoi. */
+export function missingFields(b: ArticleBrief): string[] {
+  const m: string[] = []
+  if (!b.subject.trim()) m.push('le sujet')
+  if (!b.facts.trim()) m.push('les faits essentiels')
+  return m
+}
+
+const lines = (s: string) => s.split('\n').map(x => x.trim()).filter(Boolean)
+
+/** Données structurées (schéma versionné) lues par l'automatisation qui rédige et publie l'article. */
+export function briefJson(b: ArticleBrief, p: Project) {
+  const tl = p.clips.length ? planTimeline(p) : null
+  const len = ARTICLE_LENGTHS.find(l => l.id === b.length)!
+  return {
+    schema: 'monmontage.article/1',
+    statut: 'a_rediger' as BriefStatus,
+    projet: { id: p.id, nom: p.name },
+    cree_le: new Date().toISOString(),
+    sujet: b.subject.trim(),
+    angle: b.angle.trim(),
+    faits: b.facts.trim(),
+    date: b.date.trim(),
+    lieu: b.place.trim(),
+    personnes: b.people.filter(x => x.name.trim()).map(x => ({ nom: x.name.trim(), fonction: x.role.trim(), propos: x.says.trim() })),
+    citations: b.quotes.filter(x => x.text.trim()).map(x => ({ texte: x.text.trim(), auteur: x.author.trim() })),
+    contexte: b.context.trim(),
+    sources: lines(b.sources),
+    wordpress: {
+      categorie: b.category.trim(),
+      etiquettes: b.keywords.split(',').map(s => s.trim()).filter(Boolean),
+      auteur: b.author.trim(),
+    },
+    format: b.format,
+    longueur_mots: len.words,
+    consignes: b.instructions.trim(),
+    video: {
+      url: b.videoUrl.trim(),
+      youtube_id: p.youtube?.videoId ?? null,
+      duree: tl ? formatShort(tl.totalMs) : null,
+      chapitres: chapters(p).map(([ms, label]) => ({ temps: timestamp(ms), titre: label })),
+    },
+    credits: creditPairs(p.endCard).map(([role, nom]) => ({ role, nom })),
+  }
+}
+
+/** Version lisible (Markdown), aussi utilisée pour « Copier » et coller dans une IA. */
+export function briefMarkdown(b: ArticleBrief, p: Project): string {
+  const j = briefJson(b, p)
+  const out: string[] = []
+  const fmt = ARTICLE_FORMATS.find(f => f.id === b.format)!.label
+  out.push(`# Fiche article : ${j.sujet || '(sans sujet)'}`, '')
+  out.push(`**Format :** ${fmt} · **Longueur :** ~${j.longueur_mots} mots${j.wordpress.auteur ? ` · **Signature :** ${j.wordpress.auteur}` : ''}`)
+  if (j.date || j.lieu) out.push(`**Date et lieu :** ${[j.date, j.lieu].filter(Boolean).join(', ')}`)
+  if (j.video.url) out.push(`**Vidéo à intégrer :** ${j.video.url}${j.video.duree ? ` (${j.video.duree})` : ''}`)
+  out.push('')
+  if (j.angle) out.push('## Angle', j.angle, '')
+  out.push('## Faits essentiels', j.faits || '(à compléter)', '')
+  if (j.personnes.length) {
+    out.push('## Personnes')
+    for (const x of j.personnes) out.push(`- **${x.nom}**${x.fonction ? `, ${x.fonction}` : ''}${x.propos ? ` : ${x.propos}` : ''}`)
+    out.push('')
+  }
+  if (j.citations.length) {
+    out.push('## Citations (à reprendre mot pour mot)')
+    for (const q of j.citations) out.push(`> « ${q.texte} »${q.auteur ? ` (${q.auteur})` : ''}`, '')
+  }
+  if (j.contexte) out.push('## Contexte et chiffres', j.contexte, '')
+  if (j.sources.length) out.push('## Sources', ...j.sources.map(s => `- ${s}`), '')
+  if (j.video.chapitres.length) out.push('## Déroulé de la vidéo', ...j.video.chapitres.map(c => `- ${c.temps} ${c.titre}`), '')
+  if (j.wordpress.categorie || j.wordpress.etiquettes.length) {
+    out.push('## WordPress')
+    if (j.wordpress.categorie) out.push(`- Catégorie : ${j.wordpress.categorie}`)
+    if (j.wordpress.etiquettes.length) out.push(`- Étiquettes : ${j.wordpress.etiquettes.join(', ')}`)
+    out.push('')
+  }
+  if (j.consignes) out.push('## Consignes pour la rédaction', j.consignes, '')
+  out.push("_Règle : n'utiliser que les informations de cette fiche, ne rien inventer ; citations reprises telles quelles._")
+  return out.join('\n').trim()
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+/** HTML minimal à partir du Markdown ci-dessus : Google Drive le convertit en Google Doc. */
+export function briefHtml(md: string): string {
+  const html: string[] = []
+  let inList = false
+  const inline = (s: string) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/_(.+?)_/g, '<i>$1</i>')
+  for (const raw of md.split('\n')) {
+    const l = raw.trimEnd()
+    const li = l.startsWith('- ')
+    if (inList && !li) { html.push('</ul>'); inList = false }
+    if (l.startsWith('# ')) html.push(`<h1>${inline(l.slice(2))}</h1>`)
+    else if (l.startsWith('## ')) html.push(`<h2>${inline(l.slice(3))}</h2>`)
+    else if (li) { if (!inList) { html.push('<ul>'); inList = true } html.push(`<li>${inline(l.slice(2))}</li>`) }
+    else if (l.startsWith('> ')) html.push(`<blockquote>${inline(l.slice(2))}</blockquote>`)
+    else if (l) html.push(`<p>${inline(l)}</p>`)
+  }
+  if (inList) html.push('</ul>')
+  return `<!doctype html><html><head><meta charset="utf-8"></head><body>${html.join('')}</body></html>`
+}
+
+/** Nom de fichier : date du jour + sujet simplifié. */
+export function briefFileName(b: ArticleBrief): string {
+  const d = new Date()
+  const p = (n: number) => String(n).padStart(2, '0')
+  const slug = b.subject.normalize('NFD').replace(/\p{Mn}+/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'article'
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${slug}`
+}

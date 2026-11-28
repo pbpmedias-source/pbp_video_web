@@ -1,3 +1,4 @@
+import type { ArticleBrief } from '../article/brief'
 // État de l'application : portage web de MontageViewModel (un seul « ViewModel », abonnement React).
 
 import { useSyncExternalStore } from 'react'
@@ -147,6 +148,7 @@ class AppStore {
       const now = Date.now()
       await db.saveProject({
         ...src, id: uuid(), name: `${src.name} (copie)`, createdAt: now, updatedAt: now, lastExport: null, youtube: null,
+        article: src.article ? { ...src.article, drive: null } : null,
         clips: src.clips.map(c => ({ ...c, id: nextId(), captions: c.captions.map(k => ({ ...k, id: nextId() })) })),
       })
     }
@@ -361,6 +363,9 @@ class AppStore {
       }
     })()
   }
+
+  /** Fiche article du projet ouvert. */
+  setArticle(article: ArticleBrief) { this.updateProject(p => ({ ...p, article })) }
 
   /** Après un envoi YouTube réussi : mémorise la vidéo dans le projet (ouvert ou non). */
   async setYouTubeInfo(projectId: string, info: YouTubeInfo) {
