@@ -29,7 +29,7 @@ Adresse une fois publiée : **https://pbpmedias-source.github.io/pbp_video_web/*
 | **Aperçu** 480p calculé par le même moteur que l'export | Aperçu |
 | **Export MP4** 1920×1080, 30 i/s, H.264 12 Mb/s + AAC 192 kb/s, progression ; Télécharger, Partager, Ouvrir | Exporter |
 | **Fiche article** : informations pour l'article du site (sujet, angle, faits, personnes, citations, contexte, sources, catégorie et étiquettes WordPress, consignes), pré-remplie avec le montage ; envoi dans Google Drive (JSON + Google Doc) ou copie | Montage › Fiche article |
-| **Publication YouTube** : titre, description pré-remplie avec **chapitres automatiques**, visibilité, **publication programmée**, public visé, Wi-Fi seulement, envoi reprenable | Après l'export |
+| **Publication YouTube** (bouton dans chaque projet) : titre, description pré-remplie avec **chapitres automatiques**, toujours **non répertoriée** (pour intégrer la vidéo aux articles du site), public visé, Wi-Fi seulement, envoi reprenable | Montage › YouTube |
 
 ## Navigateurs
 

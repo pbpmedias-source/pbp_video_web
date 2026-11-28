@@ -76,10 +76,8 @@ function PermissionRow({ icon, tint, text }: { icon: React.ReactNode; tint: stri
 // 2. Formulaire de publication
 // ---------------------------------------------------------------------------------------------
 
-function toLocalInput(ms: number) {
-  const d = new Date(ms), p = (n: number) => String(n).padStart(2, '0')
-  return { date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, time: `${p(d.getHours())}:${p(d.getMinutes())}` }
-}
+/** Toutes les vidéos sont publiées « non répertoriées » : elles illustrent les articles du site. */
+const VISIBILITY = 'unlisted'
 
 export function YouTubePublishScreen({ onBack, onChangeAccount, onPublished }: { onBack: () => void; onChangeAccount: () => void; onPublished: () => void }) {
   const project = useApp(s => s.project)
@@ -87,27 +85,18 @@ export function YouTubePublishScreen({ onBack, onChangeAccount, onPublished }: {
   const exp = project.lastExport
   const [title, setTitle] = useState(project.name.slice(0, 100))
   const [description, setDescription] = useState(() => buildDescription(project))
-  const [scheduled, setScheduled] = useState(false)
-  // Par défaut : demain à 18 h.
-  const [scheduleAt, setScheduleAt] = useState(() => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(18, 0, 0, 0); return d.getTime() })
-  const [privacy, setPrivacy] = useState('private')
   const [kids, setKids] = useState(false)
   const [wifiOnly, setWifiOnly] = useState(true)
   const [sending, setSending] = useState(false)
   useEffect(() => { void prepareAuth() }, [])
-  const tooSoon = scheduleAt < Date.now() + 15 * 60_000
-  const local = toLocalInput(scheduleAt)
-  const setLocal = (date: string, time: string) => { const t = new Date(`${date}T${time}`).getTime(); if (!Number.isNaN(t)) setScheduleAt(t) }
 
   const publish = async () => {
     setSending(true)
-    const publishAt = scheduled ? new Date(scheduleAt).toISOString() : null
-    await startUpload(project.id, { title: title.trim(), description: description.trim(), privacy: scheduled ? 'private' : privacy, madeForKids: kids, publishAt }, { wifiOnly })
+    await startUpload(project.id, { title: title.trim(), description: description.trim(), privacy: VISIBILITY, madeForKids: kids, publishAt: null }, { wifiOnly })
     setSending(false)
     onPublished()
   }
 
-  const privacyOptions: [string, string][] = [['private', 'Privée'], ['unlisted', 'Non répertoriée'], ['public', 'Publique']]
 
   return (
     <div className="screen">
@@ -145,42 +134,10 @@ export function YouTubePublishScreen({ onBack, onChangeAccount, onPublished }: {
             </Field>
             <button className="btn-text" style={{ alignSelf: 'flex-start' }} onClick={() => setDescription(buildDescription(project))}>Régénérer depuis le projet</button>
 
-            {/* Publication programmée */}
-            <div className="toggle-row" style={{ minHeight: 52 }}>
-              <div className="col grow" style={{ gap: 0 }}>
-                <span>Programmer la publication</span>
-                <span className="body-sm muted">Envoyée en privée, rendue publique à l'heure choisie</span>
-              </div>
-              <Switch label="Programmer la publication" checked={scheduled} onChange={setScheduled} />
+            {/* Visibilité imposée : non répertoriée (vidéo intégrée aux articles du site, absente de la chaîne et des recherches). */}
+            <div className="notice info">
+              <b>Visibilité : non répertoriée.</b> La vidéo n'apparaît ni sur la chaîne ni dans les recherches YouTube ; elle est visible avec son lien, et peut être intégrée dans l'article du site.
             </div>
-            {scheduled && (
-              <>
-                <div className="row" style={{ gap: 8 }}>
-                  <input type="date" className="input grow" aria-label="Date de publication" value={local.date} onChange={e => setLocal(e.target.value, local.time)} />
-                  <input type="time" className="input" style={{ width: 130 }} aria-label="Heure de publication" value={local.time} onChange={e => setLocal(local.date, e.target.value)} />
-                </div>
-                <span className="body-sm muted">{new Date(scheduleAt).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</span>
-                {tooSoon && <span className="body-sm" style={{ color: 'var(--error)' }}>Choisissez une heure au moins 15 minutes plus tard.</span>}
-              </>
-            )}
-
-            {!scheduled && (
-              <>
-                <span className="label-md muted">Visibilité</span>
-                <div className="row" role="radiogroup" style={{ gap: 0, border: '1px solid var(--outline)', borderRadius: 999, overflow: 'hidden' }}>
-                  {privacyOptions.map(([v, l], i) => (
-                    <button key={v} role="radio" aria-checked={privacy === v} className="grow"
-                      style={{ height: 40, border: 0, borderLeft: i ? '1px solid var(--outline)' : 0, padding: '0 4px', fontSize: 13, background: privacy === v ? 'var(--primary-container)' : 'transparent', color: privacy === v ? '#DCE6FF' : 'var(--ink)', fontWeight: 500 }}
-                      onClick={() => setPrivacy(v)}>{l}</button>
-                  ))}
-                </div>
-                <span className="body-sm muted">
-                  {privacy === 'private' ? 'Privée : vous vérifiez sur YouTube avant de la rendre publique.'
-                    : privacy === 'unlisted' ? 'Non répertoriée : visible seulement avec le lien.'
-                      : 'Publique : visible par tous dès la fin du traitement par YouTube.'}
-                </span>
-              </>
-            )}
 
             <span className="label-md muted">Public visé (obligatoire pour YouTube)</span>
             <div className="row" style={{ gap: 8 }}>
@@ -199,8 +156,8 @@ export function YouTubePublishScreen({ onBack, onChangeAccount, onPublished }: {
               <Switch label="Envoyer uniquement en Wi-Fi" checked={wifiOnly} onChange={setWifiOnly} />
             </div>
 
-            <button className="btn lg block" disabled={sending || !title.trim() || (scheduled && tooSoon)} onClick={() => void publish()}>
-              {scheduled ? 'Envoyer et programmer' : 'Publier'}
+            <button className="btn lg block" disabled={sending || !title.trim()} onClick={() => void publish()}>
+              Publier (non répertoriée)
             </button>
           </>
         )}
