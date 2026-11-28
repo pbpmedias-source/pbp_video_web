@@ -289,3 +289,6 @@ input[type=range].slider::-moz-range-thumb { width: 20px; height: 20px; border-r
 .notice.ok { background: #163229; color: var(--success); }
 .kbd-hint { font-size: 12px; color: var(--muted); }
 a { color: var(--link); }
+
+/* Aperçu du cadrage : collé sous la barre du haut pendant qu'on règle zoom et position. */
+.framing-preview { position: sticky; top: calc(64px + var(--safe-top)); z-index: 5; background: var(--bg); padding-bottom: 6px; }

@@ -380,8 +380,10 @@ function CartonEditScreen({ clip, style, colors, onBack }: { clip: Clip; style: 
  * Média affiché dans le cadre 16:9 avec son cadrage (même calcul que l'export).
  * On peut faire glisser l'image pour choisir la partie visible quand elle dépasse du cadre.
  */
-function FramedMedia({ kind, url, clip, label, videoRef, children }: {
+function FramedMedia({ kind, url, clip, label, videoRef, children, still }: {
   kind: 'image' | 'video'; url: string | null; clip: Clip; label: string; videoRef?: React.RefObject<HTMLVideoElement>; children?: React.ReactNode
+  /** Vidéo affichée comme une image fixe (début du premier segment), pour régler le cadrage. */
+  still?: boolean
 }) {
   const framing = clipFraming(clip)
   const [dims, setDims] = useState<{ w: number; h: number } | null>(null)
@@ -410,7 +412,11 @@ function FramedMedia({ kind, url, clip, label, videoRef, children }: {
       onPointerUp={() => { drag.current = null }} onPointerCancel={() => { drag.current = null }}>
       {url && kind === 'image' && <img src={url} alt={label} style={style} draggable={false} onLoad={e => setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />}
       {url && kind === 'video' && <video ref={videoRef} src={url} playsInline preload="auto" style={style}
-        onLoadedMetadata={e => setDims({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })} />}
+        onLoadedMetadata={e => {
+          const v = e.currentTarget
+          setDims({ w: v.videoWidth, h: v.videoHeight })
+          if (still) v.currentTime = Math.min(v.duration || 0, ((clip.segments[0]?.startMs ?? 0) + 500) / 1000)
+        }} />}
       {children}
     </div>
   )
@@ -420,9 +426,14 @@ function FramedMedia({ kind, url, clip, label, videoRef, children }: {
 function FramingEditor({ clip }: { clip: Clip }) {
   const f = clipFraming(clip)
   const set = (patch: Partial<Framing>) => store.setClipFraming(clip.id, { ...f, ...patch })
+  const url = useMediaUrl(clip.mediaId)
   return (
-    <>
+    <div className="col" style={{ gap: 12 }}>
       <h2 className="title-md">Cadrage</h2>
+      {/* Aperçu collé aux réglages (et qui reste visible pendant qu'on les fait défiler) : on voit l'image en zoomant. */}
+      <div className="framing-preview">
+        <FramedMedia kind={isVideo(clip) ? 'video' : 'image'} url={url} clip={clip} label={`Cadrage de ${clip.displayName}`} still />
+      </div>
       <div className="row" role="radiogroup" style={{ gap: 0, border: '1px solid var(--outline)', borderRadius: 999, overflow: 'hidden' }}>
         {([['fit', 'Image entière'], ['fill', 'Plein cadre']] as const).map(([m, l], i) => (
           <button key={m} role="radio" aria-checked={f.mode === m} className="grow"
@@ -449,7 +460,7 @@ function FramingEditor({ clip }: { clip: Clip }) {
       </div>
       <p className="body-sm muted" style={{ margin: 0 }}>Quand l'image dépasse du cadre, faites-la glisser dans l'aperçu pour choisir la partie visible.</p>
       {!isDefaultFraming(f) && <button className="btn-text" style={{ alignSelf: 'flex-start' }} onClick={() => store.setClipFraming(clip.id, DEFAULT_FRAMING)}>Réinitialiser le cadrage</button>}
-    </>
+    </div>
   )
 }
 
