@@ -20,6 +20,7 @@ export function ClipEditScreen({ clipId, onBack }: { clipId: number; onBack: () 
   const logoUrl = useLogoUrl(kit)
   /** Dernière légende modifiée : montrée dans l'aperçu tant qu'aucune autre n'est à l'écran. */
   const [focusedId, setFocusedId] = useState<number | null>(null)
+  const [optionsOpen, setOptionsOpen] = useState(false)
   if (!clip) return null
   if (isCarton(clip)) return <CartonEditScreen clip={clip} style={project.cardStyle} colors={colors} onBack={onBack} />
   const focused = clip.captions.find(c => c.id === focusedId) ?? null
@@ -27,24 +28,11 @@ export function ClipEditScreen({ clipId, onBack }: { clipId: number; onBack: () 
 
   return (
     <div className="screen">
-      <TopBar wide title={video ? 'Découpe, cadrage, vitesse' : 'Photo, cadrage, légendes'} onBack={onBack} />
+      <TopBar wide title={video ? 'Découpe de la vidéo' : 'Photo, cadrage, légendes'} onBack={onBack} />
       <main className="content wide">
         <div className="split">
           <section className="col sticky" style={{ gap: 14 }}>
             <h2 className="title-md ellipsis">{clip.displayName}</h2>
-            {video && (
-              <>
-                <div className="row wrap" style={{ gap: 8 }}>
-                  <span className="label-lg muted">Type</span>
-                  {(['ILLUSTRATION', 'INTERVIEW'] as const).map(t => <TypeTag key={t} type={t} selected={clip.type === t} onClick={() => store.setClipType(clip.id, t)} />)}
-                </div>
-                <p className="body-sm muted" style={{ margin: 0 }}>
-                  {clip.type === 'INTERVIEW' ? "Interview : son d'origine conservé, musique coupée en douceur."
-                    : clipSourceVolume(clip) > 0 ? `Illustration : accompagnée par la musique, son d'origine gardé en fond (${Math.round(clipSourceVolume(clip) * 100)} %) pour l'ambiance.`
-                      : "Illustration : son d'origine coupé, accompagnée par la musique."}
-                </p>
-              </>
-            )}
             {video
               ? <VideoTrimEditor clip={clip} onSegmentsChange={s => store.setSegments(clip.id, s)}
                   overlay={pos => <MediaOverlay clip={clip} editedMs={SegmentOps.editedTimeAt(clip.segments, pos, clipSpeed(clip))} fallback={focused} logoUrl={logoUrl} colors={colors} />} />
@@ -53,14 +41,41 @@ export function ClipEditScreen({ clipId, onBack }: { clipId: number; onBack: () 
             <p className="body-sm muted" style={{ margin: 0 }}>L'aperçu simule le rendu final : légende façon JT et logo en miniature à leur place réelle.</p>
           </section>
           <section className="col" style={{ gap: 14 }}>
-            {video && clip.type === 'ILLUSTRATION' && <><hr className="divider" /><AmbienceEditor clip={clip} /></>}
-            {video && <><hr className="divider" /><SpeedEditor clip={clip} /></>}
-            <hr className="divider" />
-            <FramingEditor clip={clip} />
-            <hr className="divider" />
-            <LogoOnClip clip={clip} />
-            <hr className="divider" />
-            <CaptionsEditor captions={clip.captions} clipDurationMs={editedDurationMs(clip)} onChange={c => store.setCaptions(clip.id, c)} onFocus={setFocusedId} />
+            {video ? (
+              <>
+                {/* Vidéo : seule la découpe est visible ; les autres réglages sont regroupés derrière ce bouton. */}
+                <button className="card" aria-expanded={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)}>
+                  <div className="col grow" style={{ gap: 2 }}>
+                    <span className="body-lg semi">Options de la vidéo</span>
+                    <span className="body-sm muted">{optionsSummary(clip)}</span>
+                  </div>
+                  <span className="label-lg link">{optionsOpen ? 'Masquer' : 'Afficher'}</span>
+                </button>
+                {optionsOpen && (
+                  <>
+                    <TypeEditor clip={clip} />
+                    {clip.type === 'ILLUSTRATION' && <><hr className="divider" /><AmbienceEditor clip={clip} /></>}
+                    <hr className="divider" />
+                    <SpeedEditor clip={clip} />
+                    <hr className="divider" />
+                    <FramingEditor clip={clip} />
+                    <hr className="divider" />
+                    <LogoOnClip clip={clip} />
+                    <hr className="divider" />
+                    <CaptionsEditor captions={clip.captions} clipDurationMs={editedDurationMs(clip)} onChange={c => store.setCaptions(clip.id, c)} onFocus={setFocusedId} />
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                <hr className="divider" />
+                <FramingEditor clip={clip} />
+                <hr className="divider" />
+                <LogoOnClip clip={clip} />
+                <hr className="divider" />
+                <CaptionsEditor captions={clip.captions} clipDurationMs={editedDurationMs(clip)} onChange={c => store.setCaptions(clip.id, c)} onFocus={setFocusedId} />
+              </>
+            )}
           </section>
         </div>
       </main>
@@ -484,6 +499,35 @@ function AmbienceEditor({ clip }: { clip: Clip }) {
       <button className="btn-text" style={{ alignSelf: 'flex-start' }} onClick={() => { store.setAmbience(clip.id, level, true); store.toast(on ? `Ambiance à ${Math.round(level * 100)} % sur toutes les illustrations.` : "Son d'ambiance coupé sur toutes les illustrations.") }}>
         {on ? `Appliquer ${Math.round(level * 100)} % à toutes les illustrations` : "Couper l'ambiance de toutes les illustrations"}
       </button>
+    </>
+  )
+}
+
+/** Résumé des réglages d'une vidéo, affiché sur le bouton « Options de la vidéo ». */
+function optionsSummary(clip: Clip): string {
+  const parts = [clip.type === 'INTERVIEW' ? 'Interview' : 'Illustration']
+  if (clip.type === 'ILLUSTRATION') parts.push(clipSourceVolume(clip) > 0 ? `ambiance ${Math.round(clipSourceVolume(clip) * 100)} %` : 'son coupé')
+  parts.push(`vitesse ${speedLabel(clipSpeed(clip))}`)
+  const f = clipFraming(clip)
+  parts.push(isDefaultFraming(f) ? 'image entière' : f.mode === 'fill' ? 'plein cadre' : 'recadré')
+  if (clip.showLogo) parts.push('logo')
+  parts.push(clip.captions.length ? `${clip.captions.length} légende(s)` : 'sans légende')
+  return parts.join(' · ')
+}
+
+/** Type d'une vidéo : illustration (musique, ambiance) ou interview (voix gardée, musique coupée). */
+function TypeEditor({ clip }: { clip: Clip }) {
+  return (
+    <>
+      <div className="row wrap" style={{ gap: 8 }}>
+        <span className="title-md grow">Type</span>
+        {(['ILLUSTRATION', 'INTERVIEW'] as const).map(t => <TypeTag key={t} type={t} selected={clip.type === t} onClick={() => store.setClipType(clip.id, t)} />)}
+      </div>
+      <p className="body-sm muted" style={{ margin: 0 }}>
+        {clip.type === 'INTERVIEW' ? "Interview : son d'origine conservé, musique coupée en douceur."
+          : clipSourceVolume(clip) > 0 ? `Illustration : accompagnée par la musique, son d'origine gardé en fond (${Math.round(clipSourceVolume(clip) * 100)} %) pour l'ambiance.`
+            : "Illustration : son d'origine coupé, accompagnée par la musique."}
+      </p>
     </>
   )
 }

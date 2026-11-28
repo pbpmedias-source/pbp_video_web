@@ -124,6 +124,9 @@ export async function probeVideoFile(file: Blob): Promise<ProbeInfo> {
 
 /** Vérifie qu'une photo est décodable (les HEIC ne le sont pas dans Chrome). */
 export async function probeImageFile(file: File): Promise<void> {
+  // Vérification légère avec <img> (sans décoder toute l'image : les photos de 50 Mpx et plus
+  // saturaient la mémoire de certains téléphones), puis, à défaut, décodage complet.
+  try { await loadImgElement(file).then(revokeImg); return } catch { /* essai suivant */ }
   try { await probeMedia(file, 'image') } catch {
     throw new MediaImportError(/\.(heic|heif)$/i.test(file.name) || /hei[cf]/.test(file.type)
       ? "photo HEIC, format que ce navigateur ne sait pas lire. Utilisez Safari, ou réglez l'appareil photo sur « Plus compatible » (JPEG)."
@@ -133,7 +136,18 @@ export async function probeImageFile(file: File): Promise<void> {
 
 /** Image décodée (orientation EXIF appliquée par le navigateur), réduite pour tenir dans maxW × maxH. */
 export async function decodeImage(blob: Blob, maxW: number, maxH: number): Promise<ImageBitmap> {
-  const full = await createImageBitmap(blob, { imageOrientation: 'from-image' })
+  let full: ImageBitmap
+  try { full = await createImageBitmap(blob, { imageOrientation: 'from-image' }) } catch (e) {
+    // Repli : certains navigateurs mobiles refusent createImageBitmap sur une très grande photo, mais <img> y arrive.
+    const img = await loadImgElement(blob).catch(() => { throw e })
+    try {
+      const scale = Math.min(1, maxW / img.naturalWidth, maxH / img.naturalHeight)
+      const c = document.createElement('canvas')
+      c.width = Math.max(1, Math.round(img.naturalWidth * scale)); c.height = Math.max(1, Math.round(img.naturalHeight * scale))
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+      return await createImageBitmap(c)
+    } finally { revokeImg(img) }
+  }
   const scale = Math.min(1, maxW / full.width, maxH / full.height)
   if (scale >= 1) return full
   const w = Math.max(1, Math.round(full.width * scale)), h = Math.max(1, Math.round(full.height * scale))
@@ -141,6 +155,17 @@ export async function decodeImage(blob: Blob, maxW: number, maxH: number): Promi
   full.close()
   return small
 }
+
+/** Image chargée par un élément <img> (le navigateur applique l'orientation EXIF). */
+function loadImgElement(blob: Blob): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => (img.naturalWidth > 0 ? resolve(img) : reject(new Error('Image vide')))
+    img.onerror = () => { URL.revokeObjectURL(img.src); reject(new Error('Image illisible')) }
+    img.src = URL.createObjectURL(blob)
+  })
+}
+const revokeImg = (img: HTMLImageElement) => URL.revokeObjectURL(img.src)
 
 export async function loadImageUrl(url: string): Promise<ImageBitmap> {
   const r = await fetch(url)
