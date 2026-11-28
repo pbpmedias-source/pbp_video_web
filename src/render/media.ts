@@ -13,7 +13,7 @@ const MP4Box: any = (MP4BoxNs as any).default ?? MP4BoxNs
 export interface ProbeInfo { durationMs: number; width: number; height: number }
 
 /** Durée et dimensions d'un fichier, ou erreur s'il est illisible. */
-export function probeMedia(blob: Blob, kind: 'video' | 'audio' | 'image'): Promise<ProbeInfo> {
+export function probeMedia(blob: Blob, kind: 'video' | 'audio' | 'image', timeoutMs = 30000): Promise<ProbeInfo> {
   if (kind === 'image') {
     return createImageBitmap(blob).then(b => { const r = { durationMs: 0, width: b.width, height: b.height }; b.close(); return r })
   }
@@ -21,7 +21,7 @@ export function probeMedia(blob: Blob, kind: 'video' | 'audio' | 'image'): Promi
     const el = document.createElement(kind)
     const url = URL.createObjectURL(blob)
     const done = (fn: () => void) => { el.removeAttribute('src'); el.load(); URL.revokeObjectURL(url); fn() }
-    const timer = setTimeout(() => done(() => reject(new Error('Délai dépassé'))), 15000)
+    const timer = setTimeout(() => done(() => reject(new Error('Délai dépassé'))), timeoutMs)
     el.preload = 'metadata'
     el.muted = true
     el.onloadedmetadata = () => {
@@ -35,6 +35,97 @@ export function probeMedia(blob: Blob, kind: 'video' | 'audio' | 'image'): Promi
     el.onerror = () => { clearTimeout(timer); done(() => reject(new Error('Fichier illisible'))) }
     el.src = url
   })
+}
+
+/** Erreur d'import avec une explication lisible pour l'utilisateur. */
+export class MediaImportError extends Error {}
+
+const VIDEO_EXT = /\.(mp4|m4v|mov|qt|3gp|3g2|webm|mkv|avi)$/i
+const IMAGE_EXT = /\.(jpe?g|png|webp|gif|avif|bmp|heic|heif)$/i
+
+/**
+ * Photo ou vidéo ? D'après le type annoncé par le navigateur, sinon d'après l'extension :
+ * certains navigateurs ne donnent aucun type pour les .mov ou les .heic.
+ */
+export function guessKind(file: File): 'video' | 'image' | null {
+  if (file.type.startsWith('video/')) return 'video'
+  if (file.type.startsWith('image/')) return 'image'
+  if (VIDEO_EXT.test(file.name)) return 'video'
+  if (IMAGE_EXT.test(file.name)) return 'image'
+  return null
+}
+
+/** Durée, dimensions et codec d'un MP4/MOV, lus dans l'en-tête sans décoder l'image ; null si ce n'est pas un MP4/MOV. */
+async function mp4Info(blob: Blob): Promise<{ durationMs: number; width: number; height: number; codec: string } | null> {
+  const moov = await readMoov(blob)
+  if (!moov) return null
+  const file = MP4Box.createFile()
+  let info: any = null
+  file.onReady = (i: any) => { info = i }
+  file.onError = () => { /* null plus bas */ }
+  const ab = moov as ArrayBuffer & { fileStart: number }
+  ab.fileStart = 0
+  file.appendBuffer(ab)
+  file.flush()
+  const track = info?.videoTracks?.[0]
+  if (!track) return null
+  const durationS = track.movie_duration && info.timescale ? track.movie_duration / info.timescale
+    : track.duration && track.timescale ? track.duration / track.timescale
+      : info.duration / info.timescale
+  const rot = rotationOf(track.matrix)
+  const w = track.video?.width ?? track.track_width, h = track.video?.height ?? track.track_height
+  const swap = rot === 90 || rot === 270
+  return { durationMs: Math.round(durationS * 1000), width: swap ? h : w, height: swap ? w : h, codec: String(track.codec ?? '') }
+}
+
+/** Le navigateur sait-il décoder ce codec (WebCodecs, ou lecture par <video>) ? */
+async function canDecode(codec: string, width: number, height: number): Promise<boolean> {
+  if (typeof VideoDecoder !== 'undefined') {
+    try { if ((await VideoDecoder.isConfigSupported({ codec, codedWidth: width || 1920, codedHeight: height || 1080 })).supported) return true } catch { /* codec inconnu */ }
+  }
+  const v = document.createElement('video')
+  return v.canPlayType(`video/mp4; codecs="${codec}"`) !== ''
+}
+
+function codecProblem(codec: string): string {
+  const c = codec.toLowerCase()
+  if (c.startsWith('hvc1') || c.startsWith('hev1')) {
+    return "vidéo en HEVC (H.265), format que ce navigateur ne sait pas lire. Ouvrez l'appli dans Chrome à jour (ou Safari sur iPhone/Mac), ou réglez l'appareil photo du téléphone sur « Plus compatible » / H.264."
+  }
+  if (c.startsWith('dvh1') || c.startsWith('dvhe')) {
+    return "vidéo en Dolby Vision, format que ce navigateur ne sait pas lire. Désactivez la vidéo HDR / Dolby Vision dans l'appareil photo, ou utilisez Safari."
+  }
+  if (c.startsWith('av01')) return 'vidéo en AV1, format que ce navigateur ne sait pas lire.'
+  return `vidéo au format ${codec || 'inconnu'}, que ce navigateur ne sait pas lire.`
+}
+
+/**
+ * Vérifie qu'une vidéo est utilisable et renvoie sa durée. On lit d'abord l'en-tête MP4/MOV (rapide, même pour
+ * un très gros fichier) ; pour les autres formats, on demande au lecteur vidéo du navigateur.
+ */
+export async function probeVideoFile(file: Blob): Promise<ProbeInfo> {
+  let mp4: Awaited<ReturnType<typeof mp4Info>> = null
+  try { mp4 = await mp4Info(file) } catch { mp4 = null }
+  if (mp4 && mp4.durationMs > 0) {
+    if (!(await canDecode(mp4.codec, mp4.width, mp4.height))) throw new MediaImportError(codecProblem(mp4.codec))
+    return { durationMs: mp4.durationMs, width: mp4.width, height: mp4.height }
+  }
+  try {
+    return await probeMedia(file, 'video', 60000)
+  } catch (e) {
+    throw new MediaImportError((e as Error).message === 'Délai dépassé'
+      ? "la vidéo n'a pas pu être lue à temps (fichier encore dans le cloud ? téléchargez-le d'abord sur l'appareil)."
+      : 'format vidéo que ce navigateur ne sait pas lire.')
+  }
+}
+
+/** Vérifie qu'une photo est décodable (les HEIC ne le sont pas dans Chrome). */
+export async function probeImageFile(file: File): Promise<void> {
+  try { await probeMedia(file, 'image') } catch {
+    throw new MediaImportError(/\.(heic|heif)$/i.test(file.name) || /hei[cf]/.test(file.type)
+      ? "photo HEIC, format que ce navigateur ne sait pas lire. Utilisez Safari, ou réglez l'appareil photo sur « Plus compatible » (JPEG)."
+      : 'image illisible.')
+  }
 }
 
 /** Image décodée (orientation EXIF appliquée par le navigateur), réduite pour tenir dans maxW × maxH. */

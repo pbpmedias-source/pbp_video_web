@@ -123,8 +123,8 @@ function Snackbar() {
   const message = useApp(s => s.message)
   useEffect(() => {
     if (!message) return
-    const t = setTimeout(() => store.clearMessage(), 4000)
+    const t = setTimeout(() => store.clearMessage(), message.text.length > 90 ? 12000 : 4000)
     return () => clearTimeout(t)
   }, [message])
-  return message ? <div className="snackbar" role="status" key={message.id}>{message.text}</div> : null
+  return message ? <div className="snackbar" role="status" key={message.id} onClick={() => store.clearMessage()}>{message.text}</div> : null
 }

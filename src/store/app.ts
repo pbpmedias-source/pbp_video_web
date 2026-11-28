@@ -5,7 +5,7 @@ import type { BrandKit, Branding, Caption, CardStyle, Clip, ClipType, EndCard, E
 import { brandingDefaultKit, hasMedia as clipHasMedia, INTERVIEW_THRESHOLD_MS, isVideo, kitFor, newClip, newProject, nextId, uuid } from '../model/model'
 import * as db from './db'
 import { planTimeline } from '../render/timeline'
-import { probeMedia } from '../render/media'
+import { guessKind, MediaImportError, probeImageFile, probeMedia, probeVideoFile } from '../render/media'
 import type { OutputSpec } from '../render/renderer'
 import { EXPORT_SPEC, PREVIEW_SPEC, renderProject, describeError } from '../render/renderer'
 
@@ -171,37 +171,39 @@ class AppStore {
     if (!files.length) return
     this.set({ busy: true })
     const clips: Clip[] = []
+    const problems: string[] = []
     for (const f of files) {
       try {
-        const c = await this.buildClip(f)
-        if (c) clips.push(c)
-      } catch (e) { console.warn('Média ignoré', f.name, e) }
+        clips.push(await this.buildClip(f))
+      } catch (e) {
+        console.warn('Média ignoré', f.name, f.type, e)
+        problems.push(`« ${f.name} » : ${e instanceof MediaImportError ? e.message : 'fichier illisible.'}`)
+      }
     }
     this.updateProject(p => ({ ...p, clips: [...p.clips, ...clips] }))
-    const ignored = files.length - clips.length
-    if (ignored > 0) this.toast(`${ignored} fichier(s) illisible(s) ignoré(s).`)
+    if (problems.length === 1) this.toast(`Fichier ignoré. ${problems[0]}`)
+    else if (problems.length > 1) this.toast(`${problems.length} fichiers ignorés. ${problems[0]}${problems.length > 2 ? ' (et d\'autres)' : ` ${problems[1]}`}`)
     this.set({ busy: false })
   }
 
-  private async buildClip(file: File): Promise<Clip | null> {
-    const mime = file.type || ''
-    if (mime.startsWith('video/')) {
-      const info = await probeMedia(file, 'video')
+  private async buildClip(file: File): Promise<Clip> {
+    const kind = guessKind(file)
+    if (kind === 'video') {
+      const info = await probeVideoFile(file)
       const d = info.durationMs
-      if (!(d > 0)) return null
       const mediaId = await db.putMedia(file, file.name)
       return newClip({
-        mediaId, mimeType: mime, displayName: file.name,
+        mediaId, mimeType: file.type || 'video/mp4', displayName: file.name,
         type: d <= INTERVIEW_THRESHOLD_MS ? 'ILLUSTRATION' : 'INTERVIEW',
         sourceDurationMs: d, segments: [{ startMs: 0, endMs: d }],
       })
     }
-    if (mime.startsWith('image/')) {
-      await probeMedia(file, 'image') // refuse les images illisibles (ex. HEIC non pris en charge)
+    if (kind === 'image') {
+      await probeImageFile(file) // refuse les images illisibles (ex. HEIC dans Chrome)
       const mediaId = await db.putMedia(file, file.name)
-      return newClip({ mediaId, mimeType: mime, type: 'PHOTO', displayName: file.name })
+      return newClip({ mediaId, mimeType: file.type || 'image/jpeg', type: 'PHOTO', displayName: file.name })
     }
-    return null
+    throw new MediaImportError("ce n'est ni une photo ni une vidéo.")
   }
 
   updateClip(clip: Clip) { this.updateProject(p => ({ ...p, clips: p.clips.map(c => (c.id === clip.id ? clip : c)) })) }

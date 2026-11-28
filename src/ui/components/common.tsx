@@ -51,7 +51,7 @@ export function MediaThumbnail({ mediaId, isVideo, width, height, children, radi
   }, [mediaId, isVideo])
   return (
     <div className="thumb" style={{ width, height, borderRadius: radius }}>
-      {src ? <img src={src} alt="" /> : <span>{failed ? 'Introuvable' : isVideo ? 'Vidéo' : 'Photo'}</span>}
+      {src ? <img src={src} alt="" /> : <span>{isVideo ? 'Vidéo' : 'Photo'}</span>}
       {children}
     </div>
   )
