@@ -102,6 +102,18 @@ vidéo YouTube, **sans nouvelle rédaction par Claude** (rien n'est facturé sur
 * « Mettre à jour l'article » (nouvelle rédaction à partir de la fiche) remplace les corrections à la main.
 * Un article rédigé avant cette version du programme doit être rédigé une fois de plus pour devenir modifiable.
 
+## Changer les photos ou la vidéo sans réécrire le texte
+Ajoutez, retirez ou réordonnez les photos (Gestion de l'article › Galerie photo), changez le crédit photo, modifiez le
+montage (Gestion de la vidéo) ou activez/désactivez l'intégration de la vidéo, puis, dans Gestion de la publication :
+**Mettre à jour photos et vidéo (texte conservé)**. L'appli :
+1. réexporte et envoie la vidéo sur YouTube si le montage a changé (ou s'il n'y était pas encore) ;
+2. envoie la fiche et les photos dans Drive ;
+3. republie l'article avec **le même texte** (corrections à la main comprises), la galerie et la vidéo actuelles.
+Chaque photo garde sa légende ; Claude ne rédige que les légendes des **nouvelles** photos (appel court, quelques
+centimes au plus). Une vidéo remplacée passe en **privée** sur YouTube.
+Si vous changez aussi des informations de la fiche (faits, personnes…), « Mettre à jour l'article » reste nécessaire
+pour que Claude les prenne en compte (le texte est alors réécrit).
+
 L'appli garde aussi les informations de suivi renvoyées par le programme (numéro de l'article WordPress, photos déjà
 envoyées, description YouTube d'origine) et les remet dans la fiche à chaque envoi : une mise à jour corrige toujours le
 même article au lieu d'en créer un nouveau.

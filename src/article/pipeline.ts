@@ -16,7 +16,7 @@ import { hasDriveToken } from '../google/drive'
 import { sendBriefWithGallery } from './send'
 import type { RedactionConfig, RedactionResult, VideoUpdateResult } from '../automation/redaction'
 import { requestArticle, requestRepublish, requestVideoUpdate } from '../automation/redaction'
-import { briefSignature } from './signatures'
+import { briefSignature, mediaSignature, textSignature, videoSignature } from './signatures'
 
 export type PipelineStep = 'export' | 'youtube' | 'drive' | 'writing'
 export interface PipelineProgress { step: PipelineStep; pct: number | null }
@@ -73,7 +73,9 @@ function waitForUpload(projectId: string, onPct: (pct: number | null) => void, p
 async function exportAndUpload(onProgress: (p: PipelineProgress) => void, forceExport: boolean): Promise<string> {
   let project = store.get().project
   const projectId = project.id
-  if (forceExport || !project.lastExport) {
+  // Export absent ou antérieur à une modification du montage : nouvel export.
+  const stale = !!project.lastExport?.signature && project.lastExport.signature !== videoSignature(project, store.get().branding)
+  if (forceExport || !project.lastExport || stale) {
     onProgress({ step: 'export', pct: null })
     store.startExport()
     await waitForExport(pct => onProgress({ step: 'export', pct }))
@@ -122,7 +124,39 @@ export async function runPipeline(config: RedactionConfig, onProgress: (p: Pipel
   store.setArticle({ ...brief, redaction: {
     title: r.title, profile: r.profile, docUrl: r.docUrl, wpEditUrl: r.wpEditUrl, wpError: r.wpError, missing: r.missing ?? [], at: Date.now(),
     ytUpdated: r.ytUpdated, ytError: r.ytError ?? null, galleryCount: r.galleryCount ?? null, gallerySent: (brief.gallery ?? []).length,
-    signature: briefSignature(brief), article: r.article, state: r.state ?? brief.redaction?.state ?? null,
+    signature: briefSignature(brief), textSig: textSignature(brief), mediaSig: mediaSignature(brief, videoIncluded()),
+    article: r.article, state: r.state ?? brief.redaction?.state ?? null,
+  } })
+  return r
+}
+
+/** Le montage a-t-il changé depuis sa publication sur YouTube (vidéo à remplacer) ? */
+export function videoOutdated(): boolean {
+  const { project, branding } = store.get()
+  return videoIncluded() && !!project.youtube?.signature && project.youtube.signature !== videoSignature(project, branding)
+}
+
+/**
+ * Photos ou vidéo modifiées après la rédaction, texte conservé : nouvelle vidéo sur YouTube si besoin (montage corrigé
+ * ou ajouté), fiche et photos dans Drive, puis republication de l'article avec la galerie et la vidéo actuelles.
+ * Claude ne rédige que les légendes des nouvelles photos ; l'ancienne vidéo éventuelle passe en privée.
+ */
+export async function runMediaUpdate(config: RedactionConfig, onProgress: (p: PipelineProgress) => void): Promise<RedactionResult & { oldVideoPrivate?: boolean }> {
+  const before = store.get().project.youtube?.videoId ?? null
+  const replace = videoOutdated()
+  if (needsYouTube() || replace) await exportAndUpload(onProgress, replace)
+  const brief = await pushBrief(onProgress)
+  if (!brief.redaction?.article) throw new Error("Rédigez d'abord l'article à nouveau : son texte n'est pas encore connu de l'appli.")
+  onProgress({ step: 'writing', pct: null })
+  const now = store.get().project.youtube?.videoId ?? null
+  const r = await requestRepublish(config, brief.drive!.jsonId, brief.redaction.article, brief.redaction.state, before && before !== now ? before : null)
+  const latest = store.get().project.article as ArticleBrief
+  store.setArticle({ ...latest, redaction: {
+    ...latest.redaction!,
+    title: r.title, docUrl: r.docUrl, wpEditUrl: r.wpEditUrl ?? latest.redaction!.wpEditUrl, wpError: r.wpError,
+    ytUpdated: r.ytUpdated, ytError: r.ytError ?? null, galleryCount: r.galleryCount ?? null, gallerySent: (brief.gallery ?? []).length,
+    article: r.article ?? brief.redaction.article, state: r.state ?? latest.redaction!.state ?? null,
+    mediaSig: mediaSignature(brief, videoIncluded()),
   } })
   return r
 }

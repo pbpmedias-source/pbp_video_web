@@ -69,8 +69,8 @@ export const requestArticle = (c: RedactionConfig, jsonId: string, state?: Recor
   call<RedactionResult>(c, { action: 'rediger', jsonId, state: state ?? undefined }, 6 * 60_000)
 
 /** Article modifié à la main : republication (WordPress sans changer le statut, Google Doc, vidéo YouTube), sans Claude. */
-export const requestRepublish = (c: RedactionConfig, jsonId: string, article: ArticleText, state?: Record<string, unknown> | null) =>
-  call<RedactionResult>(c, { action: 'republier', jsonId, article, state: state ?? undefined }, 3 * 60_000)
+export const requestRepublish = (c: RedactionConfig, jsonId: string, article: ArticleText, state?: Record<string, unknown> | null, oldVideoId?: string | null) =>
+  call<RedactionResult & { oldVideoPrivate?: boolean }>(c, { action: 'republier', jsonId, article, state: state ?? undefined, oldVideoId: oldVideoId ?? undefined }, 4 * 60_000)
 
 export interface VideoUpdateResult { wpUpdated: boolean; wpError: string | null; ytUpdated: boolean; ytError: string | null; oldVideoPrivate: boolean; state?: Record<string, unknown> }
 

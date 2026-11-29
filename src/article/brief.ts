@@ -52,7 +52,8 @@ export interface ArticleText {
   categorie: string
   etiquettes: string[]
   profil?: string
-  galerie?: { legende: string; texte_alternatif: string }[]
+  /** Légende de chaque photo, rattachée à la photo par son identifiant Drive. */
+  galerie?: { legende: string; texte_alternatif: string; fichier_id?: string }[]
 }
 
 export interface ArticleBrief {
@@ -84,6 +85,8 @@ export interface ArticleBrief {
   redaction?: {
     title: string; profile: string; docUrl: string; wpEditUrl: string | null; wpError: string | null; missing: string[]; at: number
     ytUpdated?: boolean; ytError?: string | null; galleryCount?: number | null; gallerySent?: number; signature?: string
+    /** Empreintes du texte de la fiche et des médias (galerie, vidéo) au moment de la rédaction ou de la dernière mise à jour. */
+    textSig?: string; mediaSig?: string
     /** Texte de l'article (pour la modification à la main). */
     article?: ArticleText
     /** Date de la dernière republication après modification à la main. */

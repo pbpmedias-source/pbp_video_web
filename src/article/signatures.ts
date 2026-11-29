@@ -30,3 +30,17 @@ export function briefSignature(b: ArticleBrief): string {
     g: (b.gallery ?? []).map(x => x.mediaId),
   }))
 }
+
+/** Ce qui demande une nouvelle rédaction : le contenu de la fiche hors photos et vidéo. */
+export function textSignature(b: ArticleBrief): string {
+  return hash(JSON.stringify({
+    s: b.subject, a: b.angle, f: b.facts, d: b.date, pl: b.place, pe: b.people.map(x => [x.name, x.role, x.says]),
+    q: b.quotes.map(x => [x.text, x.author]), c: b.context, so: b.sources, cat: b.category, k: b.keywords,
+    fo: b.format, l: b.length, au: b.author, i: b.instructions, w: b.writer ?? 'auto',
+  }))
+}
+
+/** Médias de l'article (galerie, crédit photo, vidéo intégrée ou non) : mis à jour sans réécrire le texte. */
+export function mediaSignature(b: ArticleBrief, videoIncluded: boolean): string {
+  return hash(JSON.stringify({ g: (b.gallery ?? []).map(x => x.mediaId), pc: (b.photoCredit ?? '').trim(), v: videoIncluded }))
+}

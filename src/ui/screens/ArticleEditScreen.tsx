@@ -11,21 +11,29 @@ import { Field, MediaThumbnail, TopBar } from '../components/common'
 
 interface Draft { titre: string; chapo: string; corps: string; signature: string; extrait: string; categorie: string; etiquettes: string; galerie: { legende: string; texte_alternatif: string }[] }
 
-function toDraft(a: ArticleText, photos: number): Draft {
+type Photo = { driveId?: string }
+
+/** Légende d'une photo : par identifiant Drive (par position pour les articles plus anciens). */
+function captionOf(a: ArticleText, photos: Photo[], i: number) {
+  const list = a.galerie ?? []
+  return list.some(c => c.fichier_id) ? list.find(c => c.fichier_id === photos[i].driveId) : list[i]
+}
+
+function toDraft(a: ArticleText, photos: Photo[]): Draft {
   return {
     titre: a.titre ?? '', chapo: a.chapo ?? '', corps: htmlToText(a.corps_html ?? ''), signature: a.signature ?? '',
     extrait: a.extrait ?? '', categorie: a.categorie ?? '', etiquettes: (a.etiquettes ?? []).join(', '),
-    galerie: Array.from({ length: photos }, (_, i) => ({ legende: a.galerie?.[i]?.legende ?? '', texte_alternatif: a.galerie?.[i]?.texte_alternatif ?? '' })),
+    galerie: photos.map((_, i) => ({ legende: captionOf(a, photos, i)?.legende ?? '', texte_alternatif: captionOf(a, photos, i)?.texte_alternatif ?? '' })),
   }
 }
 
-function fromDraft(d: Draft, base: ArticleText): ArticleText {
+function fromDraft(d: Draft, base: ArticleText, photos: Photo[]): ArticleText {
   return {
     ...base,
     titre: d.titre.trim(), chapo: d.chapo.trim(), corps_html: textToHtml(d.corps), signature: d.signature.trim(),
     extrait: d.extrait.trim(), categorie: d.categorie.trim(),
     etiquettes: d.etiquettes.split(',').map(s => s.trim()).filter(Boolean),
-    galerie: d.galerie.map(g => ({ legende: g.legende.trim(), texte_alternatif: g.texte_alternatif.trim() })),
+    galerie: d.galerie.map((g, i) => ({ legende: g.legende.trim(), texte_alternatif: g.texte_alternatif.trim(), fichier_id: photos[i].driveId })),
   }
 }
 
@@ -34,7 +42,7 @@ export function ArticleEditScreen({ onBack }: { onBack: () => void }) {
   const article = brief?.redaction?.article
   // Photos réellement envoyées avec la fiche (dans l'ordre de la galerie).
   const photos = useMemo(() => (brief?.gallery ?? []).filter(g => g.driveId), [brief?.gallery])
-  const initial = useMemo(() => (article ? toDraft(article, photos.length) : null), [article, photos.length])
+  const initial = useMemo(() => (article ? toDraft(article, photos) : null), [article, photos])
   const [draft, setDraft] = useState<Draft | null>(initial)
   const [config, setConfig] = useState<RedactionConfig | null>(null)
   const [busy, setBusy] = useState(false)
@@ -74,7 +82,7 @@ export function ArticleEditScreen({ onBack }: { onBack: () => void }) {
     if (!draft.titre.trim()) { setError("L'article doit avoir un titre."); return }
     setBusy(true); setError(null)
     try {
-      const r = await runRepublish(config, fromDraft(draft, article))
+      const r = await runRepublish(config, fromDraft(draft, article, photos))
       store.toast(r.wpEditUrl && !r.wpError ? 'Article republié dans WordPress.' : 'Article mis à jour dans Google Drive.')
       if (r.wpError || r.ytError) setError([r.wpError && `WordPress : ${r.wpError}`, r.ytError && `YouTube : ${r.ytError}`].filter(Boolean).join(' · '))
       else onBack()
@@ -118,6 +126,10 @@ export function ArticleEditScreen({ onBack }: { onBack: () => void }) {
                 ))}
               </>
             )}
+            <div className="notice info">
+              Photos et vidéo : ajoutez, retirez ou réordonnez les photos dans Gestion de l'article › Galerie photo, modifiez le montage dans
+              Gestion de la vidéo, puis Gestion de la publication › <b>Mettre à jour photos et vidéo</b> : le texte est conservé.
+            </div>
             <div className="notice info">
               Les retouches faites directement dans WordPress seront remplacées par cette version. Et « Mettre à jour l'article » (nouvelle rédaction par Claude à partir de la fiche) remplacera ces corrections à la main.
             </div>

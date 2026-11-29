@@ -15,8 +15,8 @@ import { AuthError, connect, connectedEmail, describeAuthError, getAccessToken, 
 import type { RedactionConfig } from '../../automation/redaction'
 import { getRedactionConfig } from '../../automation/redaction'
 import type { PipelineProgress, PipelineStep } from '../../article/pipeline'
-import { needsYouTube, NeedsAuth, runPipeline, runVideoUpdate, videoIncluded } from '../../article/pipeline'
-import { briefSignature, videoSignature } from '../../article/signatures'
+import { needsYouTube, NeedsAuth, runMediaUpdate, runPipeline, runVideoUpdate, videoIncluded } from '../../article/pipeline'
+import { briefSignature, mediaSignature, textSignature, videoSignature } from '../../article/signatures'
 import { relative, TopBar } from '../components/common'
 import { YouTubeCard } from './HomeScreen'
 import { IcCheck, IcCopy, IcDownload, IcEdit, IcPlay, IcShare } from '../icons'
@@ -99,13 +99,20 @@ function ArticlePublication({ brief: b, onArticle, onEditText }: { brief: Articl
   const [progress, setProgress] = useState<PipelineProgress | null>(null)
   const [awaitingAuth, setAwaitingAuth] = useState<null | 'youtube' | 'drive'>(null)
   const [showSetup, setShowSetup] = useState(false)
-  const [mode, setMode] = useState<'article' | 'video'>('article')
+  const [mode, setMode] = useState<Mode>('article')
+  const [mediaVideo, setMediaVideo] = useState(false)
   const redacting = progress !== null
   const missing = missingFields(b)
   const branding = useApp(st => st.branding)
   // Corrections depuis la dernière rédaction (fiche) ou la dernière publication YouTube (montage).
-  const ficheChanged = !!b.redaction?.signature && b.redaction.signature !== briefSignature(b)
+  // Texte de la fiche (nouvelle rédaction) et médias (galerie, vidéo : mise à jour en gardant le texte) sont distingués
+  // pour les rédactions récentes ; les plus anciennes n'ont qu'une empreinte globale.
+  const r0 = b.redaction
+  const ficheChanged = r0?.textSig ? r0.textSig !== textSignature(b) : !!r0?.signature && r0.signature !== briefSignature(b)
   const videoChanged = !!project.youtube?.signature && project.youtube.signature !== videoSignature(project, branding)
+  const canMedia = !!r0?.article && !!r0.mediaSig
+  const mediaChanged = canMedia && r0!.mediaSig !== mediaSignature(b, videoIncluded())
+  const showMedia = canMedia && (mediaChanged || needsYouTube() || (videoChanged && videoIncluded()))
   useEffect(() => { void getRedactionConfig().then(setConfig) }, [])
   // Fermer la page interromprait l'export, l'envoi YouTube ou la rédaction : le navigateur demande confirmation.
   useEffect(() => {
@@ -130,18 +137,22 @@ function ArticlePublication({ brief: b, onArticle, onEditText }: { brief: Articl
    * rédaction et brouillon WordPress. La première autorisation Google manquante est demandée tout de suite
    * (le navigateur n'en accepte qu'une par appui) ; une autre éventuelle le sera par « Autoriser … et continuer ».
    */
-  const redact = async (authFirst?: 'youtube' | 'drive', which: 'article' | 'video' = mode) => {
+  const redact = async (authFirst?: 'youtube' | 'drive', which: Mode = mode) => {
     if (!config) return
     if (missing.length) { setError(missingMessage('la rédaction')); return }
     setMode(which)
     setError(null); setAwaitingAuth(null)
-    const withVideo = which === 'video' || needsYouTube()
+    const withVideo = which === 'video' || needsYouTube() || (which === 'media' && videoChanged && videoIncluded())
+    setMediaVideo(withVideo)
     setProgress({ step: withVideo ? (which === 'video' || !project.lastExport ? 'export' : 'youtube') : 'drive', pct: null })
     try {
       const first = authFirst ?? (withVideo && !hasYouTubeToken() ? 'youtube' : !hasDriveToken() ? 'drive' : null)
       if (first === 'youtube') { if (connectedEmail()) await getAccessToken(true); else await connect() }
       if (first === 'drive') await driveToken()
-      if (which === 'video') {
+      if (which === 'media') {
+        const r = await runMediaUpdate(config, setProgress)
+        store.toast(r.wpError ? 'Article mis à jour, avec une erreur WordPress.' : 'Photos et vidéo mises à jour dans l\'article, texte conservé.')
+      } else if (which === 'video') {
         const r = await runVideoUpdate(config, setProgress)
         store.toast(r.wpUpdated ? 'Vidéo mise à jour sur YouTube et dans l\'article.' : 'Nouvelle vidéo envoyée sur YouTube.')
       } else {
@@ -207,26 +218,34 @@ function ArticlePublication({ brief: b, onArticle, onEditText }: { brief: Articl
         </div>
       ) : (
         <>
-          {b.redaction && (ficheChanged || (videoChanged && videoIncluded())) && (
+          {b.redaction && (ficheChanged || showMedia || (videoChanged && videoIncluded())) && (
             <div className="notice info" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <b>Corrections à publier</b>
               {ficheChanged && <span>La fiche a été modifiée depuis la rédaction de l'article.</span>}
+              {mediaChanged && <span>Les photos de la galerie ou le choix de la vidéo ont changé.</span>}
+              {canMedia && needsYouTube() && !mediaChanged && <span>La vidéo du montage n'est pas encore dans l'article.</span>}
               {videoChanged && videoIncluded() && <span>Le montage a été modifié depuis la publication sur YouTube.</span>}
             </div>
           )}
-          {b.redaction && videoChanged && videoIncluded() && (
+          {showMedia && (
+            <button className="btn lg block" disabled={redacting || sending} onClick={() => (config ? void redact(undefined, 'media') : setShowSetup(true))}>
+              {redacting && mode === 'media' ? 'Mise à jour en cours…' : 'Mettre à jour photos et vidéo (texte conservé)'}
+            </button>
+          )}
+          {b.redaction && !canMedia && videoChanged && videoIncluded() && (
             <button className="btn lg block" disabled={redacting || sending} onClick={() => (config ? void redact(undefined, 'video') : setShowSetup(true))}>
               {redacting && mode === 'video' ? 'Mise à jour en cours…' : 'Mettre à jour la vidéo (YouTube et article)'}
             </button>
           )}
-          <button className={b.redaction && !ficheChanged ? 'btn-outline block' : 'btn lg block'} disabled={redacting || sending} onClick={() => (config ? void redact(undefined, 'article') : setShowSetup(true))}>
+          <button className={b.redaction && (!ficheChanged || showMedia) ? 'btn-outline block' : 'btn lg block'} disabled={redacting || sending} onClick={() => (config ? void redact(undefined, 'article') : setShowSetup(true))}>
             {redacting && mode === 'article' ? 'Traitement en cours…' : b.redaction ? (ficheChanged ? "Mettre à jour l'article (WordPress)" : "Rédiger à nouveau l'article") : mainLabel}
           </button>
           {b.redaction && (
             <span className="body-sm muted">
               La mise à jour de l'article le réécrit à partir de la fiche et remplace son contenu dans WordPress, sans changer son statut (un brouillon reste un brouillon ; un article publié est corrigé en ligne).
               {b.redaction.manualAt && ' Attention : elle remplace aussi vos corrections à la main.'}
-              {videoChanged && " La mise à jour de la vidéo réexporte le montage, l'envoie sur YouTube (nouveau lien), remplace la vidéo dans l'article sans le réécrire et passe l'ancienne vidéo en privée."}
+              {showMedia && " « Mettre à jour photos et vidéo » garde le texte (et vos corrections à la main) : seules les légendes des nouvelles photos sont rédigées ; une vidéo corrigée est réexportée et envoyée sur YouTube (nouveau lien), l'ancienne passe en privée."}
+              {!canMedia && videoChanged && " La mise à jour de la vidéo réexporte le montage, l'envoie sur YouTube (nouveau lien), remplace la vidéo dans l'article sans le réécrire et passe l'ancienne vidéo en privée."}
             </span>
           )}
         </>
@@ -241,7 +260,7 @@ function ArticlePublication({ brief: b, onArticle, onEditText }: { brief: Articl
       {config && !redacting && !awaitingAuth && needsYouTube() && (
         <span className="body-sm muted">La vidéo sera {project.lastExport ? '' : 'exportée puis '}envoyée sur YouTube en non répertoriée ; son lien sera intégré à l'article.</span>
       )}
-      {progress && <PipelineSteps progress={progress} mode={mode} withYouTube={mode === 'video' || progress.step === 'export' || progress.step === 'youtube'} withExport={mode === 'video' || progress.step === 'export'} />}
+      {progress && <PipelineSteps progress={progress} mode={mode} withYouTube={mode === 'video' || (mode === 'media' && mediaVideo) || progress.step === 'export' || progress.step === 'youtube'} withExport={mode === 'video' || progress.step === 'export'} />}
 
       <button className="btn-outline block" disabled={sending || redacting} onClick={() => void send()}>
         {sending ? 'Envoi…' : b.drive ? <><IcCheck size={18} /> Mettre à jour la fiche dans Google Drive</> : 'Envoyer seulement la fiche dans Google Drive'}
@@ -251,6 +270,8 @@ function ArticlePublication({ brief: b, onArticle, onEditText }: { brief: Articl
   )
 }
 
+type Mode = 'article' | 'video' | 'media'
+
 const STEP_LABELS: Record<PipelineStep, string> = {
   export: 'Export de la vidéo (1080p)',
   youtube: 'Envoi sur YouTube (non répertoriée)',
@@ -259,7 +280,7 @@ const STEP_LABELS: Record<PipelineStep, string> = {
 }
 
 /** Étapes de la chaîne, avec la progression de l'étape en cours. */
-function PipelineSteps({ progress, withYouTube, withExport, mode }: { progress: PipelineProgress; withYouTube: boolean; withExport: boolean; mode: 'article' | 'video' }) {
+function PipelineSteps({ progress, withYouTube, withExport, mode }: { progress: PipelineProgress; withYouTube: boolean; withExport: boolean; mode: Mode }) {
   const steps: PipelineStep[] = [...(withExport ? ['export' as const] : []), ...(withYouTube ? ['youtube' as const] : []), 'drive', 'writing']
   const current = steps.indexOf(progress.step)
   return (
@@ -272,7 +293,7 @@ function PipelineSteps({ progress, withYouTube, withExport, mode }: { progress: 
               {status === 2
                 ? <span style={{ width: 22, height: 22, borderRadius: 11, background: 'var(--success)', color: '#0B1F18', display: 'grid', placeItems: 'center', flex: 'none' }}><IcCheck size={14} /></span>
                 : <span style={{ width: 22, height: 22, borderRadius: 11, border: status === 1 ? '3px solid var(--accent)' : '2px solid var(--outline)', flex: 'none' }} />}
-              <span className="body-md grow" style={{ color: status === 0 ? 'var(--muted)' : 'var(--ink)', fontWeight: status === 1 ? 600 : 400 }}>{st === 'writing' && mode === 'video' ? "Nouvelle vidéo dans l'article et sur YouTube" : STEP_LABELS[st]}</span>
+              <span className="body-md grow" style={{ color: status === 0 ? 'var(--muted)' : 'var(--ink)', fontWeight: status === 1 ? 600 : 400 }}>{st === 'writing' && mode === 'video' ? "Nouvelle vidéo dans l'article et sur YouTube" : st === 'writing' && mode === 'media' ? "Photos et vidéo dans l'article (texte conservé)" : STEP_LABELS[st]}</span>
               {status === 1 && progress.pct !== null && <span className="body-sm muted">{progress.pct} %</span>}
             </div>
             {status === 1 && <div className={`progress${progress.pct === null ? ' indeterminate' : ''}`}><div style={{ width: `${progress.pct ?? 0}%` }} /></div>}

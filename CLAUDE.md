@@ -27,5 +27,9 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   → action Apps Script `republier` (`processManual_`, sans Claude). Le programme renvoie `article` + `state` (fiche.redaction :
   wp_post_id, doc_id, wp_media, yt_base_description, article) ; l'appli les garde (`redaction.state`) et les remet dans la
   fiche (`briefJson`) et dans chaque requête, sinon un renvoi de la fiche les effaçait (article WordPress recréé).
+- Médias après rédaction : `runMediaUpdate` (export/YouTube si besoin → fiche Drive → `republier` avec le texte gardé et
+  `oldVideoId`, ancienne vidéo privée). Empreintes séparées `redaction.textSig` (texte de la fiche → nouvelle rédaction) et
+  `mediaSig` (galerie, crédit, vidéo intégrée). Légendes rattachées aux photos par `fichier_id` (`alignCaptions_`),
+  `captionPhotos_` ne légende que les nouvelles ; `yt_video_id` dans l'état (description d'origine propre à chaque vidéo).
 - YouTube : Google Identity Services (client OAuth « Application Web », ID collé dans l'appli), envoi reprenable 8 Mo.
 - Vérifier sur navigateur réel (Playwright) : Chromium Linux n'encode pas l'AAC (repli Opus attendu).

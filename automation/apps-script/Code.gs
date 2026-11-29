@@ -121,7 +121,7 @@ function doPost(e) {
     if (!lock.tryLock(5000)) return json_({ ok: false, error: 'Une rédaction est déjà en cours, réessayez dans une minute.' })
     try {
       if (req.action === 'maj_video') return json_(Object.assign({ ok: true }, processVideoUpdate_(req.jsonId, req.oldVideoId, req.state)))
-      if (req.action === 'republier') return json_(Object.assign({ ok: true }, processManual_(req.jsonId, req.article, req.state)))
+      if (req.action === 'republier') return json_(Object.assign({ ok: true }, processManual_(req.jsonId, req.article, req.state, req.oldVideoId)))
       return json_(Object.assign({ ok: true }, processFiche_(req.jsonId, req.state)))
     } finally {
       lock.releaseLock()
@@ -168,15 +168,73 @@ function processFiche_(jsonId, state) {
  * Article corrigé à la main dans l'appli : on reprend le texte gardé lors de la rédaction, on applique les
  * modifications et on republie (WordPress sans changer le statut, Google Doc, vidéo YouTube), sans Claude.
  */
-function processManual_(jsonId, edited, state) {
+function processManual_(jsonId, edited, state, oldVideoId) {
   const f = loadFiche_(jsonId, state)
+  if (oldVideoId) f.oldVideoId = oldVideoId
   const base = f.previous.article
   if (!base) throw new Error("Le texte de l'article n'est pas connu du programme : relancez une rédaction (Mettre à jour l'article) avant de le modifier à la main.")
   const article = Object.assign({}, base)
   const fields = ['titre', 'chapo', 'corps_html', 'signature', 'extrait', 'categorie', 'etiquettes', 'galerie']
   fields.forEach(function (k) { if (edited && edited[k] !== undefined && edited[k] !== null) article[k] = edited[k] })
   if (!String(article.titre || '').trim()) throw new Error("L'article doit avoir un titre.")
-  return publishArticle_(f, article, galleryPhotos_(f.fiche), { modif_manuelle: new Date().toISOString() })
+
+  // Galerie actuelle de la fiche (photos ajoutées, retirées ou réordonnées depuis la rédaction) : chaque photo garde
+  // sa légende ; Claude ne rédige que celles des nouvelles photos (le texte de l'article n'est pas touché).
+  const photos = galleryPhotos_(f.fiche)
+  article.galerie = alignCaptions_(article.galerie || [], photos)
+  let captionError = null
+  const todo = photos.filter(function (p, i) { return !String(article.galerie[i].legende || '').trim() })
+  if (todo.length && PROPS.getProperty('ANTHROPIC_API_KEY')) {
+    try {
+      const caps = captionPhotos_(f.fiche, article, todo)
+      todo.forEach(function (p, k) {
+        const i = photos.indexOf(p)
+        if (caps[k]) article.galerie[i] = { legende: caps[k].legende, texte_alternatif: caps[k].texte_alternatif, fichier_id: p.driveId }
+      })
+    } catch (err) { captionError = String(err.message || err) }
+  }
+
+  const newVideoId = f.fiche.video && f.fiche.video.youtube_id
+  const out = publishArticle_(f, article, photos, { modif_manuelle: new Date().toISOString() })
+  if (captionError) out.wpError = (out.wpError ? out.wpError + ' ; ' : '') + 'légendes des nouvelles photos : ' + captionError
+
+  // Vidéo remplacée (montage corrigé) : l'ancienne passe en privée (réversible dans YouTube Studio).
+  if (oldVideoId && oldVideoId !== newVideoId) {
+    try { YouTube.Videos.update({ id: oldVideoId, status: { privacyStatus: 'private' } }, 'status'); out.oldVideoPrivate = true }
+    catch (err) { out.ytError = (out.ytError ? out.ytError + ' ; ' : '') + 'ancienne vidéo : ' + String(err.message || err) }
+  }
+  return out
+}
+
+/**
+ * Légendes rattachées aux photos actuelles de la galerie, par identifiant Drive (par position pour les articles
+ * rédigés avant que les légendes portent cet identifiant). Photo sans légende : légende vide.
+ */
+function alignCaptions_(captions, photos) {
+  const byId = captions.some(function (c) { return c && c.fichier_id })
+  return photos.map(function (p, i) {
+    const c = byId ? captions.filter(function (x) { return x && x.fichier_id === p.driveId })[0] : captions[i]
+    return Object.assign({ legende: '', texte_alternatif: '' }, c || {}, { fichier_id: p.driveId })
+  })
+}
+
+const CAPTION_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['galerie'],
+  properties: { galerie: ARTICLE_SCHEMA.properties.galerie },
+}
+
+/** Légendes et textes alternatifs des seules photos indiquées, d'après l'article déjà écrit (texte inchangé). */
+function captionPhotos_(fiche, article, photos) {
+  const content = []
+  photos.forEach(function (p, i) {
+    content.push({ type: 'text', text: 'Photo ' + (i + 1) + ' (' + p.name + ') :' })
+    content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: Utilities.base64Encode(p.blob.getBytes()) } })
+  })
+  const people = (fiche.personnes || []).map(function (x) { return x.nom + (x.fonction ? ', ' + x.fonction : '') }).join(' ; ')
+  content.push({ type: 'text', text: 'Ces ' + photos.length + ' photo(s) complètent la galerie de l\'article suivant. Rédige uniquement « galerie » : ' +
+    'un élément par photo, dans l\'ordre, selon les règles GALERIE PHOTO.\n\nTitre : ' + article.titre + '\nChapô : ' + article.chapo +
+    (people ? '\nPersonnes citées : ' + people : '') })
+  return claude_(SYSTEM_PROMPT, content, CAPTION_SCHEMA, 4000, 'low').galerie || []
 }
 
 /** Galerie, Google Doc, article WordPress, vidéo YouTube, puis état enregistré dans la fiche et renvoyé à l'appli. */
@@ -211,6 +269,9 @@ function publishArticle_(f, article, photos, extra) {
   let ytUpdated = false
   let ytError = null
   let ytBase = previous.yt_base_description !== undefined ? previous.yt_base_description : null
+  // Nouvelle vidéo (montage corrigé) : sa description d'origine est relue sur YouTube.
+  const knownVideo = previous.yt_video_id || (f.oldVideoId === undefined ? videoId : null)
+  if (knownVideo !== videoId) ytBase = null
   if (videoId) {
     try { ytBase = updateYouTubeVideo_(videoId, article, ytBase); ytUpdated = true } catch (err) { ytError = String(err.message || err) }
   }
@@ -228,6 +289,7 @@ function publishArticle_(f, article, photos, extra) {
     wp_edit_url: wp ? wp.editUrl : (previous.wp_edit_url || null),
     // Description YouTube d'origine (chapitres, crédits), gardée pour ne pas empiler les chapôs à chaque rédaction.
     yt_base_description: ytBase,
+    yt_video_id: videoId || null,
     // Photos déjà dans la médiathèque WordPress (identifiant Drive → identifiant WordPress).
     wp_media: media.reduce(function (m, x) { m[x.driveId] = x.id; return m }, Object.assign({}, previous.wp_media || {})),
   })
@@ -257,17 +319,25 @@ function publishArticle_(f, article, photos, extra) {
 // ---------------------------------------------------------------------------------------------
 
 function writeArticle_(fiche, photos) {
+  const article = claude_(SYSTEM_PROMPT, userContent_(fiche, photos || []), ARTICLE_SCHEMA, 16000, PROPS.getProperty('EFFORT') || 'medium')
+  // Chaque légende est rattachée à sa photo (et non à sa place) : la galerie peut ensuite être réordonnée ou complétée.
+  article.galerie = (photos || []).map(function (p, i) { return Object.assign({ legende: '', texte_alternatif: '' }, (article.galerie || [])[i] || {}, { fichier_id: p.driveId }) })
+  return article
+}
+
+/** Appel de l'API Claude avec réponse JSON imposée (schéma). */
+function claude_(system, content, schema, maxTokens, effort) {
   const key = PROPS.getProperty('ANTHROPIC_API_KEY')
   if (!key) throw new Error('Clé ANTHROPIC_API_KEY absente des propriétés du script.')
   const body = {
     model: PROPS.getProperty('MODEL') || DEFAULT_MODEL,
-    max_tokens: 16000,
-    system: SYSTEM_PROMPT,
+    max_tokens: maxTokens,
+    system: system,
     // Réponse au format JSON imposé ; « effort » règle la profondeur de réflexion (et la durée).
-    output_config: { effort: PROPS.getProperty('EFFORT') || 'medium', format: { type: 'json_schema', schema: ARTICLE_SCHEMA } },
+    output_config: { effort: effort, format: { type: 'json_schema', schema: schema } },
     // Si le modèle décline la demande, l'API la confie à un modèle de secours (activé par défaut).
     fallbacks: 'default',
-    messages: [{ role: 'user', content: userContent_(fiche, photos || []) }],
+    messages: [{ role: 'user', content: content }],
   }
   const options = {
     method: 'post',
@@ -490,7 +560,7 @@ function processVideoUpdate_(jsonId, oldVideoId, state) {
     catch (err) { out.ytError = (out.ytError ? out.ytError + ' ; ' : '') + 'ancienne vidéo : ' + String(err.message || err) }
   }
 
-  fiche.redaction = Object.assign({}, r, { video_maj: new Date().toISOString() }, base !== null ? { yt_base_description: base } : {})
+  fiche.redaction = Object.assign({}, r, { video_maj: new Date().toISOString() }, base !== null ? { yt_base_description: base, yt_video_id: newId } : {})
   file.setContent(JSON.stringify(fiche, null, 2))
   out.state = fiche.redaction
   return out
