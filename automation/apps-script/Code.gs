@@ -122,7 +122,7 @@ function doPost(e) {
     try {
       if (req.action === 'maj_video') return json_(Object.assign({ ok: true }, processVideoUpdate_(req.jsonId, req.oldVideoId, req.state)))
       if (req.action === 'republier') return json_(Object.assign({ ok: true }, processManual_(req.jsonId, req.article, req.state, req.oldVideoId)))
-      return json_(Object.assign({ ok: true }, processFiche_(req.jsonId, req.state, req.oldVideoId)))
+      return json_(Object.assign({ ok: true }, processFiche_(req.jsonId, req.state, req.oldVideoId, req.base)))
     } finally {
       lock.releaseLock()
     }
@@ -157,11 +157,16 @@ function galleryPhotos_(fiche) {
 }
 
 /** Rédaction par Claude à partir de la fiche, puis publication. */
-function processFiche_(jsonId, state, oldVideoId) {
+function processFiche_(jsonId, state, oldVideoId, base) {
   const f = loadFiche_(jsonId, state)
   if (oldVideoId) f.oldVideoId = oldVideoId
   const photos = galleryPhotos_(f.fiche)
-  const article = writeArticle_(f.fiche, photos)
+  const article = writeArticle_(f.fiche, photos, base)
+  if (base) {
+    // Article complété : les légendes déjà saisies ou corrigées sont gardées, Claude ne remplit que les manquantes.
+    const kept = alignCaptions_(base.galerie || [], photos)
+    article.galerie = article.galerie.map(function (g, i) { return String(kept[i].legende || '').trim() ? kept[i] : g })
+  }
   const out = publishArticle_(f, article, photos, { date: new Date().toISOString(), modele: PROPS.getProperty('MODEL') || DEFAULT_MODEL })
   privatizeOldVideo_(out, oldVideoId, f.fiche)
   return out
@@ -323,8 +328,8 @@ function publishArticle_(f, article, photos, extra) {
 // Claude (API Anthropic, appel HTTP direct : pas de SDK dans Apps Script)
 // ---------------------------------------------------------------------------------------------
 
-function writeArticle_(fiche, photos) {
-  const article = claude_(SYSTEM_PROMPT, userContent_(fiche, photos || []), ARTICLE_SCHEMA, 16000, PROPS.getProperty('EFFORT') || 'medium')
+function writeArticle_(fiche, photos, base) {
+  const article = claude_(SYSTEM_PROMPT, userContent_(fiche, photos || [], base), ARTICLE_SCHEMA, 16000, PROPS.getProperty('EFFORT') || 'medium')
   // Chaque légende est rattachée à sa photo (et non à sa place) : la galerie peut ensuite être réordonnée ou complétée.
   article.galerie = (photos || []).map(function (p, i) { return Object.assign({ legende: '', texte_alternatif: '' }, (article.galerie || [])[i] || {}, { fichier_id: p.driveId }) })
   return article
@@ -378,7 +383,11 @@ function claude_(system, content, schema, maxTokens, effort) {
 }
 
 /** Message pour Claude : les photos de la galerie (numérotées), puis la fiche. */
-function userContent_(fiche, photos) {
+/**
+ * Message pour Claude : les photos de la galerie (numérotées), puis, pour compléter un article existant, sa version
+ * actuelle (relue et corrigée par la rédaction), puis la fiche.
+ */
+function userContent_(fiche, photos, base) {
   fiche = Object.assign({}, fiche)
   delete fiche.redaction // ancien article : Claude rédige d'après la fiche seule
   delete fiche.statut
@@ -387,8 +396,15 @@ function userContent_(fiche, photos) {
     content.push({ type: 'text', text: 'Photo ' + (i + 1) + ' (' + p.name + ') :' })
     content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: Utilities.base64Encode(p.blob.getBytes()) } })
   })
+  if (base) {
+    const current = { titre: base.titre, chapo: base.chapo, corps_html: base.corps_html, signature: base.signature, extrait: base.extrait, categorie: base.categorie, etiquettes: base.etiquettes }
+    content.push({ type: 'text', text: 'MISE À JOUR D\'UN ARTICLE EXISTANT. Voici sa version actuelle, déjà relue et corrigée par la rédaction. ' +
+      'Garde son titre, sa structure, ses formulations et ses corrections autant que possible. Complète-le avec les informations de la fiche ' +
+      'qu\'il n\'utilise pas encore (en les insérant à la bonne place, sans tout réécrire) et ne modifie un passage que s\'il contredit la fiche. ' +
+      'Ne retire aucune information exacte. Les règles de rédaction s\'appliquent aux ajouts.\n\n' + JSON.stringify(current, null, 2) })
+  }
   content.push({ type: 'text', text: 'Voici la fiche' + (photos.length ? ' (les ' + photos.length + ' photos ci-dessus forment la galerie, dans l\'ordre)' : '') +
-    '. Rédige l\'article.\n\n' + JSON.stringify(fiche, null, 2) })
+    (base ? '. Complète l\'article ci-dessus.\n\n' : '. Rédige l\'article.\n\n') + JSON.stringify(fiche, null, 2) })
   return content
 }
 

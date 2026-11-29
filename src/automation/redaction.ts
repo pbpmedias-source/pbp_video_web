@@ -65,8 +65,9 @@ export const pingRedaction = (c: RedactionConfig) =>
   call<{ message: string; claude: boolean; wordpress: boolean }>(c, { action: 'ping' }, 30_000)
 
 /** Rédige l'article de la fiche (fichier .json dans Drive) et crée le brouillon WordPress (jusqu'à quelques minutes). */
-export const requestArticle = (c: RedactionConfig, jsonId: string, state?: Record<string, unknown> | null, oldVideoId?: string | null) =>
-  call<RedactionResult>(c, { action: 'rediger', jsonId, state: state ?? undefined, oldVideoId: oldVideoId ?? undefined }, 6 * 60_000)
+/** base : article actuel à compléter (au lieu d'une rédaction à partir de zéro). */
+export const requestArticle = (c: RedactionConfig, jsonId: string, state?: Record<string, unknown> | null, oldVideoId?: string | null, base?: ArticleText) =>
+  call<RedactionResult>(c, { action: 'rediger', jsonId, state: state ?? undefined, oldVideoId: oldVideoId ?? undefined, base }, 6 * 60_000)
 
 /** Article modifié à la main : republication (WordPress sans changer le statut, Google Doc, vidéo YouTube), sans Claude. */
 export const requestRepublish = (c: RedactionConfig, jsonId: string, article: ArticleText, state?: Record<string, unknown> | null, oldVideoId?: string | null) =>

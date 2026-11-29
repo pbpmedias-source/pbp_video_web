@@ -33,7 +33,8 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   `redaction.content` {chapo, corps (texte simple, `article/textFormat.ts`), extrait}. `applyResult` (pipeline.ts) synchronise
   la fiche avec l'article renvoyé ; `articleFromBrief` reconstruit l'article envoyé ; `migrateBrief` reprend les anciens.
 - Deux mises à jour : `runRepublish` (action Apps Script `republier`, sans Claude sauf légendes des nouvelles photos ;
-  fiche renvoyée dans Drive seulement si médias changés) et `runPipeline` (relance, Claude réécrit). Vidéo à remplacer
+  fiche renvoyée dans Drive seulement si médias changés) et `runPipeline` (relance : `complete` → `base` = article actuel
+  envoyé à `rediger`, Claude le complète, légendes existantes gardées ; sinon réécriture). Vidéo à remplacer
   (`videoOutdated`) : réexport + YouTube, `oldVideoId` → ancienne privée (`privatizeOldVideo_`). Empreintes
   `ficheSig` (infos pour Claude), `contentSig` (champs communs + contenu), `mediaSig` (galerie, crédit, vidéo) → `pendingChanges`.
 - Le programme renvoie `article` + `state` (fiche.redaction : wp_post_id, doc_id, wp_media, yt_base_description, yt_video_id,

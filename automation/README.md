@@ -93,8 +93,13 @@ Mise en forme du texte : ligne vide = nouveau paragraphe, `## ` intertitre, `> `
   des nouvelles photos. Une vidéo corrigée est réexportée et envoyée sur YouTube (YouTube ne permet pas de remplacer le
   fichier), l'ancienne passe en **privée** (réversible dans YouTube Studio).
 * **Relancer la rédaction par Claude** : après une modification des informations pour Claude (faits, personnes,
-  citations, consignes…). Le texte est **réécrit** (l'appli demande confirmation si vous l'aviez corrigé à la main) ;
-  photos et vidéo sont mises à jour au passage.
+  citations, consignes…). Deux choix :
+  * **Compléter l'article actuel** : Claude part du texte en cours (vos corrections comprises, même non republiées),
+    garde titre, structure et formulations, ajoute les informations de la fiche qu'il n'utilise pas encore et ne corrige
+    que ce qui la contredit ; les légendes déjà écrites sont gardées ;
+  * **Tout réécrire à partir de la fiche** : nouvel article, vos corrections du texte sont remplacées.
+
+  Photos et vidéo sont mises à jour au passage.
 
 Dans les deux cas, l'article WordPress existant est mis à jour **sans changer son statut** (un brouillon reste un
 brouillon, un article en ligne est corrigé en ligne), ainsi que le Google Doc et la vidéo YouTube. Les retouches faites

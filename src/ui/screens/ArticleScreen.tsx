@@ -69,7 +69,7 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
 
           <section className="col" style={{ gap: 12 }}>
             <h2 className="title-md">{r ? 'Informations pour Claude' : 'Les faits'}</h2>
-            {r && <p className="body-sm muted" style={{ margin: 0 }}>Utilisées quand Claude rédige. Après une modification, « Relancer la rédaction » réécrit l'article.</p>}
+            {r && <p className="body-sm muted" style={{ margin: 0 }}>Utilisées quand Claude rédige. Après une modification, « Relancer la rédaction » complète l'article actuel ou le réécrit, au choix.</p>}
             <TextInput label="Angle : le message principal de l'article" value={b.angle} onChange={v => set({ angle: v })} />
             <TextArea label="Faits essentiels * (qui, quoi, quand, où, pourquoi, comment)" rows={6} value={b.facts} invalid={showMissing && !b.facts.trim()} onChange={v => set({ facts: v })}
               helper="Une information par ligne suffit, inutile de rédiger." />

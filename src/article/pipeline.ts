@@ -183,14 +183,16 @@ async function videoIfNeeded(onProgress: (p: PipelineProgress) => void): Promise
 }
 
 /**
- * Publication complète (première publication, ou relance après correction de la fiche) : vidéo sur YouTube si besoin,
+ * Publication complète (première publication, ou relance après correction de la fiche : réécriture, ou article actuel complété) : vidéo sur YouTube si besoin,
  * fiche dans Drive, rédaction par Claude, article WordPress (créé en brouillon, ou mis à jour sans changer son statut).
  */
-export async function runPipeline(config: RedactionConfig, onProgress: (p: PipelineProgress) => void): Promise<RedactionResult> {
+export async function runPipeline(config: RedactionConfig, onProgress: (p: PipelineProgress) => void, complete = false): Promise<RedactionResult> {
   const oldVideoId = await videoIfNeeded(onProgress)
   const brief = await pushBrief(onProgress)
   onProgress({ step: 'writing', pct: null })
-  const r = await requestArticle(config, brief.drive!.jsonId, brief.redaction?.state, oldVideoId)
+  // complete : Claude part de l'article actuel (texte corrigé, champs communs, légendes) et le complète avec la fiche.
+  const base = complete && brief.redaction?.content ? articleFromBrief(brief) : undefined
+  const r = await requestArticle(config, brief.drive!.jsonId, brief.redaction?.state, oldVideoId, base)
   store.setArticle(applyResult(store.get().project.article as ArticleBrief, r, true))
   return r
 }

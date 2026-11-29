@@ -13,7 +13,8 @@ import { getRedactionConfig } from '../../automation/redaction'
 import type { PipelineProgress, PipelineStep } from '../../article/pipeline'
 import { mediaPending, needsYouTube, NeedsAuth, runPipeline, runRepublish, videoOutdated } from '../../article/pipeline'
 import { briefSignature, contentSignature, ficheSignature, textSignature } from '../../article/signatures'
-import { IcCheck, IcCopy } from '../icons'
+import { BottomSheet, SheetAction } from '../components/common'
+import { IcCheck, IcCopy, IcEdit, IcLines } from '../icons'
 
 type Mode = 'publish' | 'republish'
 const when = (t: number) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
@@ -60,6 +61,8 @@ export function ArticleActions({ brief: b, onInvalid }: { brief: ArticleBrief; o
   const [awaitingAuth, setAwaitingAuth] = useState<null | 'youtube' | 'drive'>(null)
   const [error, setError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
+  const [complete, setComplete] = useState(false)
+  const [choosing, setChoosing] = useState(false)
   useEffect(() => { void getRedactionConfig().then(setConfig) }, [])
   // Fermer la page interromprait l'export, l'envoi YouTube ou la publication : le navigateur demande confirmation.
   useEffect(() => {
@@ -75,20 +78,21 @@ export function ArticleActions({ brief: b, onInvalid }: { brief: ArticleBrief; o
   const missing = missingFields(b)
   const videoStep = needsYouTube() || videoOutdated()
 
-  const run = async (which: Mode, authFirst?: 'youtube' | 'drive') => {
+  /** completeArticle : relance qui garde l'article actuel et le complète avec la fiche (au lieu de tout réécrire). */
+  const run = async (which: Mode, authFirst?: 'youtube' | 'drive', completeArticle = complete) => {
     if (!config) return
     if (which === 'publish' && missing.length) { onInvalid(); setError(`À compléter avant la rédaction : ${missing.join(' et ')}.`); return }
-    if (which === 'publish' && published && (ch.content || b.redaction?.manualAt)
-      && !authFirst && !window.confirm("Claude va réécrire l'article à partir de la fiche : vos corrections à la main du texte seront remplacées. Continuer ?")) return
     const needsDrive = which === 'publish' || ch.media
-    setMode(which); setWithVideo(videoStep); setError(null); setAwaitingAuth(null)
+    setMode(which); setComplete(completeArticle); setWithVideo(videoStep); setError(null); setAwaitingAuth(null)
     setProgress({ step: videoStep ? (project.lastExport && !videoOutdated() ? 'youtube' : 'export') : needsDrive ? 'drive' : 'writing', pct: null })
     try {
       const first = authFirst ?? (videoStep && !hasYouTubeToken() ? 'youtube' : needsDrive && !hasDriveToken() ? 'drive' : null)
       if (first === 'youtube') { if (connectedEmail()) await getAccessToken(true); else await connect() }
       if (first === 'drive') await driveToken()
-      const r = which === 'publish' ? await runPipeline(config, setProgress) : await runRepublish(config, setProgress)
-      store.toast(r.wpError ? 'Publié, avec une erreur WordPress (voir ci-dessus).' : which === 'publish' ? (published ? 'Article réécrit et mis à jour dans WordPress.' : 'Article publié en brouillon dans WordPress.') : 'Modifications republiées.')
+      const r = which === 'publish' ? await runPipeline(config, setProgress, completeArticle) : await runRepublish(config, setProgress)
+      store.toast(r.wpError ? 'Publié, avec une erreur WordPress (voir en bas de page).' : which === 'publish'
+        ? (!published ? 'Article publié en brouillon dans WordPress.' : completeArticle ? 'Article complété et mis à jour dans WordPress.' : 'Article réécrit et mis à jour dans WordPress.')
+        : 'Modifications republiées.')
     } catch (e) {
       if (e instanceof NeedsAuth) setAwaitingAuth(e.service)
       else setError(e instanceof AuthError ? describeAuthError(e) : e instanceof Error ? e.message : String(e))
@@ -136,7 +140,7 @@ export function ArticleActions({ brief: b, onInvalid }: { brief: ArticleBrief; o
             <div className="notice info" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <b>Modifications non publiées</b>
               {changes.length > 0 && <span>{changes.join(' et ')[0].toUpperCase() + changes.join(' et ').slice(1)} : « Republier » les met en ligne sans réécrire l'article.</span>}
-              {ch.fiche && <span>Informations pour Claude : « Relancer la rédaction » pour qu'il en tienne compte (le texte est réécrit).</span>}
+              {ch.fiche && <span>Informations pour Claude : « Relancer la rédaction » pour qu'il en tienne compte (article complété ou réécrit, au choix).</span>}
               {videoOutdated() && <span>Le montage a changé : la vidéo sera réexportée et envoyée sur YouTube (nouveau lien), l'ancienne passera en privée.</span>}
             </div>
           )}
@@ -147,11 +151,26 @@ export function ArticleActions({ brief: b, onInvalid }: { brief: ArticleBrief; o
           ) : (
             <span className="body-sm muted">Article publié avec une version précédente de l'appli : relancez une fois la rédaction pour pouvoir ensuite modifier son texte ici.</span>
           )}
-          <button className={ch.fiche && !changes.length ? 'btn lg block' : 'btn-outline block'} disabled={busy || !config} onClick={() => void run('publish')}>
-            {progress && mode === 'publish' ? 'Rédaction en cours…' : 'Relancer la rédaction par Claude'}
+          <button className={ch.fiche && !changes.length ? 'btn lg block' : 'btn-outline block'} disabled={busy || !config}
+            onClick={() => (ch.editable ? setChoosing(true) : void run('publish', undefined, false))}>
+            {progress && mode === 'publish' ? (complete ? 'Claude complète l\'article…' : 'Rédaction en cours…') : 'Relancer la rédaction par Claude'}
           </button>
           <span className="body-sm muted">L'article WordPress est mis à jour sans changer son statut (un brouillon reste un brouillon, un article en ligne est corrigé en ligne). Les retouches faites directement dans WordPress seront remplacées.</span>
         </>
+      )}
+      {choosing && (
+        <BottomSheet onDismiss={() => setChoosing(false)}>
+          <h2 className="title-md" style={{ padding: '0 8px 4px' }}>Relancer la rédaction</h2>
+          <p className="body-sm muted" style={{ margin: '0 8px 8px' }}>Claude relit la fiche (faits, personnes, citations, consignes) et met à jour l'article dans WordPress.</p>
+          <SheetAction icon={<IcEdit size={20} />} label="Compléter l'article actuel"
+            onClick={() => { setChoosing(false); void run('publish', undefined, true) }} />
+          <p className="body-sm muted" style={{ margin: '-4px 8px 10px 52px' }}>
+            Garde votre texte, vos corrections et vos légendes{ch.content ? ' (y compris les modifications pas encore republiées)' : ''} ; Claude ajoute les informations de la fiche qu'il n'utilise pas encore et ne corrige que ce qui la contredit.
+          </p>
+          <SheetAction icon={<IcLines size={20} />} label="Tout réécrire à partir de la fiche"
+            onClick={() => { setChoosing(false); void run('publish', undefined, false) }} />
+          <p className="body-sm muted" style={{ margin: '-4px 8px 4px 52px' }}>Nouvel article : vos corrections à la main du texte sont remplacées.</p>
+        </BottomSheet>
       )}
       {progress && <PipelineSteps progress={progress} mode={mode} withVideo={withVideo} withDrive={mode === 'publish' || ch.media} />}
 
