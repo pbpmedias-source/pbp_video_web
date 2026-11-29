@@ -1,14 +1,17 @@
 // Gestion de l'article d'un projet : fiche d'informations pour l'article du site, pré-remplie avec le montage,
 // envoyée dans Google Drive (JSON pour la rédaction automatique + Google Doc lisible) ou copiée pour une IA.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ArticleBrief, BriefPerson, BriefQuote, GalleryPhoto } from '../../article/brief'
 import { WRITER_PROFILES, ARTICLE_FORMATS, ARTICLE_LENGTHS, MAX_GALLERY, missingFields, prefillBrief, refreshBrief } from '../../article/brief'
 import { isCarton, isVideo, nextId } from '../../model/model'
 import { store, useApp } from '../../store/app'
 import { importGalleryFiles } from '../../article/send'
 import { prepareAuth } from '../../youtube/auth'
-import { BottomSheet, Field, FilePickButton, MediaThumbnail, Switch, TopBar } from '../components/common'
-import { IcAdd, IcCheck, IcClose, IcDelete, IcImage, IcStar } from '../icons'
+import { BottomSheet, Field, MediaThumbnail, SheetAction, Switch, TopBar } from '../components/common'
+import { IcAdd, IcCheck, IcClose, IcDelete, IcImage, IcLines, IcStar } from '../icons'
+
+/** Sur Android, la galerie peut transmettre des fichiers que Chrome refuse de lire : on propose aussi « Fichiers ». */
+const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
 
 export function ArticleScreen({ onBack, onPublish }: { onBack: () => void; onPublish: () => void }) {
   const project = useApp(s => s.project)
@@ -149,7 +152,11 @@ function GallerySection({ brief, onChange }: { brief: ArticleBrief; onChange: (p
   const project = useApp(s => s.project)
   const gallery = brief.gallery ?? []
   const [picking, setPicking] = useState(false)
-  const [importing, setImporting] = useState(false)
+  const [importing, setImporting] = useState<string | null>(null)
+  const [sourceSheet, setSourceSheet] = useState(false)
+  const [problems, setProblems] = useState<string[]>([])
+  const picker = useRef<HTMLInputElement>(null)
+  const filesPicker = useRef<HTMLInputElement>(null)
   const montagePhotos = project.clips.filter(c => !isVideo(c) && !isCarton(c))
   const inGallery = new Set(gallery.map(g => g.mediaId))
   const room = MAX_GALLERY - gallery.length
@@ -164,13 +171,18 @@ function GallerySection({ brief, onChange }: { brief: ArticleBrief; onChange: (p
     else if (room > 0) setGallery([...gallery, { id: nextId(), mediaId, name }])
   }
   const addFiles = async (files: File[]) => {
-    setImporting(true)
+    if (!files.length) return
+    setImporting('Ajout…'); setProblems([])
     try {
-      const { added, refused } = await importGalleryFiles(files, room)
-      setGallery([...(brief.gallery ?? []), ...added])
-      if (refused.length) store.toast(`Non ajoutées : ${refused.join(', ')}.`)
-    } finally { setImporting(false) }
+      const { added, refused } = await importGalleryFiles(files, room, (done, total) => setImporting(`Ajout ${done + 1}/${total}…`))
+      // Fiche relue au moment de l'ajout : d'autres modifications ont pu avoir lieu pendant l'import.
+      const current = store.get().project.article?.gallery ?? []
+      setGallery([...current, ...added])
+      setProblems(refused)
+      if (added.length) store.toast(`${added.length} photo(s) ajoutée(s)${refused.length ? `, ${refused.length} refusée(s)` : ''}.`)
+    } finally { setImporting(null) }
   }
+  const pick = () => (IS_ANDROID ? setSourceSheet(true) : picker.current?.click())
   return (
     <>
       <h2 className="title-md" style={{ marginTop: 8 }}>Galerie photo</h2>
@@ -200,10 +212,33 @@ function GallerySection({ brief, onChange }: { brief: ArticleBrief; onChange: (p
         <button className="btn-outline" style={{ height: 44 }} disabled={room <= 0 || montagePhotos.length === 0} onClick={() => setPicking(true)}>
           <IcImage size={18} /> Photos du montage
         </button>
-        <FilePickButton className="btn-outline" accept="image/*" multiple onFiles={f => void addFiles(f)}>
-          <IcAdd size={18} /> {importing ? 'Ajout…' : 'Autres photos'}
-        </FilePickButton>
+        <button className="btn-outline" style={{ height: 44 }} disabled={room <= 0 || !!importing} onClick={pick}>
+          <IcAdd size={18} /> {importing ?? 'Autres photos'}
+        </button>
       </div>
+      {/* Galerie : sélecteur de photos du système. Fichiers : explorateur d'Android, qui transmet le fichier d'origine intact. */}
+      <input ref={picker} type="file" accept="image/*" multiple hidden onChange={ev => { const f = Array.from(ev.target.files ?? []); ev.target.value = ''; void addFiles(f) }} />
+      <input ref={filesPicker} type="file" accept="*/*" multiple hidden onChange={ev => { const f = Array.from(ev.target.files ?? []); ev.target.value = ''; void addFiles(f) }} />
+      {problems.length > 0 && (
+        <div className="notice" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <b>{problems.length} photo(s) non ajoutée(s)</b>
+          {problems.slice(0, 6).map((p, i) => <span key={i}>{p}</span>)}
+          {problems.length > 6 && <span>… et {problems.length - 6} autre(s).</span>}
+          {IS_ANDROID && <span>Astuce : « Autres photos › Fichiers du téléphone » (dossier DCIM › Camera) transmet les fichiers d'origine.</span>}
+          <button className="btn-text" style={{ alignSelf: 'flex-start', paddingLeft: 0 }} onClick={() => setProblems([])}>Fermer</button>
+        </div>
+      )}
+      {sourceSheet && (
+        <BottomSheet onDismiss={() => setSourceSheet(false)}>
+          <h2 className="title-md" style={{ padding: '0 8px 8px' }}>Ajouter des photos</h2>
+          <SheetAction icon={<IcImage size={20} />} label="Galerie" onClick={() => { setSourceSheet(false); picker.current?.click() }} />
+          <SheetAction icon={<IcLines size={20} />} label="Fichiers du téléphone" onClick={() => { setSourceSheet(false); filesPicker.current?.click() }} />
+          <p className="body-sm muted" style={{ margin: '8px 8px 0' }}>
+            Si la galerie refuse des photos (« fichier inaccessible »), choisissez « Fichiers du téléphone » puis le dossier DCIM › Camera.
+            Les photos HEIC sont converties en JPEG automatiquement.
+          </p>
+        </BottomSheet>
+      )}
       {montagePhotos.length === 0 && <span className="body-sm muted">Aucune photo dans le montage : utilisez « Autres photos ».</span>}
       <Field label="Crédit photo (facultatif)" id="photo-credit">
         <input id="photo-credit" className="input" placeholder="Photos : Prénom Nom" value={brief.photoCredit ?? ''} onChange={e => onChange({ photoCredit: e.target.value.slice(0, 80) })} />

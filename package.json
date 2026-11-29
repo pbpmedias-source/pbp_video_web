@@ -10,6 +10,7 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
+    "heic-to": "1.6.7",
     "mp4-muxer": "^5.2.1",
     "mp4box": "^0.5.3",
     "react": "^18.3.1",

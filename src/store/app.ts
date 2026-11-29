@@ -7,7 +7,7 @@ import { brandingDefaultKit, clipSpeed, hasMedia as clipHasMedia, INTERVIEW_THRE
 import * as db from './db'
 import { planTimeline } from '../render/timeline'
 import { videoSignature } from '../article/signatures'
-import { identifyMedia, MediaImportError, stableCopy, probeImageFile, probeMedia, probeVideoFile } from '../render/media'
+import { identifyMedia, MediaImportError, stableCopy, probeMedia, probeVideoFile, usableImage } from '../render/media'
 import type { OutputSpec } from '../render/renderer'
 import { EXPORT_SPEC, PREVIEW_SPEC, renderProject, describeError } from '../render/renderer'
 
@@ -38,7 +38,7 @@ export interface AppState {
 type Listener = () => void
 
 /** Explication lisible d'une erreur imprévue à l'import (au lieu d'un simple « fichier illisible »). */
-async function describeImportError(e: unknown): Promise<string> {
+export async function describeImportError(e: unknown): Promise<string> {
   const name = e instanceof Error ? e.name : ''
   if (db.isQuotaError(e)) {
     const est = await db.storageEstimate()
@@ -46,7 +46,7 @@ async function describeImportError(e: unknown): Promise<string> {
     return `espace de stockage de l'appli plein${used}. Supprimez d'anciens projets (leurs vidéos exportées sont libérées), puis réessayez.`
   }
   if (name === 'NotReadableError' || name === 'NotFoundError') {
-    return "fichier inaccessible depuis la galerie. Ajoutez-le par « Ajouter des médias › Fichiers du téléphone » (dossier DCIM › Camera), qui transmet le fichier d'origine. S'il est encore dans le cloud (Google Photos), ouvrez-le d'abord une fois dans la galerie."
+    return "fichier inaccessible depuis la galerie. Ajoutez-le plutôt par « Fichiers du téléphone » (dossier DCIM › Camera), qui transmet le fichier d'origine. S'il est encore dans le cloud (Google Photos), ouvrez-le d'abord une fois dans la galerie."
   }
   const detail = e instanceof Error ? `${e.name}${e.message ? ` : ${e.message}` : ''}` : String(e)
   return `fichier illisible (${detail}).`
@@ -229,9 +229,9 @@ class AppStore {
       })
     }
     if (kind === 'image') {
-      await probeImageFile(file) // refuse les images illisibles (ex. HEIC dans Chrome)
-      const mediaId = await db.putMedia(file, file.name)
-      return newClip({ mediaId, mimeType: file.type || 'image/jpeg', type: 'PHOTO', displayName: file.name })
+      const img = await usableImage(file) // HEIC converti en JPEG ; images illisibles refusées
+      const mediaId = await db.putMedia(img, img.name)
+      return newClip({ mediaId, mimeType: img.type || 'image/jpeg', type: 'PHOTO', displayName: img.name })
     }
     throw new MediaImportError("ce n'est ni une photo ni une vidéo.")
   }

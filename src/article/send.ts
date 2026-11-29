@@ -5,7 +5,8 @@ import type { ArticleBrief, GalleryPhoto } from './brief'
 import { briefFileName, briefHtml, briefJson, briefMarkdown, MAX_GALLERY } from './brief'
 import { ensureGalleryPhoto, sendBriefToDrive } from '../google/drive'
 import { getMedia, putMedia } from '../store/db'
-import { identifyMedia, probeImageFile, stableCopy, toWebJpeg } from '../render/media'
+import { identifyMedia, MediaImportError, stableCopy, toWebJpeg, usableImage } from '../render/media'
+import { describeImportError } from '../store/app'
 
 /**
  * Envoie les photos de la galerie (réduites pour le web, réutilisées si déjà envoyées), puis la fiche (.json + Doc).
@@ -28,20 +29,30 @@ export async function sendBriefWithGallery(b: ArticleBrief, project: Project, on
   return { ...next, drive }
 }
 
-/** Ajoute à la galerie des photos choisies sur l'appareil (copiées dans l'appli). Renvoie les photos ajoutées et les refus. */
-export async function importGalleryFiles(files: File[], room: number): Promise<{ added: GalleryPhoto[]; refused: string[] }> {
+/**
+ * Ajoute à la galerie des photos choisies sur l'appareil (copiées dans l'appli, HEIC converties en JPEG).
+ * Renvoie les photos ajoutées et, pour chaque refus, le nom du fichier et la raison.
+ */
+export async function importGalleryFiles(files: File[], room: number, onProgress?: (done: number, total: number) => void): Promise<{ added: GalleryPhoto[]; refused: string[] }> {
   const added: GalleryPhoto[] = []
   const refused: string[] = []
-  for (const picked of files.slice(0, Math.max(0, room))) {
+  const list = files.slice(0, Math.max(0, room))
+  for (let i = 0; i < list.length; i++) {
+    const picked = list[i]
+    onProgress?.(i, list.length)
     try {
       const copy = await stableCopy(picked)
       const id = await identifyMedia(copy)
-      if (id?.kind !== 'image') throw new Error('pas une photo')
-      await probeImageFile(id.file)
-      const mediaId = await putMedia(id.file, id.file.name)
-      added.push({ id: nextId(), mediaId, name: id.file.name })
-    } catch { refused.push(picked.name) }
+      if (id?.kind === 'video') throw new MediaImportError("c'est une vidéo : la galerie ne contient que des photos (les vidéos vont dans le montage).")
+      if (!id) throw new MediaImportError("ce n'est pas une photo.")
+      const img = await usableImage(id.file)
+      const mediaId = await putMedia(img, img.name)
+      added.push({ id: nextId(), mediaId, name: img.name })
+    } catch (e) {
+      console.warn('Photo ignorée', picked.name, picked.type, e)
+      refused.push(`« ${picked.name} » : ${e instanceof MediaImportError ? e.message : await describeImportError(e)}`)
+    }
   }
-  if (files.length > room) refused.push(`${files.length - room} photo(s) au-delà de ${MAX_GALLERY}`)
+  if (files.length > room) refused.push(`${files.length - room} photo(s) au-delà de ${MAX_GALLERY} : non ajoutée(s).`)
   return { added, refused }
 }

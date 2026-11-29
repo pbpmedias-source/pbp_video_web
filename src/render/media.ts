@@ -194,6 +194,31 @@ export async function probeImageFile(file: File): Promise<void> {
   }
 }
 
+const isHeicFile = (f: File) => /\.(heic|heif)$/i.test(f.name) || /hei[cf]/i.test(f.type)
+
+/**
+ * Photo utilisable par l'appli : telle quelle si le navigateur sait la lire ; une photo HEIC (iPhone, « photos haute
+ * efficacité » Samsung), que Chrome ne lit pas, est convertie en JPEG sur l'appareil (convertisseur chargé à la demande).
+ */
+export async function usableImage(file: File): Promise<File> {
+  try { await probeImageFile(file); return file } catch (e) {
+    if (!isHeicFile(file)) throw e
+  }
+  let jpeg: Blob
+  try {
+    const { heicTo } = await import('heic-to')
+    jpeg = await heicTo({ blob: file, type: 'image/jpeg', quality: 0.92 })
+  } catch (e) {
+    console.warn('Conversion HEIC impossible', e)
+    throw new MediaImportError(navigator.onLine === false
+      ? "photo HEIC : la conversion en JPEG demande une connexion Internet la première fois. Réessayez une fois connecté."
+      : "photo HEIC que l'appli n'a pas réussi à convertir. Réglez l'appareil photo sur « Plus compatible » (JPEG), ou envoyez-la en JPEG.")
+  }
+  const out = new File([jpeg], file.name.replace(/\.(heic|heif)$/i, '') + '.jpg', { type: 'image/jpeg', lastModified: file.lastModified })
+  await probeImageFile(out)
+  return out
+}
+
 /** Image décodée (orientation EXIF appliquée par le navigateur), réduite pour tenir dans maxW × maxH. */
 export async function decodeImage(blob: Blob, maxW: number, maxH: number): Promise<ImageBitmap> {
   let full: ImageBitmap
