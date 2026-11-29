@@ -1,0 +1,32 @@
+// Empreintes du montage et de la fiche : elles permettent de savoir si la vidéo ou la fiche ont été corrigées
+// depuis le dernier export, la publication YouTube ou la rédaction de l'article (et de proposer une mise à jour).
+import type { Branding, Project } from '../model/model'
+import { kitFor } from '../model/model'
+import type { ArticleBrief } from './brief'
+
+/** Empreinte courte (FNV-1a 32 bits) d'un texte. */
+function hash(text: string): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) }
+  return (h >>> 0).toString(36)
+}
+
+/** Tout ce qui change l'image ou le son de la vidéo exportée. */
+export function videoSignature(p: Project, b: Branding): string {
+  const kit = b.kits.length ? kitFor(b, p) : null
+  return hash(JSON.stringify({
+    clips: p.clips, music: p.music, transition: p.transition, cardStyle: p.cardStyle,
+    titleCard: p.titleCard, endCard: p.endCard, bg: p.cardBackgroundMediaId,
+    kit: kit && { accent: kit.accent, primary: kit.primary, dark: kit.dark, logo: kit.logoMediaId },
+  }))
+}
+
+/** Contenu de la fiche (sans les informations d'envoi et de rédaction). */
+export function briefSignature(b: ArticleBrief): string {
+  return hash(JSON.stringify({
+    s: b.subject, a: b.angle, f: b.facts, d: b.date, pl: b.place, pe: b.people.map(x => [x.name, x.role, x.says]),
+    q: b.quotes.map(x => [x.text, x.author]), c: b.context, so: b.sources, cat: b.category, k: b.keywords,
+    fo: b.format, l: b.length, au: b.author, i: b.instructions, w: b.writer ?? 'auto', pc: b.photoCredit ?? '',
+    g: (b.gallery ?? []).map(x => x.mediaId),
+  }))
+}

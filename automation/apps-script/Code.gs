@@ -120,6 +120,7 @@ function doPost(e) {
     const lock = LockService.getScriptLock()
     if (!lock.tryLock(5000)) return json_({ ok: false, error: 'Une rédaction est déjà en cours, réessayez dans une minute.' })
     try {
+      if (req.action === 'maj_video') return json_(Object.assign({ ok: true }, processVideoUpdate_(req.jsonId, req.oldVideoId)))
       return json_(Object.assign({ ok: true }, processFiche_(req.jsonId)))
     } finally {
       lock.releaseLock()
@@ -187,6 +188,7 @@ function processFiche_(jsonId) {
     modele: PROPS.getProperty('MODEL') || DEFAULT_MODEL,
     profil: article.profil,
     titre: article.titre,
+    chapo: article.chapo, // repris lors d'une mise à jour de la vidéo
     doc_id: docId,
     wp_post_id: wp ? wp.id : (previous.wp_post_id || null),
     wp_edit_url: wp ? wp.editUrl : (previous.wp_edit_url || null),
@@ -389,15 +391,68 @@ function upsertWordPressDraft_(existingId, a, html, featuredId) {
   if (featuredId) post.featured_media = featuredId // première photo de la galerie = image à la une
   let res = null
   if (existingId) {
-    // Nouvelle rédaction de la même fiche : on remplace le brouillon existant (s'il est toujours en brouillon).
+    // Nouvelle rédaction de la même fiche (fiche corrigée) : on met à jour l'article existant SANS changer son statut
+    // (un brouillon reste un brouillon ; un article déjà publié est corrigé en ligne).
     try {
       const current = wp_('/posts/' + existingId + '?context=edit')
-      if (current && current.status === 'draft') res = wp_('/posts/' + existingId, 'post', post)
+      if (current && current.status !== 'trash') {
+        const update = Object.assign({}, post)
+        delete update.status
+        res = wp_('/posts/' + existingId, 'post', update)
+      }
     } catch (err) { res = null }
   }
   if (!res) res = wp_('/posts', 'post', post)
   const base = PROPS.getProperty('WP_URL').replace(/\/+$/, '')
   return { id: res.id, editUrl: base + '/wp-admin/post.php?post=' + res.id + '&action=edit' }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Montage corrigé : nouvelle vidéo YouTube à la place de l'ancienne
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * La fiche contient déjà le lien de la nouvelle vidéo. On remplace l'ancien lien dans l'article WordPress
+ * (sans réécrire le texte), on reprend titre et chapô sur la nouvelle vidéo, et l'ancienne passe en privée.
+ */
+function processVideoUpdate_(jsonId, oldVideoId) {
+  const file = DriveApp.getFileById(jsonId)
+  const fiche = JSON.parse(file.getBlob().getDataAsString('UTF-8'))
+  const r = fiche.redaction || {}
+  const newId = fiche.video && fiche.video.youtube_id
+  const newUrl = fiche.video && fiche.video.url
+  if (!newId || !newUrl) throw new Error('La fiche ne contient pas le lien de la nouvelle vidéo.')
+  const out = { wpUpdated: false, wpError: null, ytUpdated: false, ytError: null, oldVideoPrivate: false }
+
+  // 1. Article WordPress : ancien lien → nouveau lien.
+  if (r.wp_post_id && PROPS.getProperty('WP_URL') && oldVideoId && oldVideoId !== newId) {
+    try {
+      const post = wp_('/posts/' + r.wp_post_id + '?context=edit')
+      const raw = (post.content && post.content.raw) || ''
+      const replaced = raw
+        .split('https://youtu.be/' + oldVideoId).join(newUrl)
+        .split('https://www.youtube.com/watch?v=' + oldVideoId).join(newUrl)
+        .split('youtu.be/' + oldVideoId).join(newUrl.replace(/^https?:\/\//, ''))
+      if (replaced !== raw) { wp_('/posts/' + r.wp_post_id, 'post', { content: replaced }); out.wpUpdated = true }
+      else out.wpError = "Ancien lien vidéo introuvable dans l'article : vérifiez la vidéo intégrée."
+    } catch (err) { out.wpError = String(err.message || err) }
+  }
+
+  // 2. Nouvelle vidéo : titre de l'article et chapô en description.
+  let base = null
+  if (r.titre) {
+    try { base = updateYouTubeVideo_(newId, { titre: r.titre, chapo: r.chapo || '' }, null); out.ytUpdated = true } catch (err) { out.ytError = String(err.message || err) }
+  }
+
+  // 3. Ancienne vidéo : privée (réversible dans YouTube Studio), plus visible avec son lien.
+  if (oldVideoId && oldVideoId !== newId) {
+    try { YouTube.Videos.update({ id: oldVideoId, status: { privacyStatus: 'private' } }, 'status'); out.oldVideoPrivate = true }
+    catch (err) { out.ytError = (out.ytError ? out.ytError + ' ; ' : '') + 'ancienne vidéo : ' + String(err.message || err) }
+  }
+
+  fiche.redaction = Object.assign({}, r, { video_maj: new Date().toISOString() }, base !== null ? { yt_base_description: base } : {})
+  file.setContent(JSON.stringify(fiche, null, 2))
+  return out
 }
 
 // ---------------------------------------------------------------------------------------------

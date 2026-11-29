@@ -63,3 +63,9 @@ export const pingRedaction = (c: RedactionConfig) =>
 /** Rédige l'article de la fiche (fichier .json dans Drive) et crée le brouillon WordPress (jusqu'à quelques minutes). */
 export const requestArticle = (c: RedactionConfig, jsonId: string) =>
   call<RedactionResult>(c, { action: 'rediger', jsonId }, 6 * 60_000)
+
+export interface VideoUpdateResult { wpUpdated: boolean; wpError: string | null; ytUpdated: boolean; ytError: string | null; oldVideoPrivate: boolean }
+
+/** Montage corrigé : remplace le lien vidéo dans l'article WordPress, met à jour la nouvelle vidéo, passe l'ancienne en privée. */
+export const requestVideoUpdate = (c: RedactionConfig, jsonId: string, oldVideoId: string | null) =>
+  call<VideoUpdateResult>(c, { action: 'maj_video', jsonId, oldVideoId }, 2 * 60_000)

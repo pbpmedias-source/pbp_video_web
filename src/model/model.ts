@@ -160,8 +160,10 @@ export const transitionLabel = (s: TransitionStyle) => TRANSITION_STYLES.find(t 
 export interface TransitionSettings { style: TransitionStyle; durationMs: number }
 
 /** Dernier export : le MP4 est gardé dans le stockage du navigateur (exportMediaId). */
-export interface ExportInfo { exportMediaId: string; fileName: string; exportedAt: number; durationMs: number }
-export interface YouTubeInfo { videoId: string; privacy: string; publishedAt: number }
+/** signature : empreinte du montage au moment de l'export (pour savoir s'il a été modifié depuis). */
+export interface ExportInfo { exportMediaId: string; fileName: string; exportedAt: number; durationMs: number; signature?: string }
+/** signature : empreinte du montage de la vidéo envoyée sur YouTube. */
+export interface YouTubeInfo { videoId: string; privacy: string; publishedAt: number; signature?: string }
 
 export interface Project {
   id: string

@@ -65,7 +65,7 @@ export interface ArticleBrief {
   /** Profil de rédaction voulu (absent ou 'auto' : choisi par l'IA d'après le format). */
   writer?: WriterProfile
   /** Dernière rédaction automatique (article Google Doc + brouillon WordPress). */
-  redaction?: { title: string; profile: string; docUrl: string; wpEditUrl: string | null; wpError: string | null; missing: string[]; at: number; ytUpdated?: boolean; ytError?: string | null; galleryCount?: number | null; gallerySent?: number } | null
+  redaction?: { title: string; profile: string; docUrl: string; wpEditUrl: string | null; wpError: string | null; missing: string[]; at: number; ytUpdated?: boolean; ytError?: string | null; galleryCount?: number | null; gallerySent?: number; signature?: string } | null
   /** Dernier envoi dans Google Drive (identifiants des fichiers pour les mettre à jour). */
   drive?: { jsonId: string; docId: string; folderId: string; sentAt: number } | null
 }

@@ -82,6 +82,15 @@ Le navigateur n'ouvre qu'une fenêtre Google par appui : si YouTube et Drive dem
 s'arrête sur **« Autoriser … et continuer »** (un appui) puis reprend où elle en était. Gardez la page ouverte.
 Le résultat affiche les liens **Ouvrir le brouillon WordPress** et **Article (Google Doc)**, et ce qui manquait dans la fiche.
 
+## Corrections après publication
+L'appli repère les corrections faites depuis la rédaction (fiche) ou depuis la publication YouTube (montage) et
+propose dans **Gestion de la publication** :
+* **Mettre à jour l'article** : nouvelle rédaction à partir de la fiche ; l'article WordPress existant est mis à jour
+  **sans changer son statut** (un brouillon reste un brouillon, un article publié est corrigé en ligne) ;
+* **Mettre à jour la vidéo** : nouvel export, nouvel envoi YouTube (YouTube ne permet pas de remplacer le fichier d'une
+  vidéo), lien remplacé dans l'article sans le réécrire, titre et chapô repris sur la nouvelle vidéo, **ancienne vidéo
+  passée en privée** (réversible dans YouTube Studio).
+
 ## Modifier la ligne éditoriale
 Les instructions de rédaction sont en haut de `Code.gs` (`SYSTEM_PROMPT`) : ton, profils, structure, mention IA.
 Après une modification : **Déployer › Gérer les déploiements › ✏️ › Version : Nouvelle version › Déployer**
