@@ -43,7 +43,6 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
       <main className="content wide">
         <div className="split">
           <section className="col" style={{ gap: 12 }}>
-            {r && <PublishedStatus brief={b} />}
             {r && actions}
 
             <h2 className="title-md" style={{ marginTop: r ? 8 : 0 }}>{r ? "L'article" : "L'essentiel"}</h2>
@@ -112,6 +111,8 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
               helper="Ex. : ton chaleureux, mettre en avant l'association, finir par les horaires d'ouverture." />
 
             {!r && actions}
+            {r && <h3 className="title-sm" style={{ marginTop: 8 }}>Dernière publication</h3>}
+            {r && <PublishedStatus brief={b} />}
           </section>
         </div>
       </main>
