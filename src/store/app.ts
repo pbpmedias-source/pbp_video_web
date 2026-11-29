@@ -396,7 +396,17 @@ class AppStore {
   }
 
   /** Fiche article du projet ouvert. */
-  setArticle(article: ArticleBrief) { this.updateProject(p => ({ ...p, article })) }
+  setArticle(article: ArticleBrief) {
+    this.updateProject(p => {
+      // Le projet prend le nom de l'article : titre rédigé dès qu'il existe, sinon le sujet de la fiche.
+      const prev = p.article
+      const newTitle = article.redaction?.title?.trim()
+      let name = p.name
+      if (newTitle && newTitle !== prev?.redaction?.title?.trim()) name = newTitle
+      else if (!article.redaction && article.subject.trim() && article.subject !== prev?.subject) name = article.subject.trim()
+      return { ...p, article, name: name.slice(0, 80) }
+    })
+  }
 
   /** Après un envoi YouTube réussi : mémorise la vidéo dans le projet (ouvert ou non). */
   async setYouTubeInfo(projectId: string, info: YouTubeInfo) {

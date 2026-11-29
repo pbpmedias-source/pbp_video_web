@@ -40,42 +40,46 @@ export function HomeScreen(p: {
       />
       <main className="content with-fab" style={{ gap: 10 }}>
         {busy && <Progress value={null} />}
-        <SectionCard icon={<IcTitle size={20} />} title="Générique de début"
-          subtitle={t.enabled ? `${cardStyleLabel(project.cardStyle)} · ${t.title.trim() || '(sans titre)'} · ${Math.floor(t.durationMs / 1000)} s` : 'Désactivé'}
-          onClick={p.onEditTitle} />
-        <div className="section-head">
-          <h2 className="title-md grow">Séquences</h2>
-          <span className="label-md muted">{project.clips.length} élément(s)</span>
-        </div>
-        {!hasClips && (
-          <p className="body-md muted" style={{ margin: 0, padding: '0 4px' }}>
-            Ajoutez des photos et des vidéos depuis votre appareil avec le bouton ci-dessous. Elles s'enchaînent dans l'ordre de la liste.
-          </p>
-        )}
-        {project.clips.map((clip, index) => (
-          <ClipRow key={clip.id} clip={clip} index={index} count={project.clips.length}
-            onEdit={() => p.onEditClip(clip.id)}
-            onUp={() => store.moveClip(clip.id, -1)} onDown={() => store.moveClip(clip.id, +1)}
-            onDelete={() => store.removeClip(clip.id)} onType={tp => store.setClipType(clip.id, tp)} />
-        ))}
-        <button className="btn-outline block" onClick={() => p.onEditClip(store.addCarton())}>
-          <IcAdd size={18} /> Ajouter un carton (intertitre ou citation)
-        </button>
-        <SectionCard icon={<IcLines size={20} />} title="Générique de fin"
-          subtitle={e.enabled ? `${cardStyleLabel(project.cardStyle)} · ${Math.floor(e.durationMs / 1000)} s` : 'Désactivé'}
-          onClick={p.onEditEnd} />
-        <div className="grid-2">
-          <TileCard icon={<IcMusic size={18} />} bg="var(--music-bg)" tint="var(--music)" title="Musique"
-            subtitle={`${musicLabel(project.music)} · ${Math.round(project.music.volume * 100)} %`} onClick={p.onMusic} />
-          <TileCard icon={<IcTransition size={18} />} bg="#2A3550" tint="var(--link)" title="Transitions"
-            subtitle={transitionLabel(project.transition.style)} onClick={p.onTransitions} />
-        </div>
-        <YouTubeCard hasClips={hasClips} onPublish={p.onYouTube} onExport={p.onExport} onProgress={p.onUploadProgress} />
-        <SectionCard icon={<IcLines size={20} />} title="Fiche article et rédaction"
-          subtitle={project.article?.redaction ? `Article rédigé · brouillon WordPress${project.article.redaction.wpEditUrl ? '' : ' (non créé)'}`
-            : briefStatus(project.article) === 'envoyee' ? "Fiche dans Google Drive · ouvrir pour publier et rédiger l'article"
-            : briefStatus(project.article) === 'brouillon' ? 'Brouillon · à compléter, puis publier et rédiger' : "Informations pour l'article du site, puis publication YouTube et rédaction"}
-          onClick={p.onArticle} />
+        {/* 1. L'article du site, en tête : c'est la finalité du projet. */}
+        <ArticleCard onOpen={p.onArticle} />
+        {/* 2. Tout ce qui concerne la vidéo, regroupé. */}
+        <section className="video-block" aria-labelledby="video-block-title">
+          <div className="section-head" style={{ paddingTop: 2 }}>
+            <h2 id="video-block-title" className="title-md grow">Vidéo</h2>
+            <span className="label-md muted">{formatShort(totalMs)} · {project.clips.length} élément(s)</span>
+          </div>
+          <SectionCard icon={<IcTitle size={20} />} title="Générique de début"
+            subtitle={t.enabled ? `${cardStyleLabel(project.cardStyle)} · ${t.title.trim() || '(sans titre)'} · ${Math.floor(t.durationMs / 1000)} s` : 'Désactivé'}
+            onClick={p.onEditTitle} />
+          <div className="section-head">
+            <h3 className="title-sm grow">Séquences</h3>
+            <span className="label-md muted">{project.clips.length} élément(s)</span>
+          </div>
+          {!hasClips && (
+            <p className="body-md muted" style={{ margin: 0, padding: '0 4px' }}>
+              Ajoutez des photos et des vidéos depuis votre appareil avec le bouton ci-dessous. Elles s'enchaînent dans l'ordre de la liste.
+            </p>
+          )}
+          {project.clips.map((clip, index) => (
+            <ClipRow key={clip.id} clip={clip} index={index} count={project.clips.length}
+              onEdit={() => p.onEditClip(clip.id)}
+              onUp={() => store.moveClip(clip.id, -1)} onDown={() => store.moveClip(clip.id, +1)}
+              onDelete={() => store.removeClip(clip.id)} onType={tp => store.setClipType(clip.id, tp)} />
+          ))}
+          <button className="btn-outline block" onClick={() => p.onEditClip(store.addCarton())}>
+            <IcAdd size={18} /> Ajouter un carton (intertitre ou citation)
+          </button>
+          <SectionCard icon={<IcLines size={20} />} title="Générique de fin"
+            subtitle={e.enabled ? `${cardStyleLabel(project.cardStyle)} · ${Math.floor(e.durationMs / 1000)} s` : 'Désactivé'}
+            onClick={p.onEditEnd} />
+          <div className="grid-2">
+            <TileCard icon={<IcMusic size={18} />} bg="var(--music-bg)" tint="var(--music)" title="Musique"
+              subtitle={`${musicLabel(project.music)} · ${Math.round(project.music.volume * 100)} %`} onClick={p.onMusic} />
+            <TileCard icon={<IcTransition size={18} />} bg="#2A3550" tint="var(--link)" title="Transitions"
+              subtitle={transitionLabel(project.transition.style)} onClick={p.onTransitions} />
+          </div>
+          <YouTubeCard hasClips={hasClips} onPublish={p.onYouTube} onExport={p.onExport} onProgress={p.onUploadProgress} />
+        </section>
       </main>
       <button className="fab" onClick={() => (IS_ANDROID ? setSourceSheet(true) : picker.current?.click())}><IcAdd /> Ajouter des médias</button>
       {/* Galerie : sélecteur de photos du système, sans autre autorisation. */}
@@ -191,6 +195,29 @@ function YouTubeCard({ hasClips, onPublish, onExport, onProgress }: { hasClips: 
         <span className="body-sm muted">{subtitle}</span>
       </div>
       <span className="label-lg link">{action}</span>
+    </button>
+  )
+}
+
+/** Article du site : carte mise en avant en haut du projet (fiche, publication YouTube, rédaction, brouillon WordPress). */
+function ArticleCard({ onOpen }: { onOpen: () => void }) {
+  const project = useApp(s => s.project)
+  const a = project.article
+  const title = a?.redaction?.title || a?.subject?.trim() || ''
+  const status = a?.redaction
+    ? `Article rédigé${a.redaction.wpEditUrl ? ' · brouillon WordPress prêt à relire' : ' · brouillon WordPress non créé'}`
+    : briefStatus(a) === 'envoyee' ? "Fiche prête · publier la vidéo et rédiger l'article"
+      : briefStatus(a) === 'brouillon' ? 'Fiche à compléter, puis publication et rédaction'
+        : "Préparer la fiche : la vidéo est publiée sur YouTube et l'article rédigé automatiquement"
+  return (
+    <button className="card" onClick={onOpen} style={{ boxShadow: 'inset 0 0 0 2px var(--accent)', background: 'var(--surface-high)', padding: '16px' }}>
+      <IconTile icon={<IcLines size={22} />} bg="var(--accent)" tint="var(--on-accent)" size={44} />
+      <div className="col grow" style={{ gap: 2 }}>
+        <span className="label-md" style={{ color: 'var(--link)' }}>Article du site</span>
+        <span className="body-lg semi" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{title || 'Nouvel article'}</span>
+        <span className="body-sm muted">{status}</span>
+      </div>
+      <span className="label-lg link">{a?.redaction ? 'Ouvrir' : 'Rédiger'}</span>
     </button>
   )
 }

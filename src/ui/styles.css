@@ -292,3 +292,7 @@ a { color: var(--link); }
 
 /* Aperçu du cadrage : collé sous la barre du haut pendant qu'on règle zoom et position. */
 .framing-preview { position: sticky; top: calc(64px + var(--safe-top)); z-index: 5; background: var(--bg); padding-bottom: 6px; }
+
+/* Bloc « Vidéo » de l'écran projet : regroupe génériques, séquences, musique, transitions et YouTube. */
+.video-block { display: flex; flex-direction: column; gap: 10px; padding: 10px; border-radius: 22px; border: 1px solid var(--outline-variant); background: color-mix(in srgb, var(--surface) 35%, var(--bg)); }
+@media (max-width: 420px) { .video-block { padding: 8px; margin: 0 -6px; } }
