@@ -29,7 +29,12 @@ export class NeedsAuth extends Error {
 export const youtubeUrl = (videoId: string) => `https://youtu.be/${videoId}`
 
 /** La vidéo du projet doit-elle encore être envoyée sur YouTube ? */
-export const needsYouTube = () => !store.get().project.youtube
+/** Le montage contient-il une photo ou une vidéo (de quoi faire une vidéo) ? */
+export const hasMontage = () => store.get().project.clips.some(c => c.type !== 'CARTON')
+/** L'article doit-il intégrer la vidéo du montage ? (montage présent et option « Intégrer la vidéo » active) */
+export const videoIncluded = () => hasMontage() && store.get().project.article?.withVideo !== false
+/** La vidéo du projet doit-elle encore être envoyée sur YouTube avant la rédaction ? */
+export const needsYouTube = () => videoIncluded() && !store.get().project.youtube
 
 /** Attend la fin de l'export lancé par le store. */
 function waitForExport(onPct: (pct: number | null) => void): Promise<void> {
@@ -96,7 +101,7 @@ async function exportAndUpload(onProgress: (p: PipelineProgress) => void, forceE
 async function pushBrief(onProgress: (p: PipelineProgress) => void): Promise<ArticleBrief> {
   const project = store.get().project
   let brief = project.article as ArticleBrief
-  if (project.youtube) {
+  if (videoIncluded() && project.youtube) {
     const url = youtubeUrl(project.youtube.videoId)
     if (brief.videoUrl !== url) { brief = { ...brief, videoUrl: url }; store.setArticle(brief) }
   }
@@ -109,7 +114,8 @@ async function pushBrief(onProgress: (p: PipelineProgress) => void): Promise<Art
 
 /** Chaîne complète : YouTube si besoin, fiche dans Drive, rédaction par Claude, brouillon (ou article) WordPress. */
 export async function runPipeline(config: RedactionConfig, onProgress: (p: PipelineProgress) => void): Promise<RedactionResult> {
-  if (!store.get().project.youtube) await exportAndUpload(onProgress, false)
+  // Sans montage (ou vidéo non intégrée), l'article part directement : pas d'export ni de YouTube.
+  if (needsYouTube()) await exportAndUpload(onProgress, false)
   const brief = await pushBrief(onProgress)
   onProgress({ step: 'writing', pct: null })
   const r = await requestArticle(config, brief.drive!.jsonId)

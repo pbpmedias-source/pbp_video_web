@@ -62,6 +62,8 @@ export interface ArticleBrief {
   gallery?: GalleryPhoto[]
   /** Crédit des photos de la galerie (ex. « Photos : Marie Le Goff »). */
   photoCredit?: string
+  /** false : article publié sans la vidéo du montage (absent = vidéo intégrée s'il y a un montage). */
+  withVideo?: boolean
   /** Profil de rédaction voulu (absent ou 'auto' : choisi par l'IA d'après le format). */
   writer?: WriterProfile
   /** Dernière rédaction automatique (article Google Doc + brouillon WordPress). */
@@ -149,11 +151,12 @@ export function briefJson(b: ArticleBrief, p: Project) {
     longueur_mots: len.words,
     consignes: b.instructions.trim(),
     redacteur: b.writer && b.writer !== 'auto' ? b.writer : null,
-    video: {
+    // Vidéo facultative : rien à intégrer si l'article est publié sans vidéo.
+    video: b.withVideo === false ? { url: '', youtube_id: null, duree: null, chapitres: [] } : {
       url: b.videoUrl.trim(),
-      youtube_id: p.youtube?.videoId ?? null,
-      duree: tl ? formatShort(tl.totalMs) : null,
-      chapitres: chapters(p).map(([ms, label]) => ({ temps: timestamp(ms), titre: label })),
+      youtube_id: b.videoUrl.includes(p.youtube?.videoId ?? '\u0000') ? p.youtube!.videoId : null,
+      duree: tl && p.youtube ? formatShort(tl.totalMs) : null,
+      chapitres: p.youtube ? chapters(p).map(([ms, label]) => ({ temps: timestamp(ms), titre: label })) : [],
     },
     credits: creditPairs(p.endCard).map(([role, nom]) => ({ role, nom })),
     // Galerie en fin d'article (photos réduites, envoyées dans le dossier Drive de la fiche), première = image à la une.

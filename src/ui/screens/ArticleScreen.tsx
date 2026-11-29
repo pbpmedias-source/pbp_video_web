@@ -7,7 +7,7 @@ import { isCarton, isVideo, nextId } from '../../model/model'
 import { store, useApp } from '../../store/app'
 import { importGalleryFiles } from '../../article/send'
 import { prepareAuth } from '../../youtube/auth'
-import { BottomSheet, Field, FilePickButton, MediaThumbnail, TopBar } from '../components/common'
+import { BottomSheet, Field, FilePickButton, MediaThumbnail, Switch, TopBar } from '../components/common'
 import { IcAdd, IcCheck, IcClose, IcDelete, IcImage, IcStar } from '../icons'
 
 export function ArticleScreen({ onBack, onPublish }: { onBack: () => void; onPublish: () => void }) {
@@ -74,7 +74,7 @@ export function ArticleScreen({ onBack, onPublish }: { onBack: () => void; onPub
               <TextInput label="Signature" value={b.author} onChange={v => set({ author: v })} />
             </div>
             <TextInput label="Étiquettes (séparées par des virgules)" value={b.keywords} onChange={v => set({ keywords: v })} />
-            <TextInput label="Vidéo à intégrer (lien YouTube)" value={b.videoUrl} onChange={v => set({ videoUrl: v })} />
+            <VideoChoice brief={b} onChange={set} />
             <TextArea label="Consignes pour l'IA (facultatif)" rows={3} value={b.instructions} onChange={v => set({ instructions: v })}
               helper="Ex. : ton chaleureux, mettre en avant l'association, finir par les horaires d'ouverture." />
 
@@ -228,5 +228,31 @@ function GallerySection({ brief, onChange }: { brief: ArticleBrief; onChange: (p
         </BottomSheet>
       )}
     </>
+  )
+}
+
+/** Vidéo de l'article : celle du montage (publiée sur YouTube automatiquement), un lien saisi, ou aucune. */
+function VideoChoice({ brief: b, onChange }: { brief: ArticleBrief; onChange: (p: Partial<ArticleBrief>) => void }) {
+  const project = useApp(s => s.project)
+  const montage = project.clips.some(c => c.type !== 'CARTON')
+  const included = b.withVideo !== false
+  return (
+    <div className="card column" style={{ gap: 8, padding: 12, borderRadius: 14 }}>
+      <div className="toggle-row">
+        <div className="col grow" style={{ gap: 0 }}>
+          <span className="body-md semi">Vidéo dans l'article</span>
+          <span className="body-sm muted">
+            {!included ? 'Article publié sans vidéo.'
+              : montage ? 'La vidéo du montage est publiée sur YouTube (non répertoriée) et intégrée sous le chapô.'
+                : 'Aucun montage : collez un lien YouTube ci-dessous, ou laissez vide pour un article sans vidéo.'}
+          </span>
+        </div>
+        <Switch label="Vidéo dans l'article" checked={included} onChange={v => onChange({ withVideo: v })} />
+      </div>
+      {included && !montage && (
+        <TextInput label="Lien YouTube à intégrer (facultatif)" value={b.videoUrl} onChange={v => onChange({ videoUrl: v })} />
+      )}
+      {included && montage && project.youtube && <span className="body-sm muted">Vidéo sur YouTube : {b.videoUrl || `https://youtu.be/${project.youtube.videoId}`}</span>}
+    </div>
   )
 }

@@ -15,7 +15,7 @@ import { AuthError, connect, connectedEmail, describeAuthError, getAccessToken, 
 import type { RedactionConfig } from '../../automation/redaction'
 import { getRedactionConfig } from '../../automation/redaction'
 import type { PipelineProgress, PipelineStep } from '../../article/pipeline'
-import { needsYouTube, NeedsAuth, runPipeline, runVideoUpdate } from '../../article/pipeline'
+import { needsYouTube, NeedsAuth, runPipeline, runVideoUpdate, videoIncluded } from '../../article/pipeline'
 import { briefSignature, videoSignature } from '../../article/signatures'
 import { relative, TopBar } from '../components/common'
 import { YouTubeCard } from './HomeScreen'
@@ -157,7 +157,7 @@ function ArticlePublication({ brief: b, onArticle }: { brief: ArticleBrief; onAr
     try { await navigator.clipboard.writeText(briefMarkdown(b, project)); store.toast('Fiche copiée : collez-la dans votre IA.') }
     catch { store.toast('Copie impossible dans ce navigateur.') }
   }
-  const mainLabel = b.redaction ? "Rédiger à nouveau l'article (brouillon WordPress)" : needsYouTube() ? "Publier sur YouTube, puis rédiger l'article" : "Rédiger l'article et créer le brouillon WordPress"
+  const mainLabel = needsYouTube() ? "Publier sur YouTube, puis rédiger l'article" : "Rédiger l'article et créer le brouillon WordPress"
 
   return (
     <>
@@ -203,14 +203,14 @@ function ArticlePublication({ brief: b, onArticle }: { brief: ArticleBrief; onAr
         </div>
       ) : (
         <>
-          {b.redaction && (ficheChanged || videoChanged) && (
+          {b.redaction && (ficheChanged || (videoChanged && videoIncluded())) && (
             <div className="notice info" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <b>Corrections à publier</b>
               {ficheChanged && <span>La fiche a été modifiée depuis la rédaction de l'article.</span>}
-              {videoChanged && <span>Le montage a été modifié depuis la publication sur YouTube.</span>}
+              {videoChanged && videoIncluded() && <span>Le montage a été modifié depuis la publication sur YouTube.</span>}
             </div>
           )}
-          {b.redaction && videoChanged && (
+          {b.redaction && videoChanged && videoIncluded() && (
             <button className="btn lg block" disabled={redacting || sending} onClick={() => (config ? void redact(undefined, 'video') : setShowSetup(true))}>
               {redacting && mode === 'video' ? 'Mise à jour en cours…' : 'Mettre à jour la vidéo (YouTube et article)'}
             </button>
