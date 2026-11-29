@@ -148,7 +148,9 @@ function ArticlePublication({ brief: b, onArticle }: { brief: ArticleBrief; onAr
       <div className="card column" style={{ gap: 4 }}>
         <span className="body-md semi">{b.subject.trim() || 'Article sans sujet'}</span>
         <span className="body-sm muted">
-          {missing.length ? `À compléter : ${missing.join(' et ')}` : `Fiche prête · ${(b.gallery ?? []).length} photo(s) en galerie`}
+          {missing.length ? `À compléter : ${missing.join(' et ')}` : 'Fiche prête'} · {(b.gallery ?? []).length
+            ? `${b.gallery!.length} photo(s) en galerie`
+            : "aucune photo en galerie (à choisir dans Gestion de l'article › Galerie photo)"}
         </span>
         <button className="btn-text" style={{ alignSelf: 'flex-start', paddingLeft: 0 }} onClick={onArticle}>Modifier l'article</button>
       </div>
@@ -162,6 +164,10 @@ function ArticlePublication({ brief: b, onArticle }: { brief: ArticleBrief; onAr
             <a href={b.redaction.docUrl} target="_blank" rel="noopener">Article (Google Doc)</a>
           </span>
           {b.redaction.wpError && <span style={{ color: '#FFD2AE' }}>WordPress : {b.redaction.wpError}</span>}
+          {(b.redaction.gallerySent ?? 0) > 0 && (b.redaction.galleryCount ?? null) === null && (
+            <span style={{ color: '#FFD2AE' }}>Galerie absente du brouillon : le programme de rédaction (Apps Script) est d'une version sans galerie. Recollez la nouvelle version de Code.gs puis redéployez (Gérer les déploiements › Nouvelle version).</span>
+          )}
+          {(b.redaction.galleryCount ?? 0) > 0 && <span>Galerie : {b.redaction.galleryCount} photo(s) en fin d'article, la première en image à la une.</span>}
           {b.redaction.ytUpdated && <span>Vidéo YouTube mise à jour : titre de l'article, chapô en description.</span>}
           {b.redaction.ytError && <span style={{ color: '#FFD2AE' }}>YouTube : {b.redaction.ytError}</span>}
           {b.redaction.missing.length > 0 && <span>À compléter avant publication : {b.redaction.missing.join(' ; ')}</span>}

@@ -28,6 +28,8 @@ export interface RedactionResult {
   missing: string[]; unused: string[]
   /** Vidéo YouTube mise à jour (titre de l'article, chapô en description). */
   ytUpdated?: boolean; ytError?: string | null
+  /** Photos placées dans la galerie WordPress (absent : programme Apps Script d'une version sans galerie). */
+  galleryCount?: number
 }
 
 /**
