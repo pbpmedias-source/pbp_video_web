@@ -3,7 +3,7 @@ import type { Project } from '../model/model'
 import { nextId } from '../model/model'
 import type { ArticleBrief, GalleryPhoto } from './brief'
 import { briefFileName, briefHtml, briefJson, briefMarkdown, MAX_GALLERY } from './brief'
-import { ensureGalleryPhoto, sendBriefToDrive } from '../google/drive'
+import { downloadGalleryPhoto, ensureGalleryPhoto, sendBriefToDrive } from '../google/drive'
 import { getMedia, putMedia } from '../store/db'
 import { identifyMedia, MediaImportError, stableCopy, toWebJpeg, usableImage } from '../render/media'
 import { describeImportError } from '../store/app'
@@ -20,13 +20,45 @@ export async function sendBriefWithGallery(b: ArticleBrief, project: Project, on
     onPhoto?.(i, items.length)
     const g = items[i]
     const blob = await getMedia(g.mediaId)
-    if (!blob) continue // photo supprimée de l'appli entre-temps
+    if (!blob) {
+      // Photo absente de l'appli (effacée par erreur par le ménage des anciennes versions) : on la garde si elle est
+      // dans Drive, et on la remet dans l'appli.
+      if (!g.driveId) continue
+      const restored = await downloadGalleryPhoto(g.driveId).catch(() => null)
+      if (restored) gallery.push({ ...g, mediaId: await putMedia(restored.blob, g.name) })
+      else gallery.push(g)
+      continue
+    }
     const driveId = await ensureGalleryPhoto(g.driveId, `${base}_photo-${String(i + 1).padStart(2, '0')}.jpg`, () => toWebJpeg(blob))
     gallery.push({ ...g, driveId })
   }
   const next: ArticleBrief = { ...b, gallery }
   const drive = await sendBriefToDrive(briefFileName(next), briefJson(next, project), briefHtml(briefMarkdown(next, project)), project.id, b.drive)
   return { ...next, drive }
+}
+
+/** Photos de l'article publié (identifiants Drive gardés lors de la rédaction) absentes de la galerie de la fiche. */
+export function missingPublishedPhotos(b: ArticleBrief): string[] {
+  const state = b.redaction?.state as { article?: { galerie?: { fichier_id?: string }[] }; wp_media?: Record<string, unknown> } | null | undefined
+  if (!state) return []
+  const fromCaptions = (state.article?.galerie ?? []).map(g => g.fichier_id).filter((x): x is string => !!x)
+  const ids = fromCaptions.length ? fromCaptions : Object.keys(state.wp_media ?? {})
+  const have = new Set((b.gallery ?? []).map(g => g.driveId))
+  return ids.filter(id => !have.has(id))
+}
+
+/** Récupère depuis Google Drive les photos de l'article publié qui ont disparu de la galerie de la fiche. */
+export async function recoverPublishedPhotos(ids: string[]): Promise<{ added: GalleryPhoto[]; failed: number }> {
+  const added: GalleryPhoto[] = []
+  let failed = 0
+  for (const id of ids) {
+    try {
+      const f = await downloadGalleryPhoto(id)
+      if (!f) { failed++; continue }
+      added.push({ id: nextId(), mediaId: await putMedia(f.blob, f.name), name: f.name, driveId: id })
+    } catch { failed++ }
+  }
+  return { added, failed }
 }
 
 /**

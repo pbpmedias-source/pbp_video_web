@@ -5,7 +5,8 @@ import type { ArticleBrief, BriefPerson, BriefQuote, GalleryPhoto } from '../../
 import { WRITER_PROFILES, ARTICLE_FORMATS, ARTICLE_LENGTHS, MAX_GALLERY, missingFields, prefillBrief, refreshBrief } from '../../article/brief'
 import { isCarton, isVideo, nextId } from '../../model/model'
 import { store, useApp } from '../../store/app'
-import { importGalleryFiles } from '../../article/send'
+import { importGalleryFiles, missingPublishedPhotos, recoverPublishedPhotos } from '../../article/send'
+import { describeDriveError } from '../../google/drive'
 import { prepareAuth } from '../../youtube/auth'
 import { BottomSheet, Field, MediaThumbnail, SheetAction, Switch, TopBar } from '../components/common'
 import { IcAdd, IcCheck, IcClose, IcDelete, IcImage, IcLines, IcStar } from '../icons'
@@ -183,12 +184,29 @@ function GallerySection({ brief, onChange }: { brief: ArticleBrief; onChange: (p
     } finally { setImporting(null) }
   }
   const pick = () => (IS_ANDROID ? setSourceSheet(true) : picker.current?.click())
+  // Photos de l'article publié absentes de la galerie (perdues par une ancienne version de l'appli) : récupérables dans Drive.
+  const lost = missingPublishedPhotos(brief)
+  const recover = async () => {
+    setImporting('Récupération…')
+    try {
+      const { added, failed } = await recoverPublishedPhotos(lost.slice(0, Math.max(0, room)))
+      setGallery([...(store.get().project.article?.gallery ?? []), ...added])
+      store.toast(`${added.length} photo(s) récupérée(s)${failed ? ` ; ${failed} introuvable(s) dans Drive` : ''}.`)
+    } catch (e) { store.toast(describeDriveError(e)) }
+    finally { setImporting(null) }
+  }
   return (
     <>
       <h2 className="title-md" style={{ marginTop: 8 }}>Galerie photo</h2>
       <p className="body-sm muted" style={{ margin: 0 }}>
         Publiée en fin d'article ; la première photo devient l'image à la une. Les légendes sont rédigées par Claude d'après les photos. {gallery.length}/{MAX_GALLERY}.
       </p>
+      {lost.length > 0 && (
+        <div className="notice info" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <span>{lost.length} photo(s) de l'article publié ne sont plus dans la galerie. Si vous ne les avez pas retirées vous-même, récupérez-les depuis Google Drive.</span>
+          <button className="btn-outline block" disabled={!!importing || room <= 0} onClick={() => void recover()}>{importing === 'Récupération…' ? importing : `Récupérer ${lost.length} photo(s)`}</button>
+        </div>
+      )}
       {gallery.length > 0 && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 8 }}>
           {gallery.map((g, i) => (

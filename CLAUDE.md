@@ -17,6 +17,9 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
 - Import des photos (montage et galerie) : `stableCopy` → `identifyMedia` (signature) → `usableImage` (HEIC converti en
   JPEG par `heic-to` 1.6.7, LGPL, chargé à la demande, morceau séparé de 3 Mo). Sur Android, choix Galerie / Fichiers du
   téléphone ; chaque refus affiché avec sa raison (`describeImportError`, exporté par store/app.ts).
+- Ménage des médias (`collectGarbage`, db.ts) : tout média référencé doit y figurer (clips, musique, fond, export,
+  logos, **galerie de la fiche**). Photo de galerie absente localement : retéléchargée depuis Drive (`downloadGalleryPhoto`) ;
+  `missingPublishedPhotos`/`recoverPublishedPhotos` proposent de récupérer celles de l'article publié.
 - Son d'ambiance des illustrations (`Clip.ambience`, absent = 15 %, `clipSourceVolume`) mixé sous la musique.
 - Génériques/cartons/légendes : `render/painter.ts` (port fidèle de Painter.kt, maquette 960×540 × s).
 - Fiche article (`article/brief.ts`, `ui/screens/ArticleScreen.tsx`) : infos pour l'article WordPress rédigé par IA,

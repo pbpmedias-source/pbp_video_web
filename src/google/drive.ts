@@ -127,6 +127,21 @@ export async function ensureGalleryPhoto(existingId: string | undefined, name: s
   return (await call(`${UPLOAD}?uploadType=multipart&fields=id`, { method: 'POST', headers: { 'Content-Type': type }, body })).id
 }
 
+/** Photo de galerie déjà envoyée par l'appli : nom et contenu (pour la remettre dans l'appli si elle y a disparu). */
+export async function downloadGalleryPhoto(id: string): Promise<{ name: string; blob: Blob } | null> {
+  let meta: { name?: string; trashed?: boolean }
+  try { meta = await call(`${API}/${id}?fields=name,trashed`) } catch (e) {
+    if (e instanceof DriveError && e.status === 404) return null
+    throw e
+  }
+  if (meta.trashed) return null
+  const t = await driveToken()
+  const r = await fetch(`${API}/${id}?alt=media`, { headers: { Authorization: `Bearer ${t}` } })
+  if (!r.ok) throw new DriveError(r.status, `Photo illisible dans Google Drive (${r.status})`)
+  const blob = await r.blob()
+  return { name: meta.name || 'photo.jpg', blob: blob.type ? blob : new Blob([blob], { type: 'image/jpeg' }) }
+}
+
 export const folderUrl = (id: string) => `https://drive.google.com/drive/folders/${id}`
 export const docUrl = (id: string) => `https://docs.google.com/document/d/${id}/edit`
 
