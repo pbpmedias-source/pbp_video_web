@@ -71,9 +71,10 @@ export function HomeScreen(p: {
             subtitle={transitionLabel(project.transition.style)} onClick={p.onTransitions} />
         </div>
         <YouTubeCard hasClips={hasClips} onPublish={p.onYouTube} onExport={p.onExport} onProgress={p.onUploadProgress} />
-        <SectionCard icon={<IcLines size={20} />} title="Fiche article"
-          subtitle={briefStatus(project.article) === 'envoyee' ? 'Envoyée dans Google Drive · à rédiger par l\'IA'
-            : briefStatus(project.article) === 'brouillon' ? 'Brouillon · pas encore envoyée' : "Informations pour l'article du site, pré-remplies avec le montage"}
+        <SectionCard icon={<IcLines size={20} />} title="Fiche article et rédaction"
+          subtitle={project.article?.redaction ? `Article rédigé · brouillon WordPress${project.article.redaction.wpEditUrl ? '' : ' (non créé)'}`
+            : briefStatus(project.article) === 'envoyee' ? "Fiche dans Google Drive · ouvrir pour publier et rédiger l'article"
+            : briefStatus(project.article) === 'brouillon' ? 'Brouillon · à compléter, puis publier et rédiger' : "Informations pour l'article du site, puis publication YouTube et rédaction"}
           onClick={p.onArticle} />
       </main>
       <button className="fab" onClick={() => (IS_ANDROID ? setSourceSheet(true) : picker.current?.click())}><IcAdd /> Ajouter des médias</button>

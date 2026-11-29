@@ -31,6 +31,7 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
   const [config, setConfig] = useState<RedactionConfig | null>(null)
   const [progress, setProgress] = useState<PipelineProgress | null>(null)
   const [awaitingAuth, setAwaitingAuth] = useState<null | 'youtube' | 'drive'>(null)
+  const [showSetup, setShowSetup] = useState(false)
   const redacting = progress !== null
   useEffect(() => { void getRedactionConfig().then(setConfig) }, [])
   // Fermer la page interromprait l'export, l'envoi YouTube ou la rédaction : le navigateur demande confirmation.
@@ -190,10 +191,21 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
               </>
             ) : (
               <>
-                <button className="btn lg block" disabled={sending} onClick={() => void send()}>
-                  {sending ? 'Envoi…' : b.drive ? <><IcCheck size={18} /> Mettre à jour dans Google Drive</> : 'Envoyer dans Google Drive'}
+                {/* Bouton toujours visible : s'il manque la configuration, il explique quoi faire. */}
+                <button className="btn lg block" onClick={() => setShowSetup(true)}>
+                  {needsYouTube() ? "Publier sur YouTube, puis rédiger l'article" : "Rédiger l'article et créer le brouillon WordPress"}
                 </button>
-                <span className="body-sm muted">Rédaction automatique et brouillon WordPress : à activer dans Mes projets › Réglages généraux › Rédaction automatique.</span>
+                {showSetup && (
+                  <div className="notice info" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <b>Rédaction automatique pas encore reliée à l'appli.</b>
+                    <span>1. Mettez en place le programme Google Apps Script (guide « automation/README.md » du dépôt pbp_video_web : clé Claude, WordPress, déploiement).</span>
+                    <span>2. Puis dans Mes projets › Réglages généraux › <b>Rédaction automatique</b> : collez l'adresse du programme et la clé, et touchez « Enregistrer et tester ».</span>
+                    <span>Le bouton lancera ensuite tout : vidéo sur YouTube, fiche dans Drive, article et brouillon WordPress.</span>
+                  </div>
+                )}
+                <button className="btn-outline block" disabled={sending} onClick={() => void send()}>
+                  {sending ? 'Envoi…' : b.drive ? <><IcCheck size={18} /> Mettre à jour la fiche dans Google Drive</> : 'Envoyer seulement la fiche dans Google Drive'}
+                </button>
               </>
             )}
             <button className="btn-outline block" onClick={() => void copy()}><IcCopy size={18} /> Copier la fiche (pour coller dans une IA)</button>
