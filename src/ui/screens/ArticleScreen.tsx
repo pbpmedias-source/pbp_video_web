@@ -160,6 +160,8 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
                   <a href={b.redaction.docUrl} target="_blank" rel="noopener">Article (Google Doc)</a>
                 </span>
                 {b.redaction.wpError && <span style={{ color: '#FFD2AE' }}>WordPress : {b.redaction.wpError}</span>}
+                {b.redaction.ytUpdated && <span>Vidéo YouTube mise à jour : titre de l'article, chapô en description.</span>}
+                {b.redaction.ytError && <span style={{ color: '#FFD2AE' }}>YouTube : {b.redaction.ytError}</span>}
                 {b.redaction.missing.length > 0 && <span>À compléter avant publication : {b.redaction.missing.join(' ; ')}</span>}
               </div>
             )}

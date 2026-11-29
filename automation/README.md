@@ -58,12 +58,24 @@ garde les clés secrètes. L'appli ne connaît que son adresse et une clé parta
 **Mes projets › Réglages généraux › Rédaction automatique** : collez l'URL et la clé, puis **Enregistrer et tester**.
 Le message doit indiquer « Connecté : Claude et WordPress sont prêts ».
 
+## Mise à jour du programme (nouvelle version)
+Quand le programme évolue (ex. mise à jour automatique de la vidéo YouTube) :
+1. Recollez [`apps-script/Code.gs`](apps-script/Code.gs) et [`apps-script/appsscript.json`](apps-script/appsscript.json)
+   dans l'éditeur Apps Script, puis enregistrez.
+2. Exécutez **`testerConfiguration`** : Google redemande l'autorisation pour les nouveaux accès (ex. YouTube) ;
+   acceptez. Le journal doit afficher « YouTube : chaîne « … » ».
+3. **Déployer › Gérer les déploiements › ✏️ › Version : Nouvelle version › Déployer** (l'adresse ne change pas).
+
+Le compte Google du programme doit être **celui de la chaîne YouTube** : c'est lui qui modifie le titre et la
+description de la vidéo après la rédaction (titre de l'article, chapô en tête de description).
+
 ## Utilisation
 Fiche article d'un projet › complétez au moins le sujet et les faits › choisissez un **profil de rédaction**
 (ou Automatique) › **Publier sur YouTube, puis rédiger l'article** (ou **Rédiger l'article…** si la vidéo est déjà sur YouTube).
 
 L'appli enchaîne : export de la vidéo (s'il n'y en a pas) › envoi sur YouTube en **non répertoriée** (si elle n'y est
-pas déjà) › lien YouTube inscrit dans la fiche › fiche dans Drive › rédaction et brouillon WordPress avec la vidéo intégrée.
+pas déjà) › lien YouTube inscrit dans la fiche › fiche dans Drive › rédaction et brouillon WordPress avec la vidéo intégrée ›
+vidéo YouTube renommée avec le titre de l'article, chapô en tête de description.
 Le navigateur n'ouvre qu'une fenêtre Google par appui : si YouTube et Drive demandent chacun une autorisation, l'appli
 s'arrête sur **« Autoriser … et continuer »** (un appui) puis reprend où elle en était. Gardez la page ouverte.
 Le résultat affiche les liens **Ouvrir le brouillon WordPress** et **Article (Google Doc)**, et ce qui manquait dans la fiche.

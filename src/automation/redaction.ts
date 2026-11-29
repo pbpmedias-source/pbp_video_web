@@ -26,6 +26,8 @@ export interface RedactionResult {
   title: string; profile: string; docUrl: string; docId: string
   wpPostId: number | null; wpEditUrl: string | null; wpError: string | null
   missing: string[]; unused: string[]
+  /** Vidéo YouTube mise à jour (titre de l'article, chapô en description). */
+  ytUpdated?: boolean; ytError?: string | null
 }
 
 /**

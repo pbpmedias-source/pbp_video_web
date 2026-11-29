@@ -6,7 +6,8 @@
  *   2. demande l'article à Claude (API Anthropic), selon le profil de rédaction ;
  *   3. écrit l'article en Google Doc à côté de la fiche ;
  *   4. crée (ou met à jour) le brouillon dans WordPress, avec la vidéo YouTube intégrée ;
- *   5. met à jour la fiche (statut « brouillon_wordpress », liens).
+ *   5. met à jour la vidéo YouTube : titre = titre de l'article, description = chapô (puis l'ancienne description) ;
+ *   6. met à jour la fiche (statut « brouillon_wordpress », liens).
  *
  * Les secrets restent ici, dans les « Propriétés du script » (jamais dans l'appli ni dans le dépôt) :
  *   SHARED_SECRET     clé partagée avec l'appli (texte long au hasard)
@@ -140,6 +141,15 @@ function processFiche_(jsonId) {
     try { wp = upsertWordPressDraft_(previous.wp_post_id, article, html) } catch (err) { wpError = String(err.message || err) }
   }
 
+  // Vidéo YouTube : titre de l'article et chapô en description (service avancé « YouTube Data API »).
+  const videoId = fiche.video && fiche.video.youtube_id
+  let ytUpdated = false
+  let ytError = null
+  let ytBase = previous.yt_base_description || null
+  if (videoId) {
+    try { ytBase = updateYouTubeVideo_(videoId, article, ytBase); ytUpdated = true } catch (err) { ytError = String(err.message || err) }
+  }
+
   // Fiche mise à jour : statut et liens, lus par l'appli et par une éventuelle suite de l'automatisation.
   fiche.statut = wp ? 'brouillon_wordpress' : 'redige'
   fiche.redaction = {
@@ -150,6 +160,8 @@ function processFiche_(jsonId) {
     doc_id: docId,
     wp_post_id: wp ? wp.id : (previous.wp_post_id || null),
     wp_edit_url: wp ? wp.editUrl : (previous.wp_edit_url || null),
+    // Description YouTube d'origine (chapitres, crédits), gardée pour ne pas empiler les chapôs à chaque rédaction.
+    yt_base_description: ytBase,
   }
   file.setContent(JSON.stringify(fiche, null, 2))
 
@@ -163,6 +175,9 @@ function processFiche_(jsonId) {
     wpError: wpError,
     missing: article.infos_manquantes,
     unused: article.infos_non_utilisees,
+    chapo: article.chapo,
+    ytUpdated: ytUpdated,
+    ytError: ytError,
   }
 }
 
@@ -336,6 +351,38 @@ function upsertWordPressDraft_(existingId, a, html) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// YouTube : titre et description de la vidéo
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Titre de la vidéo = titre de l'article ; description = chapô, puis la description d'origine (chapitres, crédits).
+ * Renvoie la description d'origine, mémorisée dans la fiche pour les rédactions suivantes.
+ * Le compte Google du programme doit être celui de la chaîne YouTube.
+ */
+function updateYouTubeVideo_(videoId, a, baseDescription) {
+  const res = YouTube.Videos.list('snippet', { id: videoId })
+  if (!res.items || !res.items.length) {
+    throw new Error("Vidéo introuvable : le compte Google du programme de rédaction doit être celui de la chaîne YouTube.")
+  }
+  const sn = res.items[0].snippet
+  const base = baseDescription !== null && baseDescription !== undefined ? baseDescription : (sn.description || '')
+  const clean = function (s) { return String(s || '').replace(/[<>]/g, '').trim() } // caractères refusés par YouTube
+  const chapo = clean(a.chapo)
+  YouTube.Videos.update({
+    id: videoId,
+    snippet: {
+      title: clean(a.titre).slice(0, 100) || sn.title,
+      description: (chapo + (base ? '\n\n' + base : '')).slice(0, 5000),
+      categoryId: sn.categoryId, // obligatoire lors d'une mise à jour
+      tags: sn.tags,
+      defaultLanguage: sn.defaultLanguage || 'fr',
+      defaultAudioLanguage: sn.defaultAudioLanguage || 'fr',
+    },
+  }, 'snippet')
+  return base
+}
+
+// ---------------------------------------------------------------------------------------------
 // Outils de mise en route (à lancer depuis l'éditeur Apps Script)
 // ---------------------------------------------------------------------------------------------
 
@@ -349,6 +396,12 @@ function creerCleAppli() {
 /** Vérifie la configuration : Claude et WordPress. */
 function testerConfiguration() {
   console.log('Claude : ' + (PROPS.getProperty('ANTHROPIC_API_KEY') ? 'clé présente' : 'clé ABSENTE'))
+  try {
+    const ch = YouTube.Channels.list('snippet', { mine: true })
+    console.log('YouTube : ' + (ch.items && ch.items.length ? 'chaîne « ' + ch.items[0].snippet.title + ' »' : 'aucune chaîne sur ce compte Google'))
+  } catch (err) {
+    console.log('YouTube : service non disponible (' + err.message + ')')
+  }
   if (PROPS.getProperty('WP_URL')) {
     const me = wp_('/users/me?context=edit')
     console.log('WordPress : connecté en tant que ' + me.name + ' (rôles : ' + (me.roles || []).join(', ') + ')')

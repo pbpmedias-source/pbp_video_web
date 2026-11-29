@@ -107,6 +107,6 @@ export async function runPipeline(config: RedactionConfig, onProgress: (p: Pipel
   // 4. Rédaction par Claude et brouillon WordPress.
   onProgress({ step: 'writing', pct: null })
   const r = await requestArticle(config, drive.jsonId)
-  store.setArticle({ ...brief, redaction: { title: r.title, profile: r.profile, docUrl: r.docUrl, wpEditUrl: r.wpEditUrl, wpError: r.wpError, missing: r.missing ?? [], at: Date.now() } })
+  store.setArticle({ ...brief, redaction: { title: r.title, profile: r.profile, docUrl: r.docUrl, wpEditUrl: r.wpEditUrl, wpError: r.wpError, missing: r.missing ?? [], at: Date.now(), ytUpdated: r.ytUpdated, ytError: r.ytError ?? null } })
   return r
 }
