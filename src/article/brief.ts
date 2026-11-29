@@ -41,6 +41,20 @@ export const WRITER_PROFILES: { id: WriterProfile; label: string; description: s
 /** Statut suivi par la chaîne automatique : « a_rediger » à l'envoi, puis à elle de le faire évoluer. */
 export type BriefStatus = 'brouillon' | 'a_rediger'
 
+/** Article rédigé (format du programme de rédaction), modifiable à la main. */
+export interface ArticleText {
+  titre: string
+  chapo: string
+  /** Corps en HTML (paragraphes, intertitres h2, citations, listes). */
+  corps_html: string
+  signature: string
+  extrait: string
+  categorie: string
+  etiquettes: string[]
+  profil?: string
+  galerie?: { legende: string; texte_alternatif: string }[]
+}
+
 export interface ArticleBrief {
   subject: string
   angle: string
@@ -67,7 +81,16 @@ export interface ArticleBrief {
   /** Profil de rédaction voulu (absent ou 'auto' : choisi par l'IA d'après le format). */
   writer?: WriterProfile
   /** Dernière rédaction automatique (article Google Doc + brouillon WordPress). */
-  redaction?: { title: string; profile: string; docUrl: string; wpEditUrl: string | null; wpError: string | null; missing: string[]; at: number; ytUpdated?: boolean; ytError?: string | null; galleryCount?: number | null; gallerySent?: number; signature?: string } | null
+  redaction?: {
+    title: string; profile: string; docUrl: string; wpEditUrl: string | null; wpError: string | null; missing: string[]; at: number
+    ytUpdated?: boolean; ytError?: string | null; galleryCount?: number | null; gallerySent?: number; signature?: string
+    /** Texte de l'article (pour la modification à la main). */
+    article?: ArticleText
+    /** Date de la dernière republication après modification à la main. */
+    manualAt?: number
+    /** État gardé par le programme de rédaction (article WordPress, photos déjà envoyées…), remis dans la fiche à chaque envoi. */
+    state?: Record<string, unknown> | null
+  } | null
   /** Dernier envoi dans Google Drive (identifiants des fichiers pour les mettre à jour). */
   drive?: { jsonId: string; docId: string; folderId: string; sentAt: number } | null
 }
@@ -162,6 +185,8 @@ export function briefJson(b: ArticleBrief, p: Project) {
     // Galerie en fin d'article (photos réduites, envoyées dans le dossier Drive de la fiche), première = image à la une.
     galerie: (b.gallery ?? []).filter(g => g.driveId).map((g, i) => ({ fichier_id: g.driveId!, nom: g.name, ordre: i + 1 })),
     credit_photo: (b.photoCredit ?? '').trim(),
+    // État de la dernière rédaction (renvoyé par le programme) : sans lui, l'article WordPress serait recréé.
+    ...(b.redaction?.state ? { redaction: b.redaction.state } : {}),
   }
 }
 

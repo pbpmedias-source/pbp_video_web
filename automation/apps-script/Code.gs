@@ -120,8 +120,9 @@ function doPost(e) {
     const lock = LockService.getScriptLock()
     if (!lock.tryLock(5000)) return json_({ ok: false, error: 'Une rédaction est déjà en cours, réessayez dans une minute.' })
     try {
-      if (req.action === 'maj_video') return json_(Object.assign({ ok: true }, processVideoUpdate_(req.jsonId, req.oldVideoId)))
-      return json_(Object.assign({ ok: true }, processFiche_(req.jsonId)))
+      if (req.action === 'maj_video') return json_(Object.assign({ ok: true }, processVideoUpdate_(req.jsonId, req.oldVideoId, req.state)))
+      if (req.action === 'republier') return json_(Object.assign({ ok: true }, processManual_(req.jsonId, req.article, req.state)))
+      return json_(Object.assign({ ok: true }, processFiche_(req.jsonId, req.state)))
     } finally {
       lock.releaseLock()
     }
@@ -139,17 +140,50 @@ function json_(obj) {
 // Traitement d'une fiche
 // ---------------------------------------------------------------------------------------------
 
-function processFiche_(jsonId) {
+/** Fiche (fichier .json dans Drive) et état de la dernière rédaction (renvoyé par l'appli, sinon lu dans la fiche). */
+function loadFiche_(jsonId, state) {
   const file = DriveApp.getFileById(jsonId)
   const fiche = JSON.parse(file.getBlob().getDataAsString('UTF-8'))
   if (fiche.schema !== 'monmontage.article/1') throw new Error("Ce fichier n'est pas une fiche Mon Montage.")
+  const previous = Object.assign({}, fiche.redaction || {}, state || {})
+  return { file: file, fiche: fiche, previous: previous }
+}
 
-  // Photos de la galerie (fichiers JPEG déjà réduits par l'appli, dans le dossier de la fiche).
-  const photos = (fiche.galerie || []).map(function (g) {
+/** Photos de la galerie (fichiers JPEG déjà réduits par l'appli, dans le dossier de la fiche). */
+function galleryPhotos_(fiche) {
+  return (fiche.galerie || []).map(function (g) {
     return { driveId: g.fichier_id, name: g.nom, blob: DriveApp.getFileById(g.fichier_id).getBlob() }
   })
-  const article = writeArticle_(fiche, photos)
-  const previous = fiche.redaction || {}
+}
+
+/** Rédaction par Claude à partir de la fiche, puis publication. */
+function processFiche_(jsonId, state) {
+  const f = loadFiche_(jsonId, state)
+  const photos = galleryPhotos_(f.fiche)
+  const article = writeArticle_(f.fiche, photos)
+  return publishArticle_(f, article, photos, { date: new Date().toISOString(), modele: PROPS.getProperty('MODEL') || DEFAULT_MODEL })
+}
+
+/**
+ * Article corrigé à la main dans l'appli : on reprend le texte gardé lors de la rédaction, on applique les
+ * modifications et on republie (WordPress sans changer le statut, Google Doc, vidéo YouTube), sans Claude.
+ */
+function processManual_(jsonId, edited, state) {
+  const f = loadFiche_(jsonId, state)
+  const base = f.previous.article
+  if (!base) throw new Error("Le texte de l'article n'est pas connu du programme : relancez une rédaction (Mettre à jour l'article) avant de le modifier à la main.")
+  const article = Object.assign({}, base)
+  const fields = ['titre', 'chapo', 'corps_html', 'signature', 'extrait', 'categorie', 'etiquettes', 'galerie']
+  fields.forEach(function (k) { if (edited && edited[k] !== undefined && edited[k] !== null) article[k] = edited[k] })
+  if (!String(article.titre || '').trim()) throw new Error("L'article doit avoir un titre.")
+  return publishArticle_(f, article, galleryPhotos_(f.fiche), { modif_manuelle: new Date().toISOString() })
+}
+
+/** Galerie, Google Doc, article WordPress, vidéo YouTube, puis état enregistré dans la fiche et renvoyé à l'appli. */
+function publishArticle_(f, article, photos, extra) {
+  const file = f.file
+  const fiche = f.fiche
+  const previous = f.previous
 
   // Galerie dans la médiathèque WordPress (réutilise les photos déjà envoyées lors d'une rédaction précédente).
   let media = []
@@ -164,7 +198,7 @@ function processFiche_(jsonId) {
   const docName = file.getName().replace(/\.json$/, '') + ' – article'
   const docId = upsertDoc_(previous.doc_id, docName, docHtml_(article, html, photos), parent.getId())
 
-  // Brouillon WordPress (si configuré).
+  // Article WordPress : mis à jour s'il existe (sans changer son statut), sinon créé en brouillon.
   let wp = null
   let wpError = null
   if (PROPS.getProperty('WP_URL')) {
@@ -176,27 +210,27 @@ function processFiche_(jsonId) {
   const videoId = fiche.video && fiche.video.youtube_id
   let ytUpdated = false
   let ytError = null
-  let ytBase = previous.yt_base_description || null
+  let ytBase = previous.yt_base_description !== undefined ? previous.yt_base_description : null
   if (videoId) {
     try { ytBase = updateYouTubeVideo_(videoId, article, ytBase); ytUpdated = true } catch (err) { ytError = String(err.message || err) }
   }
 
-  // Fiche mise à jour : statut et liens, lus par l'appli et par une éventuelle suite de l'automatisation.
+  // État de la rédaction : enregistré dans la fiche ET renvoyé à l'appli, qui le remet dans la fiche à chaque envoi
+  // (sinon un nouvel envoi de la fiche l'effacerait et l'article WordPress serait recréé au lieu d'être mis à jour).
   fiche.statut = wp ? 'brouillon_wordpress' : 'redige'
-  fiche.redaction = {
-    date: new Date().toISOString(),
-    modele: PROPS.getProperty('MODEL') || DEFAULT_MODEL,
+  fiche.redaction = Object.assign({}, previous, extra, {
     profil: article.profil,
     titre: article.titre,
     chapo: article.chapo, // repris lors d'une mise à jour de la vidéo
+    article: article, // texte complet, pour la modification à la main dans l'appli
     doc_id: docId,
     wp_post_id: wp ? wp.id : (previous.wp_post_id || null),
     wp_edit_url: wp ? wp.editUrl : (previous.wp_edit_url || null),
     // Description YouTube d'origine (chapitres, crédits), gardée pour ne pas empiler les chapôs à chaque rédaction.
     yt_base_description: ytBase,
     // Photos déjà dans la médiathèque WordPress (identifiant Drive → identifiant WordPress).
-    wp_media: media.reduce(function (m, x) { m[x.driveId] = x.id; return m }, previous.wp_media || {}),
-  }
+    wp_media: media.reduce(function (m, x) { m[x.driveId] = x.id; return m }, Object.assign({}, previous.wp_media || {})),
+  })
   file.setContent(JSON.stringify(fiche, null, 2))
 
   return {
@@ -205,14 +239,16 @@ function processFiche_(jsonId) {
     docUrl: 'https://docs.google.com/document/d/' + docId + '/edit',
     docId: docId,
     wpPostId: wp ? wp.id : null,
-    wpEditUrl: wp ? wp.editUrl : null,
+    wpEditUrl: wp ? wp.editUrl : (previous.wp_edit_url || null),
     wpError: wpError,
-    missing: article.infos_manquantes,
-    unused: article.infos_non_utilisees,
+    missing: article.infos_manquantes || [],
+    unused: article.infos_non_utilisees || [],
     chapo: article.chapo,
     galleryCount: media.length,
     ytUpdated: ytUpdated,
     ytError: ytError,
+    article: article,
+    state: fiche.redaction,
   }
 }
 
@@ -268,6 +304,9 @@ function writeArticle_(fiche, photos) {
 
 /** Message pour Claude : les photos de la galerie (numérotées), puis la fiche. */
 function userContent_(fiche, photos) {
+  fiche = Object.assign({}, fiche)
+  delete fiche.redaction // ancien article : Claude rédige d'après la fiche seule
+  delete fiche.statut
   const content = []
   photos.forEach(function (p, i) {
     content.push({ type: 'text', text: 'Photo ' + (i + 1) + ' (' + p.name + ') :' })
@@ -415,10 +454,11 @@ function upsertWordPressDraft_(existingId, a, html, featuredId) {
  * La fiche contient déjà le lien de la nouvelle vidéo. On remplace l'ancien lien dans l'article WordPress
  * (sans réécrire le texte), on reprend titre et chapô sur la nouvelle vidéo, et l'ancienne passe en privée.
  */
-function processVideoUpdate_(jsonId, oldVideoId) {
-  const file = DriveApp.getFileById(jsonId)
-  const fiche = JSON.parse(file.getBlob().getDataAsString('UTF-8'))
-  const r = fiche.redaction || {}
+function processVideoUpdate_(jsonId, oldVideoId, state) {
+  const f = loadFiche_(jsonId, state)
+  const file = f.file
+  const fiche = f.fiche
+  const r = f.previous
   const newId = fiche.video && fiche.video.youtube_id
   const newUrl = fiche.video && fiche.video.url
   if (!newId || !newUrl) throw new Error('La fiche ne contient pas le lien de la nouvelle vidéo.')
@@ -452,6 +492,7 @@ function processVideoUpdate_(jsonId, oldVideoId) {
 
   fiche.redaction = Object.assign({}, r, { video_maj: new Date().toISOString() }, base !== null ? { yt_base_description: base } : {})
   file.setContent(JSON.stringify(fiche, null, 2))
+  out.state = fiche.redaction
   return out
 }
 

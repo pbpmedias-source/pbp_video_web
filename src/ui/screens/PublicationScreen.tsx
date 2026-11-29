@@ -19,9 +19,9 @@ import { needsYouTube, NeedsAuth, runPipeline, runVideoUpdate, videoIncluded } f
 import { briefSignature, videoSignature } from '../../article/signatures'
 import { relative, TopBar } from '../components/common'
 import { YouTubeCard } from './HomeScreen'
-import { IcCheck, IcCopy, IcDownload, IcPlay, IcShare } from '../icons'
+import { IcCheck, IcCopy, IcDownload, IcEdit, IcPlay, IcShare } from '../icons'
 
-export function PublicationScreen(p: { onBack: () => void; onPreview: () => void; onExport: () => void; onYouTube: () => void; onUploadProgress: () => void; onArticle: () => void }) {
+export function PublicationScreen(p: { onBack: () => void; onPreview: () => void; onExport: () => void; onYouTube: () => void; onUploadProgress: () => void; onArticle: () => void; onEditText: () => void }) {
   const project = useApp(s => s.project)
   const hasClips = project.clips.length > 0
   // La fiche existe toujours (pré-remplie) : la publication peut s'en servir même si l'article n'a pas été ouvert.
@@ -38,7 +38,7 @@ export function PublicationScreen(p: { onBack: () => void; onPreview: () => void
         <div className="split">
           <section className="col" style={{ gap: 12 }}>
             <h2 className="title-md">Article et WordPress</h2>
-            {project.article && <ArticlePublication brief={project.article} onArticle={p.onArticle} />}
+            {project.article && <ArticlePublication brief={project.article} onArticle={p.onArticle} onEditText={p.onEditText} />}
           </section>
           <section className="col" style={{ gap: 12 }}>
             <h2 className="title-md">Vidéo</h2>
@@ -91,7 +91,7 @@ function VideoExportBlock({ hasClips, onPreview, onExport }: { hasClips: boolean
 }
 
 /** Fiche dans Drive, rédaction par Claude et brouillon WordPress (avec publication YouTube si besoin). */
-function ArticlePublication({ brief: b, onArticle }: { brief: ArticleBrief; onArticle: () => void }) {
+function ArticlePublication({ brief: b, onArticle, onEditText }: { brief: ArticleBrief; onArticle: () => void; onEditText: () => void }) {
   const project = useApp(s => s.project)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -187,7 +187,11 @@ function ArticlePublication({ brief: b, onArticle }: { brief: ArticleBrief; onAr
           {b.redaction.ytUpdated && <span>Vidéo YouTube mise à jour : titre de l'article, chapô en description.</span>}
           {b.redaction.ytError && <span style={{ color: '#FFD2AE' }}>YouTube : {b.redaction.ytError}</span>}
           {b.redaction.missing.length > 0 && <span>À compléter avant publication : {b.redaction.missing.join(' ; ')}</span>}
+          {b.redaction.manualAt && <span>Corrigé à la main et republié le {new Date(b.redaction.manualAt).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.</span>}
         </div>
+      )}
+      {b.redaction && (
+        <button className="btn-outline block" disabled={redacting || sending} onClick={onEditText}><IcEdit size={18} /> Modifier le texte à la main et republier</button>
       )}
       {b.drive && (
         <div className="notice ok">
@@ -221,6 +225,7 @@ function ArticlePublication({ brief: b, onArticle }: { brief: ArticleBrief; onAr
           {b.redaction && (
             <span className="body-sm muted">
               La mise à jour de l'article le réécrit à partir de la fiche et remplace son contenu dans WordPress, sans changer son statut (un brouillon reste un brouillon ; un article publié est corrigé en ligne).
+              {b.redaction.manualAt && ' Attention : elle remplace aussi vos corrections à la main.'}
               {videoChanged && " La mise à jour de la vidéo réexporte le montage, l'envoie sur YouTube (nouveau lien), remplace la vidéo dans l'article sans le réécrire et passe l'ancienne vidéo en privée."}
             </span>
           )}

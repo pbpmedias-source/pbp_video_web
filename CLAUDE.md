@@ -23,5 +23,9 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   bloc wp:gallery en fin d'article, 1re = featured_media) ; secrets en propriétés du script) appelé par `src/automation/redaction.ts` (URL + clé partagée).
 - Corrections : empreintes `article/signatures.ts` (ExportInfo/YouTubeInfo.signature, redaction.signature) ;
   `runVideoUpdate` (pipeline.ts) + action Apps Script `maj_video` ; mise à jour WordPress sans changer le statut.
+- Modification à la main : `ui/screens/ArticleEditScreen.tsx` (format texte ↔ HTML : `article/textFormat.ts`), `runRepublish`
+  → action Apps Script `republier` (`processManual_`, sans Claude). Le programme renvoie `article` + `state` (fiche.redaction :
+  wp_post_id, doc_id, wp_media, yt_base_description, article) ; l'appli les garde (`redaction.state`) et les remet dans la
+  fiche (`briefJson`) et dans chaque requête, sinon un renvoi de la fiche les effaçait (article WordPress recréé).
 - YouTube : Google Identity Services (client OAuth « Application Web », ID collé dans l'appli), envoi reprenable 8 Mo.
 - Vérifier sur navigateur réel (Playwright) : Chromium Linux n'encode pas l'AAC (repli Opus attendu).

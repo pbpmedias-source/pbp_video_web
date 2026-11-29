@@ -7,7 +7,7 @@
 // la chaîne s'arrête sur NeedsAuth et l'écran propose « Autoriser … et continuer ». Relancée, elle reprend
 // là où elle en était (les étapes déjà faites sont sautées).
 
-import type { ArticleBrief } from './brief'
+import type { ArticleBrief, ArticleText } from './brief'
 import { store } from '../store/app'
 import { buildDescription } from '../youtube/description'
 import { hasYouTubeToken } from '../youtube/auth'
@@ -15,7 +15,7 @@ import { startUpload, subscribeUploads, uploadState } from '../youtube/upload'
 import { hasDriveToken } from '../google/drive'
 import { sendBriefWithGallery } from './send'
 import type { RedactionConfig, RedactionResult, VideoUpdateResult } from '../automation/redaction'
-import { requestArticle, requestVideoUpdate } from '../automation/redaction'
+import { requestArticle, requestRepublish, requestVideoUpdate } from '../automation/redaction'
 import { briefSignature } from './signatures'
 
 export type PipelineStep = 'export' | 'youtube' | 'drive' | 'writing'
@@ -118,11 +118,29 @@ export async function runPipeline(config: RedactionConfig, onProgress: (p: Pipel
   if (needsYouTube()) await exportAndUpload(onProgress, false)
   const brief = await pushBrief(onProgress)
   onProgress({ step: 'writing', pct: null })
-  const r = await requestArticle(config, brief.drive!.jsonId)
+  const r = await requestArticle(config, brief.drive!.jsonId, brief.redaction?.state)
   store.setArticle({ ...brief, redaction: {
     title: r.title, profile: r.profile, docUrl: r.docUrl, wpEditUrl: r.wpEditUrl, wpError: r.wpError, missing: r.missing ?? [], at: Date.now(),
     ytUpdated: r.ytUpdated, ytError: r.ytError ?? null, galleryCount: r.galleryCount ?? null, gallerySent: (brief.gallery ?? []).length,
-    signature: briefSignature(brief),
+    signature: briefSignature(brief), article: r.article, state: r.state ?? brief.redaction?.state ?? null,
+  } })
+  return r
+}
+
+/**
+ * Article modifié à la main : republication sans nouvelle rédaction par Claude. La fiche n'est pas renvoyée
+ * (le programme relit celle de Drive) : pas besoin d'autorisation Google dans l'appli.
+ */
+export async function runRepublish(config: RedactionConfig, article: ArticleText): Promise<RedactionResult> {
+  const brief = store.get().project.article as ArticleBrief
+  if (!brief.drive?.jsonId || !brief.redaction) throw new Error("Rédigez d'abord l'article (Gestion de la publication).")
+  const r = await requestRepublish(config, brief.drive.jsonId, article, brief.redaction.state)
+  const latest = store.get().project.article as ArticleBrief
+  store.setArticle({ ...latest, redaction: {
+    ...latest.redaction!,
+    title: r.title, docUrl: r.docUrl, wpEditUrl: r.wpEditUrl ?? latest.redaction!.wpEditUrl, wpError: r.wpError,
+    ytUpdated: r.ytUpdated, ytError: r.ytError ?? null, galleryCount: r.galleryCount ?? null,
+    article: r.article ?? article, state: r.state ?? latest.redaction!.state ?? null, manualAt: Date.now(),
   } })
   return r
 }
@@ -137,7 +155,7 @@ export async function runVideoUpdate(config: RedactionConfig, onProgress: (p: Pi
   await exportAndUpload(onProgress, true)
   const brief = await pushBrief(onProgress)
   onProgress({ step: 'writing', pct: null })
-  const r = await requestVideoUpdate(config, brief.drive!.jsonId, oldVideoId)
-  if (brief.redaction) store.setArticle({ ...brief, redaction: { ...brief.redaction, ytUpdated: r.ytUpdated, ytError: r.ytError ?? null, wpError: r.wpError ?? null } })
+  const r = await requestVideoUpdate(config, brief.drive!.jsonId, oldVideoId, brief.redaction?.state)
+  if (brief.redaction) store.setArticle({ ...brief, redaction: { ...brief.redaction, ytUpdated: r.ytUpdated, ytError: r.ytError ?? null, wpError: r.wpError ?? null, state: r.state ?? brief.redaction.state ?? null } })
   return r
 }

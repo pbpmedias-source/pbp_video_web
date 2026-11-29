@@ -91,6 +91,21 @@ propose dans **Gestion de la publication** :
   vidéo), lien remplacé dans l'article sans le réécrire, titre et chapô repris sur la nouvelle vidéo, **ancienne vidéo
   passée en privée** (réversible dans YouTube Studio).
 
+## Modifier l'article à la main
+Dans **Gestion de la publication › Modifier le texte à la main et republier** : titre, chapô, texte, signature, extrait,
+catégorie, étiquettes et légendes des photos. Mise en forme simple dans le texte : ligne vide = nouveau paragraphe,
+`## ` intertitre, `> ` citation, `- ` liste, `**gras**`, `*italique*`, `[texte](https://lien)`.
+**Republier** met à jour l'article WordPress (sans changer son statut), le Google Doc, le titre et la description de la
+vidéo YouTube, **sans nouvelle rédaction par Claude** (rien n'est facturé sur l'API).
+* Les retouches faites directement dans WordPress sont remplacées par la version de l'appli : corrigez dans l'un ou dans
+  l'autre, pas dans les deux.
+* « Mettre à jour l'article » (nouvelle rédaction à partir de la fiche) remplace les corrections à la main.
+* Un article rédigé avant cette version du programme doit être rédigé une fois de plus pour devenir modifiable.
+
+L'appli garde aussi les informations de suivi renvoyées par le programme (numéro de l'article WordPress, photos déjà
+envoyées, description YouTube d'origine) et les remet dans la fiche à chaque envoi : une mise à jour corrige toujours le
+même article au lieu d'en créer un nouveau.
+
 ## Modifier la ligne éditoriale
 Les instructions de rédaction sont en haut de `Code.gs` (`SYSTEM_PROMPT`) : ton, profils, structure, mention IA.
 Après une modification : **Déployer › Gérer les déploiements › ✏️ › Version : Nouvelle version › Déployer**

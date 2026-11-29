@@ -4,6 +4,7 @@
 // du programme et la clé partagée, dans le stockage de ce navigateur.
 
 import { getSetting, setSetting } from '../store/db'
+import type { ArticleText } from '../article/brief'
 
 const URL_KEY = 'redactionUrl'
 const SECRET_KEY = 'redactionSecret'
@@ -30,6 +31,9 @@ export interface RedactionResult {
   ytUpdated?: boolean; ytError?: string | null
   /** Photos placées dans la galerie WordPress (absent : programme Apps Script d'une version sans galerie). */
   galleryCount?: number
+  /** Texte de l'article et état de la rédaction (absents : programme d'une version antérieure). */
+  article?: ArticleText
+  state?: Record<string, unknown>
 }
 
 /**
@@ -61,11 +65,15 @@ export const pingRedaction = (c: RedactionConfig) =>
   call<{ message: string; claude: boolean; wordpress: boolean }>(c, { action: 'ping' }, 30_000)
 
 /** Rédige l'article de la fiche (fichier .json dans Drive) et crée le brouillon WordPress (jusqu'à quelques minutes). */
-export const requestArticle = (c: RedactionConfig, jsonId: string) =>
-  call<RedactionResult>(c, { action: 'rediger', jsonId }, 6 * 60_000)
+export const requestArticle = (c: RedactionConfig, jsonId: string, state?: Record<string, unknown> | null) =>
+  call<RedactionResult>(c, { action: 'rediger', jsonId, state: state ?? undefined }, 6 * 60_000)
 
-export interface VideoUpdateResult { wpUpdated: boolean; wpError: string | null; ytUpdated: boolean; ytError: string | null; oldVideoPrivate: boolean }
+/** Article modifié à la main : republication (WordPress sans changer le statut, Google Doc, vidéo YouTube), sans Claude. */
+export const requestRepublish = (c: RedactionConfig, jsonId: string, article: ArticleText, state?: Record<string, unknown> | null) =>
+  call<RedactionResult>(c, { action: 'republier', jsonId, article, state: state ?? undefined }, 3 * 60_000)
+
+export interface VideoUpdateResult { wpUpdated: boolean; wpError: string | null; ytUpdated: boolean; ytError: string | null; oldVideoPrivate: boolean; state?: Record<string, unknown> }
 
 /** Montage corrigé : remplace le lien vidéo dans l'article WordPress, met à jour la nouvelle vidéo, passe l'ancienne en privée. */
-export const requestVideoUpdate = (c: RedactionConfig, jsonId: string, oldVideoId: string | null) =>
-  call<VideoUpdateResult>(c, { action: 'maj_video', jsonId, oldVideoId }, 2 * 60_000)
+export const requestVideoUpdate = (c: RedactionConfig, jsonId: string, oldVideoId: string | null, state?: Record<string, unknown> | null) =>
+  call<VideoUpdateResult>(c, { action: 'maj_video', jsonId, oldVideoId, state: state ?? undefined }, 2 * 60_000)

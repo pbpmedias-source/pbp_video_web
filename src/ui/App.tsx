@@ -14,13 +14,14 @@ import { MusicScreen, TransitionsScreen } from './screens/MusicTransitionsScreen
 import { ExportScreen, PreviewScreen } from './screens/RenderScreens'
 import { KitEditorScreen, SettingsScreen } from './screens/SettingsScreen'
 import { ArticleScreen } from './screens/ArticleScreen'
+import { ArticleEditScreen } from './screens/ArticleEditScreen'
 import { YouTubeConnectScreen, YouTubePublishScreen, YouTubeUploadScreen } from './screens/YouTubeScreens'
 
 type Screen =
   | { name: 'projects' } | { name: 'library' } | { name: 'settings' } | { name: 'kitEditor'; kitId: string }
   | { name: 'home' } | { name: 'editClip'; clipId: number }
   | { name: 'titleCard'; from: Screen } | { name: 'endCard'; from: Screen }
-  | { name: 'music' } | { name: 'transitions' } | { name: 'article' } | { name: 'video' } | { name: 'publication' }
+  | { name: 'music' } | { name: 'transitions' } | { name: 'article' } | { name: 'video' } | { name: 'publication' } | { name: 'articleEdit' }
   | { name: 'preview'; from?: Screen } | { name: 'export' }
   | { name: 'youtubeConnect'; from?: Screen } | { name: 'youtubePublish' } | { name: 'youtubeUpload' }
 
@@ -69,7 +70,7 @@ export function App() {
       case 'export': store.resetExportState(); return PUBLICATION
       case 'preview': return s.from ?? VIDEO
       case 'editClip': case 'music': case 'transitions': return VIDEO
-      case 'youtubePublish': case 'youtubeUpload': return PUBLICATION
+      case 'youtubePublish': case 'youtubeUpload': case 'articleEdit': return PUBLICATION
       default: return HOME // article, vidéo, publication
     }
   }
@@ -120,7 +121,7 @@ export function App() {
         />
       )}
       {s.name === 'publication' && (
-        <PublicationScreen onBack={goHome} onArticle={() => setScreen({ name: 'article' })} onPreview={() => setScreen({ name: 'preview', from: PUBLICATION })}
+        <PublicationScreen onBack={goHome} onArticle={() => setScreen({ name: 'article' })} onEditText={() => setScreen({ name: 'articleEdit' })} onPreview={() => setScreen({ name: 'preview', from: PUBLICATION })}
           onExport={startExport} onYouTube={goYouTube} onUploadProgress={() => setScreen({ name: 'youtubeUpload' })} />
       )}
       {s.name === 'editClip' && <ClipEditScreen clipId={s.clipId} onBack={goVideo} />}
@@ -128,6 +129,7 @@ export function App() {
       {s.name === 'endCard' && <CardEditorScreen isTitle={false} onBack={() => setScreen(s.from)} />}
       {s.name === 'music' && <MusicScreen onBack={goVideo} />}
       {s.name === 'article' && <ArticleScreen onBack={goHome} onPublish={goPublication} />}
+      {s.name === 'articleEdit' && <ArticleEditScreen onBack={goPublication} />}
       {s.name === 'transitions' && <TransitionsScreen onBack={goVideo} onPreview={() => setScreen({ name: 'preview', from: VIDEO })} />}
       {s.name === 'preview' && <PreviewScreen onBack={() => setScreen(s.from ?? VIDEO)} onExport={startExport} />}
       {s.name === 'export' && <ExportScreen onBack={() => { store.resetExportState(); goPublication() }} onYouTube={goYouTube} />}
