@@ -1,0 +1,202 @@
+// Actions de l'écran Article : première publication, puis « Republier mes modifications » (sans nouvelle rédaction)
+// ou « Relancer la rédaction » (Claude réécrit à partir de la fiche). Progression des étapes, pause pour une
+// autorisation Google (le navigateur n'ouvre qu'une fenêtre par appui), liens vers WordPress et le Google Doc.
+import { useEffect, useState } from 'react'
+import type { ArticleBrief } from '../../article/brief'
+import { briefMarkdown, missingFields } from '../../article/brief'
+import { store, useApp } from '../../store/app'
+import { describeDriveError, docUrl, driveToken, folderUrl, hasDriveToken } from '../../google/drive'
+import { sendBriefWithGallery } from '../../article/send'
+import { AuthError, connect, connectedEmail, describeAuthError, getAccessToken, hasYouTubeToken } from '../../youtube/auth'
+import type { RedactionConfig } from '../../automation/redaction'
+import { getRedactionConfig } from '../../automation/redaction'
+import type { PipelineProgress, PipelineStep } from '../../article/pipeline'
+import { mediaPending, needsYouTube, NeedsAuth, runPipeline, runRepublish, videoOutdated } from '../../article/pipeline'
+import { briefSignature, contentSignature, ficheSignature, textSignature } from '../../article/signatures'
+import { IcCheck, IcCopy } from '../icons'
+
+type Mode = 'publish' | 'republish'
+const when = (t: number) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
+
+/** Ce qui a changé depuis la dernière publication. */
+export function pendingChanges(b: ArticleBrief) {
+  const r = b.redaction
+  if (!r) return { fiche: false, content: false, media: false, editable: false }
+  const fiche = r.ficheSig ? r.ficheSig !== ficheSignature(b) : r.textSig ? r.textSig !== textSignature(b) : !!r.signature && r.signature !== briefSignature(b)
+  const editable = !!r.content
+  return { fiche, content: editable && r.contentSig !== contentSignature(b), media: editable && mediaPending(b), editable }
+}
+
+/** État de l'article publié : liens, erreurs, informations manquantes. */
+export function PublishedStatus({ brief: b }: { brief: ArticleBrief }) {
+  const r = b.redaction
+  if (!r) return null
+  return (
+    <div className="notice ok" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <span><b>Article publié</b> ({r.profile}) le {when(r.at)}{r.manualAt ? ` · modifié le ${when(r.manualAt)}` : ''}</span>
+      <span>
+        {r.wpEditUrl && <><a href={r.wpEditUrl} target="_blank" rel="noopener">Ouvrir dans WordPress</a> · </>}
+        <a href={r.docUrl} target="_blank" rel="noopener">Google Doc</a>
+        {b.drive && <> · <a href={folderUrl(b.drive.folderId)} target="_blank" rel="noopener">Dossier Drive</a></>}
+      </span>
+      {r.wpError && <span style={{ color: '#FFD2AE' }}>WordPress : {r.wpError}</span>}
+      {(r.galleryCount ?? 0) > 0 && <span>Galerie : {r.galleryCount} photo(s) en fin d'article, la première en image à la une.</span>}
+      {(r.gallerySent ?? 0) > 0 && (r.galleryCount ?? null) === null && (
+        <span style={{ color: '#FFD2AE' }}>Galerie absente : le programme de rédaction (Apps Script) est d'une version ancienne. Recollez Code.gs puis redéployez.</span>
+      )}
+      {r.ytUpdated && <span>Vidéo YouTube : titre de l'article, chapô en description.</span>}
+      {r.ytError && <span style={{ color: '#FFD2AE' }}>YouTube : {r.ytError}</span>}
+      {r.missing.length > 0 && <span>À compléter avant publication sur le site : {r.missing.join(' ; ')}</span>}
+    </div>
+  )
+}
+
+export function ArticleActions({ brief: b, onInvalid }: { brief: ArticleBrief; onInvalid: () => void }) {
+  const project = useApp(s => s.project)
+  const [config, setConfig] = useState<RedactionConfig | null | undefined>(undefined)
+  const [progress, setProgress] = useState<PipelineProgress | null>(null)
+  const [mode, setMode] = useState<Mode>('publish')
+  const [withVideo, setWithVideo] = useState(false)
+  const [awaitingAuth, setAwaitingAuth] = useState<null | 'youtube' | 'drive'>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [sending, setSending] = useState(false)
+  useEffect(() => { void getRedactionConfig().then(setConfig) }, [])
+  // Fermer la page interromprait l'export, l'envoi YouTube ou la publication : le navigateur demande confirmation.
+  useEffect(() => {
+    if (!progress) return
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', h)
+    return () => window.removeEventListener('beforeunload', h)
+  }, [progress])
+
+  const busy = progress !== null || sending
+  const published = !!b.redaction
+  const ch = pendingChanges(b)
+  const missing = missingFields(b)
+  const videoStep = needsYouTube() || videoOutdated()
+
+  const run = async (which: Mode, authFirst?: 'youtube' | 'drive') => {
+    if (!config) return
+    if (which === 'publish' && missing.length) { onInvalid(); setError(`À compléter avant la rédaction : ${missing.join(' et ')}.`); return }
+    if (which === 'publish' && published && (ch.content || b.redaction?.manualAt)
+      && !authFirst && !window.confirm("Claude va réécrire l'article à partir de la fiche : vos corrections à la main du texte seront remplacées. Continuer ?")) return
+    const needsDrive = which === 'publish' || ch.media
+    setMode(which); setWithVideo(videoStep); setError(null); setAwaitingAuth(null)
+    setProgress({ step: videoStep ? (project.lastExport && !videoOutdated() ? 'youtube' : 'export') : needsDrive ? 'drive' : 'writing', pct: null })
+    try {
+      const first = authFirst ?? (videoStep && !hasYouTubeToken() ? 'youtube' : needsDrive && !hasDriveToken() ? 'drive' : null)
+      if (first === 'youtube') { if (connectedEmail()) await getAccessToken(true); else await connect() }
+      if (first === 'drive') await driveToken()
+      const r = which === 'publish' ? await runPipeline(config, setProgress) : await runRepublish(config, setProgress)
+      store.toast(r.wpError ? 'Publié, avec une erreur WordPress (voir ci-dessus).' : which === 'publish' ? (published ? 'Article réécrit et mis à jour dans WordPress.' : 'Article publié en brouillon dans WordPress.') : 'Modifications republiées.')
+    } catch (e) {
+      if (e instanceof NeedsAuth) setAwaitingAuth(e.service)
+      else setError(e instanceof AuthError ? describeAuthError(e) : e instanceof Error ? e.message : String(e))
+    } finally { setProgress(null) }
+  }
+  const sendOnly = async () => {
+    setError(null); setSending(true)
+    try { store.setArticle(await sendBriefWithGallery(b, project)); store.toast('Fiche envoyée dans Google Drive.') }
+    catch (e) { setError(describeDriveError(e)) } finally { setSending(false) }
+  }
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(briefMarkdown(b, project)); store.toast('Fiche copiée : collez-la dans votre IA.') }
+    catch { store.toast('Copie impossible dans ce navigateur.') }
+  }
+
+  const changes = [ch.content && 'texte ou champs communs', ch.media && 'photos ou vidéo'].filter(Boolean) as string[]
+  return (
+    <div className="card column" style={{ gap: 10 }}>
+      {config === null && (
+        <div className="notice info" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <b>Rédaction automatique pas encore reliée à l'appli.</b>
+          <span>Mes projets › Réglages généraux › <b>Rédaction automatique</b> : adresse du programme et clé (guide « automation/README.md » du dépôt).</span>
+        </div>
+      )}
+      {error && <div className="notice">{error}</div>}
+
+      {awaitingAuth ? (
+        <div className="notice info" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <span>{awaitingAuth === 'youtube' ? 'Une autorisation YouTube est nécessaire pour envoyer la vidéo.' : 'Une autorisation Google Drive est nécessaire pour envoyer la fiche et les photos.'} La suite reprend automatiquement.</span>
+          <button className="btn block" onClick={() => void run(mode, awaitingAuth)}>{awaitingAuth === 'youtube' ? 'Autoriser YouTube et continuer' : 'Autoriser Google Drive et continuer'}</button>
+        </div>
+      ) : !published ? (
+        <>
+          <button className="btn lg block" disabled={busy || !config} onClick={() => void run('publish')}>
+            {progress ? 'Publication en cours…' : needsYouTube() ? "Publier l'article (vidéo sur YouTube, rédaction, WordPress)" : "Publier l'article (rédaction et brouillon WordPress)"}
+          </button>
+          <span className="body-sm muted">
+            {needsYouTube() && `La vidéo sera ${project.lastExport ? '' : 'exportée puis '}envoyée sur YouTube en non répertoriée. `}
+            Claude rédige l'article d'après la fiche ; il arrive en brouillon dans WordPress, rien n'est mis en ligne sans vous.
+          </span>
+        </>
+      ) : (
+        <>
+          {(changes.length > 0 || ch.fiche) && (
+            <div className="notice info" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <b>Modifications non publiées</b>
+              {changes.length > 0 && <span>{changes.join(' et ')[0].toUpperCase() + changes.join(' et ').slice(1)} : « Republier » les met en ligne sans réécrire l'article.</span>}
+              {ch.fiche && <span>Informations pour Claude : « Relancer la rédaction » pour qu'il en tienne compte (le texte est réécrit).</span>}
+              {videoOutdated() && <span>Le montage a changé : la vidéo sera réexportée et envoyée sur YouTube (nouveau lien), l'ancienne passera en privée.</span>}
+            </div>
+          )}
+          {ch.editable ? (
+            <button className={changes.length ? 'btn lg block' : 'btn-outline block'} disabled={busy || !config || !changes.length} onClick={() => void run('republish')}>
+              {progress && mode === 'republish' ? 'Republication en cours…' : 'Republier mes modifications'}
+            </button>
+          ) : (
+            <span className="body-sm muted">Article publié avec une version précédente de l'appli : relancez une fois la rédaction pour pouvoir ensuite modifier son texte ici.</span>
+          )}
+          <button className={ch.fiche && !changes.length ? 'btn lg block' : 'btn-outline block'} disabled={busy || !config} onClick={() => void run('publish')}>
+            {progress && mode === 'publish' ? 'Rédaction en cours…' : 'Relancer la rédaction par Claude'}
+          </button>
+          <span className="body-sm muted">L'article WordPress est mis à jour sans changer son statut (un brouillon reste un brouillon, un article en ligne est corrigé en ligne). Les retouches faites directement dans WordPress seront remplacées.</span>
+        </>
+      )}
+      {progress && <PipelineSteps progress={progress} mode={mode} withVideo={withVideo} withDrive={mode === 'publish' || ch.media} />}
+
+      <div className="grid-2">
+        <button className="btn-outline" style={{ height: 44 }} disabled={busy} onClick={() => void sendOnly()}>
+          {sending ? 'Envoi…' : b.drive ? <><IcCheck size={16} /> Fiche dans Drive</> : 'Fiche dans Drive'}
+        </button>
+        <button className="btn-outline" style={{ height: 44 }} onClick={() => void copy()}><IcCopy size={16} /> Copier la fiche</button>
+      </div>
+      {b.drive && <span className="body-sm muted">Fiche envoyée le {when(b.drive.sentAt)} · <a href={docUrl(b.drive.docId)} target="_blank" rel="noopener">ouvrir</a></span>}
+    </div>
+  )
+}
+
+const STEP_LABELS: Record<PipelineStep, string> = {
+  export: 'Export de la vidéo (1080p)',
+  youtube: 'Envoi sur YouTube (non répertoriée)',
+  drive: 'Fiche, photos et lien vidéo dans Google Drive',
+  writing: 'Rédaction par Claude et article WordPress',
+}
+
+/** Étapes de la publication, avec la progression de l'étape en cours. */
+function PipelineSteps({ progress, mode, withVideo, withDrive }: { progress: PipelineProgress; mode: Mode; withVideo: boolean; withDrive: boolean }) {
+  const steps: PipelineStep[] = [...(withVideo ? ['export' as const, 'youtube' as const] : []), ...(withDrive ? ['drive' as const] : []), 'writing']
+  const current = steps.indexOf(progress.step)
+  return (
+    <div className="card column" style={{ padding: '8px 14px', gap: 0 }}>
+      {steps.map((st, i) => {
+        const status = i < current ? 2 : i === current ? 1 : 0
+        return (
+          <div key={st} className="col" style={{ gap: 4, padding: '8px 0' }}>
+            <div className="row" style={{ gap: 10 }}>
+              {status === 2
+                ? <span style={{ width: 22, height: 22, borderRadius: 11, background: 'var(--success)', color: '#0B1F18', display: 'grid', placeItems: 'center', flex: 'none' }}><IcCheck size={14} /></span>
+                : <span style={{ width: 22, height: 22, borderRadius: 11, border: status === 1 ? '3px solid var(--accent)' : '2px solid var(--outline)', flex: 'none' }} />}
+              <span className="body-md grow" style={{ color: status === 0 ? 'var(--muted)' : 'var(--ink)', fontWeight: status === 1 ? 600 : 400 }}>
+                {st === 'writing' && mode === 'republish' ? 'Mise à jour de l\'article (WordPress, Google Doc, YouTube)' : STEP_LABELS[st]}
+              </span>
+              {status === 1 && progress.pct !== null && <span className="body-sm muted">{progress.pct} %</span>}
+            </div>
+            {status === 1 && <div className={`progress${progress.pct === null ? ' indeterminate' : ''}`}><div style={{ width: `${progress.pct ?? 0}%` }} /></div>}
+          </div>
+        )
+      })}
+      <span className="body-sm muted" style={{ padding: '4px 0 8px' }}>Gardez cette page ouverte.</span>
+    </div>
+  )
+}

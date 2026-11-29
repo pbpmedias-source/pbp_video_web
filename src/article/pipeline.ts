@@ -14,9 +14,10 @@ import { hasYouTubeToken } from '../youtube/auth'
 import { startUpload, subscribeUploads, uploadState } from '../youtube/upload'
 import { hasDriveToken } from '../google/drive'
 import { sendBriefWithGallery } from './send'
-import type { RedactionConfig, RedactionResult, VideoUpdateResult } from '../automation/redaction'
-import { requestArticle, requestRepublish, requestVideoUpdate } from '../automation/redaction'
-import { briefSignature, mediaSignature, textSignature, videoSignature } from './signatures'
+import type { RedactionConfig, RedactionResult } from '../automation/redaction'
+import { requestArticle, requestRepublish } from '../automation/redaction'
+import { briefSignature, contentSignature, ficheSignature, mediaSignature, textSignature, videoSignature } from './signatures'
+import { htmlToText, textToHtml } from './textFormat'
 
 export type PipelineStep = 'export' | 'youtube' | 'drive' | 'writing'
 export interface PipelineProgress { step: PipelineStep; pct: number | null }
@@ -114,82 +115,112 @@ async function pushBrief(onProgress: (p: PipelineProgress) => void): Promise<Art
   return brief
 }
 
-/** Chaîne complète : YouTube si besoin, fiche dans Drive, rédaction par Claude, brouillon (ou article) WordPress. */
-export async function runPipeline(config: RedactionConfig, onProgress: (p: PipelineProgress) => void): Promise<RedactionResult> {
-  // Sans montage (ou vidéo non intégrée), l'article part directement : pas d'export ni de YouTube.
-  if (needsYouTube()) await exportAndUpload(onProgress, false)
-  const brief = await pushBrief(onProgress)
-  onProgress({ step: 'writing', pct: null })
-  const r = await requestArticle(config, brief.drive!.jsonId, brief.redaction?.state)
-  store.setArticle({ ...brief, redaction: {
-    title: r.title, profile: r.profile, docUrl: r.docUrl, wpEditUrl: r.wpEditUrl, wpError: r.wpError, missing: r.missing ?? [], at: Date.now(),
-    ytUpdated: r.ytUpdated, ytError: r.ytError ?? null, galleryCount: r.galleryCount ?? null, gallerySent: (brief.gallery ?? []).length,
-    signature: briefSignature(brief), textSig: textSignature(brief), mediaSig: mediaSignature(brief, videoIncluded()),
-    article: r.article, state: r.state ?? brief.redaction?.state ?? null,
-  } })
-  return r
-}
-
 /** Le montage a-t-il changé depuis sa publication sur YouTube (vidéo à remplacer) ? */
 export function videoOutdated(): boolean {
   const { project, branding } = store.get()
   return videoIncluded() && !!project.youtube?.signature && project.youtube.signature !== videoSignature(project, branding)
 }
 
+/** Photos ou vidéo à mettre à jour dans l'article publié (galerie, crédit, vidéo ajoutée, retirée ou corrigée). */
+export function mediaPending(b: ArticleBrief): boolean {
+  return !!b.redaction && (b.redaction.mediaSig !== mediaSignature(b, videoIncluded()) || needsYouTube() || videoOutdated())
+}
+
+/** Article à publier, construit à partir des champs communs de la fiche et du contenu modifiable. */
+export function articleFromBrief(b: ArticleBrief): ArticleText {
+  const r = b.redaction!
+  const c = r.content ?? { chapo: r.article?.chapo ?? '', corps: htmlToText(r.article?.corps_html ?? ''), extrait: r.article?.extrait ?? '' }
+  return {
+    ...(r.article ?? {} as ArticleText),
+    titre: b.subject.trim(), categorie: b.category.trim(), signature: b.author.trim(),
+    etiquettes: b.keywords.split(',').map(x => x.trim()).filter(Boolean),
+    chapo: c.chapo.trim(), corps_html: textToHtml(c.corps), extrait: c.extrait.trim(),
+    galerie: (b.gallery ?? []).filter(g => g.driveId).map(g => ({ legende: (g.caption ?? '').trim(), texte_alternatif: (g.alt ?? '').trim(), fichier_id: g.driveId })),
+  }
+}
+
 /**
- * Photos ou vidéo modifiées après la rédaction, texte conservé : nouvelle vidéo sur YouTube si besoin (montage corrigé
- * ou ajouté), fiche et photos dans Drive, puis republication de l'article avec la galerie et la vidéo actuelles.
- * Claude ne rédige que les légendes des nouvelles photos ; l'ancienne vidéo éventuelle passe en privée.
+ * Article renvoyé par le programme → fiche synchronisée : titre, catégorie, étiquettes, signature et légendes sont
+ * communs ; chapô, texte et extrait forment le contenu modifiable. Les empreintes notent ce qui vient d'être publié
+ * (la fiche n'est « publiée » que si Claude l'a lue, c'est-à-dire après une rédaction complète).
  */
-export async function runMediaUpdate(config: RedactionConfig, onProgress: (p: PipelineProgress) => void): Promise<RedactionResult & { oldVideoPrivate?: boolean }> {
+function applyResult(brief: ArticleBrief, r: RedactionResult, full: boolean): ArticleBrief {
+  const a = r.article
+  const prev = brief.redaction
+  let b: ArticleBrief = brief
+  if (a) {
+    const caps = new Map((a.galerie ?? []).filter(g => g.fichier_id).map(g => [g.fichier_id!, g]))
+    b = {
+      ...b,
+      subject: a.titre || b.subject, category: a.categorie ?? b.category, keywords: (a.etiquettes ?? []).join(', '), author: a.signature ?? b.author,
+      gallery: (b.gallery ?? []).map(g => { const c = g.driveId ? caps.get(g.driveId) : undefined; return c ? { ...g, caption: c.legende, alt: c.texte_alternatif } : g }),
+    }
+  }
+  const redaction: NonNullable<ArticleBrief['redaction']> = {
+    ...(prev ?? {}),
+    title: r.title, profile: r.profile || prev?.profile || '', docUrl: r.docUrl, wpEditUrl: r.wpEditUrl ?? prev?.wpEditUrl ?? null, wpError: r.wpError,
+    missing: full ? r.missing ?? [] : prev?.missing ?? [], at: full ? Date.now() : prev?.at ?? Date.now(),
+    ytUpdated: r.ytUpdated, ytError: r.ytError ?? null, galleryCount: r.galleryCount ?? null, gallerySent: (b.gallery ?? []).filter(g => g.driveId).length,
+    article: a ?? prev?.article, state: r.state ?? prev?.state ?? null,
+    content: a ? { chapo: a.chapo ?? '', corps: htmlToText(a.corps_html ?? ''), extrait: a.extrait ?? '' } : prev?.content,
+    manualAt: full ? undefined : Date.now(),
+  }
+  b = { ...b, redaction }
+  redaction.mediaSig = mediaSignature(b, videoIncluded())
+  redaction.contentSig = contentSignature(b)
+  if (full) { redaction.ficheSig = ficheSignature(b); redaction.signature = briefSignature(b) }
+  return b
+}
+
+/** Envoie la vidéo sur YouTube si l'article doit l'intégrer et qu'elle manque ou a changé ; renvoie l'ancienne vidéo remplacée. */
+async function videoIfNeeded(onProgress: (p: PipelineProgress) => void): Promise<string | null> {
   const before = store.get().project.youtube?.videoId ?? null
   const replace = videoOutdated()
-  if (needsYouTube() || replace) await exportAndUpload(onProgress, replace)
-  const brief = await pushBrief(onProgress)
-  if (!brief.redaction?.article) throw new Error("Rédigez d'abord l'article à nouveau : son texte n'est pas encore connu de l'appli.")
-  onProgress({ step: 'writing', pct: null })
+  if (!needsYouTube() && !replace) return null
+  await exportAndUpload(onProgress, replace)
   const now = store.get().project.youtube?.videoId ?? null
-  const r = await requestRepublish(config, brief.drive!.jsonId, brief.redaction.article, brief.redaction.state, before && before !== now ? before : null)
-  const latest = store.get().project.article as ArticleBrief
-  store.setArticle({ ...latest, redaction: {
-    ...latest.redaction!,
-    title: r.title, docUrl: r.docUrl, wpEditUrl: r.wpEditUrl ?? latest.redaction!.wpEditUrl, wpError: r.wpError,
-    ytUpdated: r.ytUpdated, ytError: r.ytError ?? null, galleryCount: r.galleryCount ?? null, gallerySent: (brief.gallery ?? []).length,
-    article: r.article ?? brief.redaction.article, state: r.state ?? latest.redaction!.state ?? null,
-    mediaSig: mediaSignature(brief, videoIncluded()),
-  } })
-  return r
+  return before && before !== now ? before : null
 }
 
 /**
- * Article modifié à la main : republication sans nouvelle rédaction par Claude. La fiche n'est pas renvoyée
- * (le programme relit celle de Drive) : pas besoin d'autorisation Google dans l'appli.
+ * Publication complète (première publication, ou relance après correction de la fiche) : vidéo sur YouTube si besoin,
+ * fiche dans Drive, rédaction par Claude, article WordPress (créé en brouillon, ou mis à jour sans changer son statut).
  */
-export async function runRepublish(config: RedactionConfig, article: ArticleText): Promise<RedactionResult> {
-  const brief = store.get().project.article as ArticleBrief
-  if (!brief.drive?.jsonId || !brief.redaction) throw new Error("Rédigez d'abord l'article (Gestion de la publication).")
-  const r = await requestRepublish(config, brief.drive.jsonId, article, brief.redaction.state)
-  const latest = store.get().project.article as ArticleBrief
-  store.setArticle({ ...latest, redaction: {
-    ...latest.redaction!,
-    title: r.title, docUrl: r.docUrl, wpEditUrl: r.wpEditUrl ?? latest.redaction!.wpEditUrl, wpError: r.wpError,
-    ytUpdated: r.ytUpdated, ytError: r.ytError ?? null, galleryCount: r.galleryCount ?? null,
-    article: r.article ?? article, state: r.state ?? latest.redaction!.state ?? null, manualAt: Date.now(),
-  } })
-  return r
-}
-
-/**
- * Montage corrigé après publication : nouvel export, nouvel envoi YouTube (une vidéo YouTube ne peut pas être
- * remplacée), lien remplacé dans la fiche et dans l'article WordPress (sans le réécrire), titre et description
- * repris sur la nouvelle vidéo, ancienne vidéo passée en privée.
- */
-export async function runVideoUpdate(config: RedactionConfig, onProgress: (p: PipelineProgress) => void): Promise<VideoUpdateResult> {
-  const oldVideoId = store.get().project.youtube?.videoId ?? null
-  await exportAndUpload(onProgress, true)
+export async function runPipeline(config: RedactionConfig, onProgress: (p: PipelineProgress) => void): Promise<RedactionResult> {
+  const oldVideoId = await videoIfNeeded(onProgress)
   const brief = await pushBrief(onProgress)
   onProgress({ step: 'writing', pct: null })
-  const r = await requestVideoUpdate(config, brief.drive!.jsonId, oldVideoId, brief.redaction?.state)
-  if (brief.redaction) store.setArticle({ ...brief, redaction: { ...brief.redaction, ytUpdated: r.ytUpdated, ytError: r.ytError ?? null, wpError: r.wpError ?? null, state: r.state ?? brief.redaction.state ?? null } })
+  const r = await requestArticle(config, brief.drive!.jsonId, brief.redaction?.state, oldVideoId)
+  store.setArticle(applyResult(store.get().project.article as ArticleBrief, r, true))
   return r
+}
+
+/**
+ * Republication des modifications sans nouvelle rédaction : contenu corrigé à la main, champs communs, photos et
+ * vidéo. La fiche et les photos ne sont renvoyées dans Drive que si les médias ont changé. Claude ne rédige que les
+ * légendes des nouvelles photos ; une vidéo remplacée passe en privée.
+ */
+export async function runRepublish(config: RedactionConfig, onProgress: (p: PipelineProgress) => void): Promise<RedactionResult> {
+  let brief = store.get().project.article as ArticleBrief
+  if (!brief.redaction?.content || !brief.drive?.jsonId) throw new Error("Le texte de cet article n'est pas connu de l'appli : relancez une fois la rédaction.")
+  const media = mediaPending(brief)
+  const oldVideoId = await videoIfNeeded(onProgress)
+  if (media) brief = await pushBrief(onProgress)
+  onProgress({ step: 'writing', pct: null })
+  const r = await requestRepublish(config, brief.drive!.jsonId, articleFromBrief(brief), brief.redaction!.state, oldVideoId)
+  store.setArticle(applyResult(store.get().project.article as ArticleBrief, r, false))
+  return r
+}
+
+/**
+ * Projets publiés avec une version précédente de l'appli : texte de l'article gardé dans `redaction.article`
+ * → contenu modifiable et légendes dans la galerie, sans rien marquer comme modifié.
+ */
+export function migrateBrief(b: ArticleBrief): ArticleBrief {
+  const r = b.redaction
+  if (!r?.article || r.content) return b
+  const ficheWas = r.textSig ? r.textSig === textSignature(b) : r.signature === briefSignature(b)
+  const synced = applyResult(b, { title: r.title, profile: r.profile, docUrl: r.docUrl, docId: '', wpPostId: null, wpEditUrl: r.wpEditUrl, wpError: r.wpError,
+    missing: r.missing, unused: [], ytUpdated: r.ytUpdated, ytError: r.ytError, galleryCount: r.galleryCount ?? undefined, article: r.article, state: r.state ?? undefined }, false)
+  return { ...synced, redaction: { ...synced.redaction!, at: r.at, manualAt: r.manualAt, mediaSig: r.mediaSig ?? synced.redaction!.mediaSig, ficheSig: ficheWas ? ficheSignature(synced) : 'ancienne' } }
 }

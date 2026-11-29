@@ -65,15 +65,9 @@ export const pingRedaction = (c: RedactionConfig) =>
   call<{ message: string; claude: boolean; wordpress: boolean }>(c, { action: 'ping' }, 30_000)
 
 /** Rédige l'article de la fiche (fichier .json dans Drive) et crée le brouillon WordPress (jusqu'à quelques minutes). */
-export const requestArticle = (c: RedactionConfig, jsonId: string, state?: Record<string, unknown> | null) =>
-  call<RedactionResult>(c, { action: 'rediger', jsonId, state: state ?? undefined }, 6 * 60_000)
+export const requestArticle = (c: RedactionConfig, jsonId: string, state?: Record<string, unknown> | null, oldVideoId?: string | null) =>
+  call<RedactionResult>(c, { action: 'rediger', jsonId, state: state ?? undefined, oldVideoId: oldVideoId ?? undefined }, 6 * 60_000)
 
 /** Article modifié à la main : republication (WordPress sans changer le statut, Google Doc, vidéo YouTube), sans Claude. */
 export const requestRepublish = (c: RedactionConfig, jsonId: string, article: ArticleText, state?: Record<string, unknown> | null, oldVideoId?: string | null) =>
   call<RedactionResult & { oldVideoPrivate?: boolean }>(c, { action: 'republier', jsonId, article, state: state ?? undefined, oldVideoId: oldVideoId ?? undefined }, 4 * 60_000)
-
-export interface VideoUpdateResult { wpUpdated: boolean; wpError: string | null; ytUpdated: boolean; ytError: string | null; oldVideoPrivate: boolean; state?: Record<string, unknown> }
-
-/** Montage corrigé : remplace le lien vidéo dans l'article WordPress, met à jour la nouvelle vidéo, passe l'ancienne en privée. */
-export const requestVideoUpdate = (c: RedactionConfig, jsonId: string, oldVideoId: string | null, state?: Record<string, unknown> | null) =>
-  call<VideoUpdateResult>(c, { action: 'maj_video', jsonId, oldVideoId, state: state ?? undefined }, 2 * 60_000)

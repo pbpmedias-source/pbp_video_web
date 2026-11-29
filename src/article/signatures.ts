@@ -31,6 +31,26 @@ export function briefSignature(b: ArticleBrief): string {
   }))
 }
 
+/** Informations réservées à Claude (hors champs communs à la fiche et à l'article) : les changer demande une nouvelle rédaction. */
+export function ficheSignature(b: ArticleBrief): string {
+  return hash(JSON.stringify({
+    a: b.angle, f: b.facts, d: b.date, pl: b.place, pe: b.people.map(x => [x.name, x.role, x.says]),
+    q: b.quotes.map(x => [x.text, x.author]), c: b.context, so: b.sources,
+    fo: b.format, l: b.length, i: b.instructions, w: b.writer ?? 'auto',
+  }))
+}
+
+/** Contenu publié : champs communs (titre, catégorie, étiquettes, signature, légendes) et texte de l'article. */
+export function contentSignature(b: ArticleBrief): string {
+  const c = b.redaction?.content
+  return hash(JSON.stringify({
+    t: b.subject.trim(), cat: b.category.trim(), k: b.keywords.trim(), au: b.author.trim(),
+    ch: c?.chapo.trim() ?? '', co: c?.corps.trim() ?? '', ex: c?.extrait.trim() ?? '',
+    // Légendes saisies (une nouvelle photo sans légende relève des médias, pas du texte).
+    g: (b.gallery ?? []).filter(x => (x.caption ?? '').trim() || (x.alt ?? '').trim()).map(x => [x.mediaId, (x.caption ?? '').trim(), (x.alt ?? '').trim()]),
+  }))
+}
+
 /** Ce qui demande une nouvelle rédaction : le contenu de la fiche hors photos et vidéo. */
 export function textSignature(b: ArticleBrief): string {
   return hash(JSON.stringify({
@@ -42,5 +62,5 @@ export function textSignature(b: ArticleBrief): string {
 
 /** Médias de l'article (galerie, crédit photo, vidéo intégrée ou non) : mis à jour sans réécrire le texte. */
 export function mediaSignature(b: ArticleBrief, videoIncluded: boolean): string {
-  return hash(JSON.stringify({ g: (b.gallery ?? []).map(x => x.mediaId), pc: (b.photoCredit ?? '').trim(), v: videoIncluded }))
+  return hash(JSON.stringify({ g: (b.gallery ?? []).map(x => x.mediaId), pc: (b.photoCredit ?? '').trim(), v: videoIncluded, u: b.withVideo === false ? '' : b.videoUrl.trim() }))
 }

@@ -122,7 +122,7 @@ function doPost(e) {
     try {
       if (req.action === 'maj_video') return json_(Object.assign({ ok: true }, processVideoUpdate_(req.jsonId, req.oldVideoId, req.state)))
       if (req.action === 'republier') return json_(Object.assign({ ok: true }, processManual_(req.jsonId, req.article, req.state, req.oldVideoId)))
-      return json_(Object.assign({ ok: true }, processFiche_(req.jsonId, req.state)))
+      return json_(Object.assign({ ok: true }, processFiche_(req.jsonId, req.state, req.oldVideoId)))
     } finally {
       lock.releaseLock()
     }
@@ -157,11 +157,22 @@ function galleryPhotos_(fiche) {
 }
 
 /** Rédaction par Claude à partir de la fiche, puis publication. */
-function processFiche_(jsonId, state) {
+function processFiche_(jsonId, state, oldVideoId) {
   const f = loadFiche_(jsonId, state)
+  if (oldVideoId) f.oldVideoId = oldVideoId
   const photos = galleryPhotos_(f.fiche)
   const article = writeArticle_(f.fiche, photos)
-  return publishArticle_(f, article, photos, { date: new Date().toISOString(), modele: PROPS.getProperty('MODEL') || DEFAULT_MODEL })
+  const out = publishArticle_(f, article, photos, { date: new Date().toISOString(), modele: PROPS.getProperty('MODEL') || DEFAULT_MODEL })
+  privatizeOldVideo_(out, oldVideoId, f.fiche)
+  return out
+}
+
+/** Vidéo remplacée (montage corrigé) : l'ancienne passe en privée (réversible dans YouTube Studio). */
+function privatizeOldVideo_(out, oldVideoId, fiche) {
+  const newVideoId = fiche.video && fiche.video.youtube_id
+  if (!oldVideoId || oldVideoId === newVideoId) return
+  try { YouTube.Videos.update({ id: oldVideoId, status: { privacyStatus: 'private' } }, 'status'); out.oldVideoPrivate = true }
+  catch (err) { out.ytError = (out.ytError ? out.ytError + ' ; ' : '') + 'ancienne vidéo : ' + String(err.message || err) }
 }
 
 /**
@@ -194,15 +205,9 @@ function processManual_(jsonId, edited, state, oldVideoId) {
     } catch (err) { captionError = String(err.message || err) }
   }
 
-  const newVideoId = f.fiche.video && f.fiche.video.youtube_id
   const out = publishArticle_(f, article, photos, { modif_manuelle: new Date().toISOString() })
   if (captionError) out.wpError = (out.wpError ? out.wpError + ' ; ' : '') + 'légendes des nouvelles photos : ' + captionError
-
-  // Vidéo remplacée (montage corrigé) : l'ancienne passe en privée (réversible dans YouTube Studio).
-  if (oldVideoId && oldVideoId !== newVideoId) {
-    try { YouTube.Videos.update({ id: oldVideoId, status: { privacyStatus: 'private' } }, 'status'); out.oldVideoPrivate = true }
-    catch (err) { out.ytError = (out.ytError ? out.ytError + ' ; ' : '') + 'ancienne vidéo : ' + String(err.message || err) }
-  }
+  privatizeOldVideo_(out, oldVideoId, f.fiche)
   return out
 }
 

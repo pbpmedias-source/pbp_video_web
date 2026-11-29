@@ -7,8 +7,11 @@ import { creditPairs, formatShort, nextId } from '../model/model'
 import { planTimeline } from '../render/timeline'
 import { chapters, timestamp } from '../youtube/description'
 
-/** Photo de la galerie : média enregistré dans l'appli ; driveId une fois envoyée dans Drive. */
-export interface GalleryPhoto { id: number; mediaId: string; name: string; driveId?: string }
+/**
+ * Photo de la galerie : média enregistré dans l'appli ; driveId une fois envoyée dans Drive ;
+ * légende et texte alternatif rédigés par Claude à la publication, modifiables ensuite.
+ */
+export interface GalleryPhoto { id: number; mediaId: string; name: string; driveId?: string; caption?: string; alt?: string }
 export const MAX_GALLERY = 20
 
 export interface BriefPerson { id: number; name: string; role: string; says: string }
@@ -87,8 +90,15 @@ export interface ArticleBrief {
     ytUpdated?: boolean; ytError?: string | null; galleryCount?: number | null; gallerySent?: number; signature?: string
     /** Empreintes du texte de la fiche et des médias (galerie, vidéo) au moment de la rédaction ou de la dernière mise à jour. */
     textSig?: string; mediaSig?: string
-    /** Texte de l'article (pour la modification à la main). */
+    /** Article tel que renvoyé par le programme lors de la dernière publication. */
     article?: ArticleText
+    /**
+     * Contenu propre à l'article, modifiable à la main (le titre, la catégorie, les étiquettes, la signature et les
+     * légendes sont communs avec la fiche : subject, category, keywords, author, gallery). Corps en texte simple.
+     */
+    content?: { chapo: string; corps: string; extrait: string }
+    /** Empreintes au moment de la dernière publication : fiche (pour Claude), contenu publié, médias. */
+    ficheSig?: string; contentSig?: string
     /** Date de la dernière republication après modification à la main. */
     manualAt?: number
     /** État gardé par le programme de rédaction (article WordPress, photos déjà envoyées…), remis dans la fiche à chaque envoi. */

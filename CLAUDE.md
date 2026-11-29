@@ -27,15 +27,18 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   .json schéma `monmontage.article/1` statut `a_rediger` + Google Doc). Rédaction auto : `automation/apps-script/Code.gs` (Apps Script : fiche → Claude Opus 5.5 en JSON imposé → Google Doc
   + brouillon WordPress REST, galerie (photos JPEG 2048 px dans Drive → médiathèque WP, légendes/alt par Claude vision,
   bloc wp:gallery en fin d'article, 1re = featured_media) ; secrets en propriétés du script) appelé par `src/automation/redaction.ts` (URL + clé partagée).
-- Corrections : empreintes `article/signatures.ts` (ExportInfo/YouTubeInfo.signature, redaction.signature) ;
-  `runVideoUpdate` (pipeline.ts) + action Apps Script `maj_video` ; mise à jour WordPress sans changer le statut.
-- Modification à la main : `ui/screens/ArticleEditScreen.tsx` (format texte ↔ HTML : `article/textFormat.ts`), `runRepublish`
-  → action Apps Script `republier` (`processManual_`, sans Claude). Le programme renvoie `article` + `state` (fiche.redaction :
-  wp_post_id, doc_id, wp_media, yt_base_description, article) ; l'appli les garde (`redaction.state`) et les remet dans la
-  fiche (`briefJson`) et dans chaque requête, sinon un renvoi de la fiche les effaçait (article WordPress recréé).
-- Médias après rédaction : `runMediaUpdate` (export/YouTube si besoin → fiche Drive → `republier` avec le texte gardé et
-  `oldVideoId`, ancienne vidéo privée). Empreintes séparées `redaction.textSig` (texte de la fiche → nouvelle rédaction) et
-  `mediaSig` (galerie, crédit, vidéo intégrée). Légendes rattachées aux photos par `fichier_id` (`alignCaptions_`),
-  `captionPhotos_` ne légende que les nouvelles ; `yt_video_id` dans l'état (description d'origine propre à chaque vidéo).
+- Écran Article unique (`ui/screens/ArticleScreen.tsx` + `ArticleActions.tsx`) : fiche → « Publier l'article » (`runPipeline`) ;
+  après publication, l'article est éditable dans le même écran. Champs **communs** fiche/article : subject↔titre,
+  category, keywords↔etiquettes, author↔signature, `GalleryPhoto.caption/alt`↔légendes ; contenu propre :
+  `redaction.content` {chapo, corps (texte simple, `article/textFormat.ts`), extrait}. `applyResult` (pipeline.ts) synchronise
+  la fiche avec l'article renvoyé ; `articleFromBrief` reconstruit l'article envoyé ; `migrateBrief` reprend les anciens.
+- Deux mises à jour : `runRepublish` (action Apps Script `republier`, sans Claude sauf légendes des nouvelles photos ;
+  fiche renvoyée dans Drive seulement si médias changés) et `runPipeline` (relance, Claude réécrit). Vidéo à remplacer
+  (`videoOutdated`) : réexport + YouTube, `oldVideoId` → ancienne privée (`privatizeOldVideo_`). Empreintes
+  `ficheSig` (infos pour Claude), `contentSig` (champs communs + contenu), `mediaSig` (galerie, crédit, vidéo) → `pendingChanges`.
+- Le programme renvoie `article` + `state` (fiche.redaction : wp_post_id, doc_id, wp_media, yt_base_description, yt_video_id,
+  article) ; l'appli les garde (`redaction.state`) et les remet dans la fiche (`briefJson`) et dans chaque requête, sinon un
+  renvoi de la fiche les effaçait (article WordPress recréé). Légendes rattachées aux photos par `fichier_id` (`alignCaptions_`).
+  Action `maj_video` gardée dans Code.gs pour compatibilité (plus utilisée par l'appli).
 - YouTube : Google Identity Services (client OAuth « Application Web », ID collé dans l'appli), envoi reprenable 8 Mo.
 - Vérifier sur navigateur réel (Playwright) : Chromium Linux n'encode pas l'AAC (repli Opus attendu).

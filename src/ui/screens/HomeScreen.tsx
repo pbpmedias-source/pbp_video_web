@@ -5,6 +5,7 @@ import { cardStyleLabel, clipFraming, clipSourceVolume, clipSpeed, editedDuratio
 import { store, useApp } from '../../store/app'
 import { planTimeline } from '../../render/timeline'
 import { briefStatus } from '../../article/brief'
+import { pendingChanges } from './ArticleActions'
 import { BottomSheet, SheetAction, DurationBadge, IconTile, MediaThumbnail, Progress, RenameDialog, TopBar, TypeTag } from '../components/common'
 import { IcAdd, IcDelete, IcDown, IcImage, IcLines, IcMusic, IcTitle, IcTransition, IcUp, IcYouTube } from '../icons'
 import { useUploadState } from '../../youtube/upload'
@@ -100,7 +101,8 @@ export function HomeScreen(p: { onArticle: () => void; onVideo: () => void; onPu
   const [renaming, setRenaming] = useState(false)
   const totalMs = useMemo(() => planTimeline(project).totalMs, [project])
   const a = project.article
-  const articleStatus = a?.redaction ? `Rédigé${a.redaction.wpEditUrl ? ' · brouillon WordPress prêt' : ''}`
+  const ch = a ? pendingChanges(a) : null
+  const articleStatus = a?.redaction ? `Publié${a.redaction.wpEditUrl ? ' dans WordPress' : ''}${ch && (ch.content || ch.media || ch.fiche) ? ' · modifications à republier' : ''}`
     : briefStatus(a) === 'vide' ? 'Fiche à préparer' : (a?.facts.trim() ? 'Fiche prête' : 'Fiche à compléter')
   const pub: string[] = []
   pub.push(project.lastExport ? `vidéo exportée ${relative(project.lastExport.exportedAt)}` : 'vidéo pas encore exportée')
@@ -113,7 +115,7 @@ export function HomeScreen(p: { onArticle: () => void; onVideo: () => void; onPu
         onTitleClick={() => setRenaming(true)} titleLabel="Renommer le projet" />
       <main className="content" style={{ gap: 12, paddingTop: 12 }}>
         <HubButton icon={<IcLines size={24} />} tint="var(--on-accent)" bg="var(--accent)" title="Gestion de l'article"
-          detail={a?.redaction?.title || a?.subject?.trim() || "Sujet, faits, personnes, citations, galerie photo"} status={articleStatus} onClick={p.onArticle} highlight />
+          detail={a?.subject?.trim() || "Fiche, publication et corrections de l'article"} status={articleStatus} onClick={p.onArticle} highlight />
         <HubButton icon={<IcTitle size={24} />} tint="var(--link)" bg="var(--title-bg)" title="Gestion de la vidéo"
           detail={`${formatShort(totalMs)} · ${project.clips.length} élément(s) · ${musicLabel(project.music)}`} status="Génériques, séquences, cartons, musique, transitions" onClick={p.onVideo} />
         <HubButton icon={<IcYouTube size={24} />} tint="#FF8A80" bg="#3A1A1A" title="Gestion de la publication"

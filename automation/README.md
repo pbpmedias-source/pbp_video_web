@@ -71,52 +71,39 @@ Quand le programme évolue (ex. mise à jour automatique de la vidéo YouTube) :
 Le compte Google du programme doit être **celui de la chaîne YouTube** : c'est lui qui modifie le titre et la
 description de la vidéo après la rédaction (titre de l'article, chapô en tête de description).
 
-## Utilisation
-Fiche article d'un projet › complétez au moins le sujet et les faits › choisissez un **profil de rédaction**
-(ou Automatique) › **Publier sur YouTube, puis rédiger l'article** (ou **Rédiger l'article…** si la vidéo est déjà sur YouTube).
+## Utilisation : l'écran Article
+Tout se passe dans **l'écran Article** du projet (accueil du projet › Gestion de l'article).
 
-L'appli enchaîne : export de la vidéo (s'il n'y en a pas) › envoi sur YouTube en **non répertoriée** (si elle n'y est
-pas déjà) › lien YouTube inscrit dans la fiche › fiche dans Drive › rédaction et brouillon WordPress avec la vidéo intégrée ›
+**1. Première publication.** Complétez la fiche (au moins le sujet et les faits), la galerie et le choix de la vidéo,
+puis **Publier l'article** (en bas de l'écran). L'appli enchaîne : export et envoi de la vidéo sur YouTube en non
+répertoriée (s'il y a un montage) › fiche et photos dans Drive › rédaction par Claude › **brouillon WordPress** ›
 vidéo YouTube renommée avec le titre de l'article, chapô en tête de description.
-Le navigateur n'ouvre qu'une fenêtre Google par appui : si YouTube et Drive demandent chacun une autorisation, l'appli
-s'arrête sur **« Autoriser … et continuer »** (un appui) puis reprend où elle en était. Gardez la page ouverte.
-Le résultat affiche les liens **Ouvrir le brouillon WordPress** et **Article (Google Doc)**, et ce qui manquait dans la fiche.
+Le navigateur n'ouvre qu'une fenêtre Google par appui : si une autorisation manque, l'appli s'arrête sur
+**« Autoriser … et continuer »** puis reprend. Gardez la page ouverte.
 
-## Corrections après publication
-L'appli repère les corrections faites depuis la rédaction (fiche) ou depuis la publication YouTube (montage) et
-propose dans **Gestion de la publication** :
-* **Mettre à jour l'article** : nouvelle rédaction à partir de la fiche ; l'article WordPress existant est mis à jour
-  **sans changer son statut** (un brouillon reste un brouillon, un article publié est corrigé en ligne) ;
-* **Mettre à jour la vidéo** : nouvel export, nouvel envoi YouTube (YouTube ne permet pas de remplacer le fichier d'une
-  vidéo), lien remplacé dans l'article sans le réécrire, titre et chapô repris sur la nouvelle vidéo, **ancienne vidéo
-  passée en privée** (réversible dans YouTube Studio).
+**2. Ensuite, le même écran montre l'article publié**, modifiable : titre, chapô, texte, extrait, catégorie, étiquettes,
+signature, légendes des photos. Le titre, la catégorie, les étiquettes, la signature et les légendes sont **communs à
+la fiche et à l'article** : un seul champ, toujours à jour (le projet prend aussi le nom de l'article).
+Mise en forme du texte : ligne vide = nouveau paragraphe, `## ` intertitre, `> ` citation, `- ` liste, `**gras**`,
+`*italique*`, `[texte](https://lien)`.
 
-## Modifier l'article à la main
-Dans **Gestion de la publication › Modifier le texte à la main et republier** : titre, chapô, texte, signature, extrait,
-catégorie, étiquettes et légendes des photos. Mise en forme simple dans le texte : ligne vide = nouveau paragraphe,
-`## ` intertitre, `> ` citation, `- ` liste, `**gras**`, `*italique*`, `[texte](https://lien)`.
-**Republier** met à jour l'article WordPress (sans changer son statut), le Google Doc, le titre et la description de la
-vidéo YouTube, **sans nouvelle rédaction par Claude** (rien n'est facturé sur l'API).
-* Les retouches faites directement dans WordPress sont remplacées par la version de l'appli : corrigez dans l'un ou dans
-  l'autre, pas dans les deux.
-* « Mettre à jour l'article » (nouvelle rédaction à partir de la fiche) remplace les corrections à la main.
-* Un article rédigé avant cette version du programme doit être rédigé une fois de plus pour devenir modifiable.
+**3. Deux façons de mettre à jour** (l'appli indique ce qui n'est pas encore publié) :
+* **Republier mes modifications** : texte corrigé à la main, champs communs, photos ajoutées / retirées / réordonnées,
+  crédit photo, vidéo ajoutée, retirée ou montage corrigé. **Sans nouvelle rédaction** : Claude n'écrit que les légendes
+  des nouvelles photos. Une vidéo corrigée est réexportée et envoyée sur YouTube (YouTube ne permet pas de remplacer le
+  fichier), l'ancienne passe en **privée** (réversible dans YouTube Studio).
+* **Relancer la rédaction par Claude** : après une modification des informations pour Claude (faits, personnes,
+  citations, consignes…). Le texte est **réécrit** (l'appli demande confirmation si vous l'aviez corrigé à la main) ;
+  photos et vidéo sont mises à jour au passage.
 
-## Changer les photos ou la vidéo sans réécrire le texte
-Ajoutez, retirez ou réordonnez les photos (Gestion de l'article › Galerie photo), changez le crédit photo, modifiez le
-montage (Gestion de la vidéo) ou activez/désactivez l'intégration de la vidéo, puis, dans Gestion de la publication :
-**Mettre à jour photos et vidéo (texte conservé)**. L'appli :
-1. réexporte et envoie la vidéo sur YouTube si le montage a changé (ou s'il n'y était pas encore) ;
-2. envoie la fiche et les photos dans Drive ;
-3. republie l'article avec **le même texte** (corrections à la main comprises), la galerie et la vidéo actuelles.
-Chaque photo garde sa légende ; Claude ne rédige que les légendes des **nouvelles** photos (appel court, quelques
-centimes au plus). Une vidéo remplacée passe en **privée** sur YouTube.
-Si vous changez aussi des informations de la fiche (faits, personnes…), « Mettre à jour l'article » reste nécessaire
-pour que Claude les prenne en compte (le texte est alors réécrit).
+Dans les deux cas, l'article WordPress existant est mis à jour **sans changer son statut** (un brouillon reste un
+brouillon, un article en ligne est corrigé en ligne), ainsi que le Google Doc et la vidéo YouTube. Les retouches faites
+directement dans WordPress sont remplacées : corrigez dans l'appli.
+Un article publié avec une version ancienne de l'appli doit être rédigé une fois de plus pour devenir modifiable.
 
-L'appli garde aussi les informations de suivi renvoyées par le programme (numéro de l'article WordPress, photos déjà
-envoyées, description YouTube d'origine) et les remet dans la fiche à chaque envoi : une mise à jour corrige toujours le
-même article au lieu d'en créer un nouveau.
+L'appli garde les informations de suivi renvoyées par le programme (numéro de l'article WordPress, photos déjà envoyées,
+description YouTube d'origine) et les remet dans la fiche à chaque envoi : une mise à jour corrige toujours le même
+article au lieu d'en créer un nouveau.
 
 ## Modifier la ligne éditoriale
 Les instructions de rédaction sont en haut de `Code.gs` (`SYSTEM_PROMPT`) : ton, profils, structure, mention IA.

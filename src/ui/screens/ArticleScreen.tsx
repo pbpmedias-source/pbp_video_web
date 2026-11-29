@@ -1,8 +1,13 @@
-// Gestion de l'article d'un projet : fiche d'informations pour l'article du site, pré-remplie avec le montage,
-// envoyée dans Google Drive (JSON pour la rédaction automatique + Google Doc lisible) ou copiée pour une IA.
+// Écran Article d'un projet : un seul écran pour la première publication et les corrections.
+//  - avant publication : la fiche (pré-remplie avec le montage) puis « Publier l'article » ;
+//  - après : l'article publié (titre, chapô, texte, extrait, champs communs avec la fiche, légendes des photos),
+//    « Republier mes modifications » (sans nouvelle rédaction) ou « Relancer la rédaction » (Claude réécrit).
+import type { ReactNode } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import type { ArticleBrief, BriefPerson, BriefQuote, GalleryPhoto } from '../../article/brief'
-import { WRITER_PROFILES, ARTICLE_FORMATS, ARTICLE_LENGTHS, MAX_GALLERY, missingFields, prefillBrief, refreshBrief } from '../../article/brief'
+import { WRITER_PROFILES, ARTICLE_FORMATS, ARTICLE_LENGTHS, MAX_GALLERY, prefillBrief, refreshBrief } from '../../article/brief'
+import { migrateBrief } from '../../article/pipeline'
+import { ArticleActions, PublishedStatus } from './ArticleActions'
 import { isCarton, isVideo, nextId } from '../../model/model'
 import { store, useApp } from '../../store/app'
 import { importGalleryFiles, missingPublishedPhotos, recoverPublishedPhotos } from '../../article/send'
@@ -14,11 +19,12 @@ import { IcAdd, IcCheck, IcClose, IcDelete, IcImage, IcLines, IcStar } from '../
 /** Sur Android, la galerie peut transmettre des fichiers que Chrome refuse de lire : on propose aussi « Fichiers ». */
 const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
 
-export function ArticleScreen({ onBack, onPublish }: { onBack: () => void; onPublish: () => void }) {
+export function ArticleScreen({ onBack }: { onBack: () => void }) {
   const project = useApp(s => s.project)
-  // Première ouverture : fiche pré-remplie ; ensuite, on complète avec les nouveautés du montage.
+  // Première ouverture : fiche pré-remplie ; ensuite, on complète avec les nouveautés du montage
+  // (et on reprend le texte des articles publiés avec une version précédente).
   useEffect(() => {
-    store.setArticle(project.article ? refreshBrief(project.article, project) : prefillBrief(project))
+    store.setArticle(migrateBrief(project.article ? refreshBrief(project.article, project) : prefillBrief(project)))
     void prepareAuth()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -26,19 +32,45 @@ export function ArticleScreen({ onBack, onPublish }: { onBack: () => void; onPub
   const [showMissing, setShowMissing] = useState(false)
   if (!b) return null
   const set = (patch: Partial<ArticleBrief>) => store.setArticle({ ...b, ...patch })
-  const missing = missingFields(b)
+  const r = b.redaction
+  const content = r?.content
+  const setContent = (patch: Partial<NonNullable<typeof content>>) => r && content && store.setArticle({ ...b, redaction: { ...r, content: { ...content, ...patch } } })
+  const actions = <ArticleActions brief={b} onInvalid={() => setShowMissing(true)} />
 
   return (
     <div className="screen">
-      <TopBar wide title="Gestion de l'article" subtitle="Informations pour l'article du site, rédigé par l'IA" onBack={onBack} />
+      <TopBar wide title="Article" subtitle={r ? 'Publié · modifiez puis republiez' : "Fiche pour l'article du site, rédigé par Claude"} onBack={onBack} />
       <main className="content wide">
         <div className="split">
           <section className="col" style={{ gap: 12 }}>
-            <p className="body-sm muted" style={{ margin: 0 }}>
-              Pré-remplie avec le montage (générique, légendes, citations, vidéo YouTube). L'IA n'utilise que ce qui est écrit ici : soyez précis sur les faits, les noms et les chiffres.
-            </p>
-            <h2 className="title-md">L'essentiel</h2>
-            <TextInput label="Sujet (titre provisoire) *" value={b.subject} invalid={showMissing && !b.subject.trim()} onChange={v => set({ subject: v })} />
+            {r && <PublishedStatus brief={b} />}
+            {r && actions}
+
+            <h2 className="title-md" style={{ marginTop: r ? 8 : 0 }}>{r ? "L'article" : "L'essentiel"}</h2>
+            {r
+              ? <p className="body-sm muted" style={{ margin: 0 }}>Titre, catégorie, étiquettes, signature et légendes des photos sont communs à la fiche et à l'article publié.</p>
+              : <p className="body-sm muted" style={{ margin: 0 }}>Pré-remplie avec le montage (générique, légendes, citations). Claude n'utilise que ce qui est écrit ici : soyez précis sur les faits, les noms et les chiffres.</p>}
+            <TextInput label={r ? 'Titre *' : 'Sujet (titre provisoire) *'} value={b.subject} invalid={showMissing && !b.subject.trim()} onChange={v => set({ subject: v })} />
+            {content && (
+              <>
+                <TextArea label="Chapô (en gras en tête d'article, et en description YouTube)" rows={3} value={content.chapo} onChange={v => setContent({ chapo: v })} />
+                <TextArea label="Texte de l'article" rows={16} value={content.corps} onChange={v => setContent({ corps: v })}
+                  helper={<>Ligne vide = nouveau paragraphe · <b>## </b>intertitre · <b>&gt; </b>citation · <b>- </b>liste · <b>**gras**</b> · <b>*italique*</b> · [texte](https://lien)</>} />
+                <TextArea label="Extrait (résumé affiché dans les listes d'articles)" rows={2} value={content.extrait} onChange={v => setContent({ extrait: v })} />
+              </>
+            )}
+            <div className="grid-2" style={{ gap: 8 }}>
+              <TextInput label="Catégorie WordPress" value={b.category} onChange={v => set({ category: v })} />
+              <TextInput label="Signature" value={b.author} onChange={v => set({ author: v })} />
+            </div>
+            <TextInput label="Étiquettes (séparées par des virgules)" value={b.keywords} onChange={v => set({ keywords: v })} />
+            <GallerySection brief={b} onChange={set} />
+            <VideoChoice brief={b} onChange={set} />
+          </section>
+
+          <section className="col" style={{ gap: 12 }}>
+            <h2 className="title-md">{r ? 'Informations pour Claude' : 'Les faits'}</h2>
+            {r && <p className="body-sm muted" style={{ margin: 0 }}>Utilisées quand Claude rédige. Après une modification, « Relancer la rédaction » réécrit l'article.</p>}
             <TextInput label="Angle : le message principal de l'article" value={b.angle} onChange={v => set({ angle: v })} />
             <TextArea label="Faits essentiels * (qui, quoi, quand, où, pourquoi, comment)" rows={6} value={b.facts} invalid={showMissing && !b.facts.trim()} onChange={v => set({ facts: v })}
               helper="Une information par ligne suffit, inutile de rédiger." />
@@ -47,24 +79,19 @@ export function ArticleScreen({ onBack, onPublish }: { onBack: () => void; onPub
               <TextInput label="Lieu" value={b.place} onChange={v => set({ place: v })} />
             </div>
 
-            <h2 className="title-md" style={{ marginTop: 8 }}>Personnes</h2>
+            <h3 className="title-sm" style={{ marginTop: 8 }}>Personnes</h3>
             {b.people.map(x => <PersonCard key={x.id} person={x} onChange={u => set({ people: b.people.map(p => (p.id === u.id ? u : p)) })} onDelete={() => set({ people: b.people.filter(p => p.id !== x.id) })} />)}
             <button className="btn-outline block" style={{ height: 44 }} onClick={() => set({ people: [...b.people, { id: nextId(), name: '', role: '', says: '' }] })}><IcAdd size={18} /> Ajouter une personne</button>
 
-            <h2 className="title-md" style={{ marginTop: 8 }}>Citations exactes</h2>
+            <h3 className="title-sm" style={{ marginTop: 8 }}>Citations exactes</h3>
             {b.quotes.length === 0 && <p className="body-sm muted" style={{ margin: 0 }}>Les cartons « citation » du montage apparaissent ici automatiquement.</p>}
             {b.quotes.map(x => <QuoteCard key={x.id} quote={x} onChange={u => set({ quotes: b.quotes.map(q => (q.id === u.id ? u : q)) })} onDelete={() => set({ quotes: b.quotes.filter(q => q.id !== x.id) })} />)}
             <button className="btn-outline block" style={{ height: 44 }} onClick={() => set({ quotes: [...b.quotes, { id: nextId(), text: '', author: '' }] })}><IcAdd size={18} /> Ajouter une citation</button>
 
-            <h2 className="title-md" style={{ marginTop: 8 }}>Pour aller plus loin</h2>
             <TextArea label="Contexte, historique, chiffres" rows={4} value={b.context} onChange={v => set({ context: v })} />
             <TextArea label="Sources et liens (un par ligne)" rows={3} value={b.sources} onChange={v => set({ sources: v })} />
 
-            <GallerySection brief={b} onChange={set} />
-          </section>
-
-          <section className="col sticky" style={{ gap: 12 }}>
-            <h2 className="title-md">Pour la rédaction</h2>
+            <h3 className="title-sm" style={{ marginTop: 8 }}>Consignes de rédaction</h3>
             <Field label="Format de l'article" id="art-format">
               <select id="art-format" className="select" value={b.format} onChange={e => set({ format: e.target.value as ArticleBrief['format'] })}>
                 {ARTICLE_FORMATS.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
@@ -73,15 +100,6 @@ export function ArticleScreen({ onBack, onPublish }: { onBack: () => void; onPub
             <div className="chips" role="radiogroup" aria-label="Longueur">
               {ARTICLE_LENGTHS.map(l => <button key={l.id} role="radio" aria-checked={b.length === l.id} className={`chip${b.length === l.id ? ' sel' : ''}`} onClick={() => set({ length: l.id })}>{l.label}</button>)}
             </div>
-            <div className="grid-2" style={{ gap: 8 }}>
-              <TextInput label="Catégorie WordPress" value={b.category} onChange={v => set({ category: v })} />
-              <TextInput label="Signature" value={b.author} onChange={v => set({ author: v })} />
-            </div>
-            <TextInput label="Étiquettes (séparées par des virgules)" value={b.keywords} onChange={v => set({ keywords: v })} />
-            <VideoChoice brief={b} onChange={set} />
-            <TextArea label="Consignes pour l'IA (facultatif)" rows={3} value={b.instructions} onChange={v => set({ instructions: v })}
-              helper="Ex. : ton chaleureux, mettre en avant l'association, finir par les horaires d'ouverture." />
-
             <span className="field-label">Profil de rédaction</span>
             <div className="chips" role="radiogroup" aria-label="Profil de rédaction">
               {WRITER_PROFILES.map(w => (
@@ -90,12 +108,10 @@ export function ArticleScreen({ onBack, onPublish }: { onBack: () => void; onPub
               ))}
             </div>
             <span className="body-sm muted">{WRITER_PROFILES.find(w => w.id === (b.writer ?? 'auto'))!.description}.</span>
+            <TextArea label="Consignes pour Claude (facultatif)" rows={3} value={b.instructions} onChange={v => set({ instructions: v })}
+              helper="Ex. : ton chaleureux, mettre en avant l'association, finir par les horaires d'ouverture." />
 
-            {missing.length > 0 && <span className="body-sm muted">À compléter avant la rédaction : {missing.join(' et ')}.</span>}
-            <button className="btn lg block" onClick={() => { setShowMissing(true); onPublish() }}>Passer à la publication</button>
-            <p className="body-sm muted" style={{ margin: 0 }}>
-              Gestion de la publication : vidéo sur YouTube, fiche dans Google Drive, rédaction par Claude et brouillon WordPress. La fiche est enregistrée automatiquement.
-            </p>
+            {!r && actions}
           </section>
         </div>
       </main>
@@ -112,7 +128,7 @@ function TextInput({ label, value, onChange, invalid }: { label: string; value: 
   )
 }
 
-function TextArea({ label, value, onChange, rows, helper, invalid }: { label: string; value: string; onChange: (v: string) => void; rows: number; helper?: string; invalid?: boolean }) {
+function TextArea({ label, value, onChange, rows, helper, invalid }: { label: string; value: string; onChange: (v: string) => void; rows: number; helper?: ReactNode; invalid?: boolean }) {
   const id = `a-${label.replace(/\W+/g, '-').slice(0, 30)}`
   return (
     <Field label={label} id={id} helper={helper}>
@@ -221,6 +237,22 @@ function GallerySection({ brief, onChange }: { brief: ArticleBrief; onChange: (p
                 <button className="icon-btn sm muted" disabled={i === 0} aria-label="Avant" onClick={() => move(i, -1)}>‹</button>
                 <span className="label-sm muted">{i + 1}</span>
                 <button className="icon-btn sm muted" disabled={i === gallery.length - 1} aria-label="Après" onClick={() => move(i, 1)}>›</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {brief.redaction?.content && gallery.length > 0 && (
+        <div className="col" style={{ gap: 8 }}>
+          <span className="field-label">Légendes (rédigées par Claude ; vides pour une nouvelle photo, Claude les écrira à la republication)</span>
+          {gallery.map((g, i) => (
+            <div key={g.id} className="card row" style={{ gap: 10, alignItems: 'flex-start', padding: 10 }}>
+              <MediaThumbnail mediaId={g.mediaId} isVideo={false} width={64} height={64} />
+              <div className="col grow" style={{ gap: 6 }}>
+                <input className="input" aria-label={`Légende de la photo ${i + 1}`} placeholder={`Légende de la photo ${i + 1}`} value={g.caption ?? ''}
+                  onChange={e => setGallery(gallery.map(x => (x.id === g.id ? { ...x, caption: e.target.value } : x)))} />
+                <input className="input" aria-label={`Description de la photo ${i + 1} pour les malvoyants`} placeholder="Description pour les malvoyants (texte alternatif)" value={g.alt ?? ''}
+                  onChange={e => setGallery(gallery.map(x => (x.id === g.id ? { ...x, alt: e.target.value } : x)))} />
               </div>
             </div>
           ))}
