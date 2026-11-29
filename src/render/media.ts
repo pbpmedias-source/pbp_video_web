@@ -227,6 +227,16 @@ function loadImgElement(blob: Blob): Promise<HTMLImageElement> {
 }
 const revokeImg = (img: HTMLImageElement) => URL.revokeObjectURL(img.src)
 
+/** Photo réduite pour le web (côté le plus long ≤ maxSide), en JPEG : pour la galerie de l'article. */
+export async function toWebJpeg(blob: Blob, maxSide = 2048, quality = 0.85): Promise<Blob> {
+  const bmp = await decodeImage(blob, maxSide, maxSide)
+  const c = document.createElement('canvas')
+  c.width = bmp.width; c.height = bmp.height
+  c.getContext('2d')!.drawImage(bmp, 0, 0)
+  bmp.close()
+  return new Promise((resolve, reject) => c.toBlob(b => (b ? resolve(b) : reject(new Error('Conversion JPEG impossible'))), 'image/jpeg', quality))
+}
+
 export async function loadImageUrl(url: string): Promise<ImageBitmap> {
   const r = await fetch(url)
   if (!r.ok) throw new Error(`Image introuvable : ${url}`)

@@ -5,7 +5,9 @@ Depuis l'appli, le bouton **« Rédiger l'article et créer le brouillon WordPre
 1. envoie (ou met à jour) la fiche dans Google Drive ;
 2. demande l'article à **Claude** (profil PBP Actu, PBP Terrain ou PBP Agenda) ;
 3. écrit l'article en **Google Doc** à côté de la fiche (avec les éléments utiles à la relecture) ;
-4. crée le **brouillon dans WordPress** (titre, chapô, vidéo YouTube intégrée, corps, catégorie, étiquettes, extrait) ;
+4. crée le **brouillon dans WordPress** (titre, chapô, vidéo YouTube intégrée, corps, catégorie, étiquettes, extrait),
+   avec la **galerie photo** en fin d'article s'il y en a une : photos envoyées dans la médiathèque, légendes et textes
+   alternatifs rédigés par Claude d'après les photos, première photo en **image à la une** ;
 5. passe la fiche au statut `brouillon_wordpress`.
 
 Rien n'est publié automatiquement : l'article reste en brouillon jusqu'à votre relecture dans WordPress.

@@ -5,7 +5,8 @@
  *   1. lit la fiche .json dans Google Drive (dossier « Mon Montage – Articles ») ;
  *   2. demande l'article à Claude (API Anthropic), selon le profil de rédaction ;
  *   3. écrit l'article en Google Doc à côté de la fiche ;
- *   4. crée (ou met à jour) le brouillon dans WordPress, avec la vidéo YouTube intégrée ;
+ *   4. crée (ou met à jour) le brouillon dans WordPress, avec la vidéo YouTube intégrée et, s'il y en a, la galerie
+ *      photo en fin d'article (photos envoyées dans la médiathèque, légendes rédigées par Claude, 1re = image à la une) ;
  *   5. met à jour la vidéo YouTube : titre = titre de l'article, description = chapô (puis l'ancienne description) ;
  *   6. met à jour la fiche (statut « brouillon_wordpress », liens).
  *
@@ -53,12 +54,22 @@ FORME
 - « signature » : le nom du profil utilisé.
 - « extrait » : résumé de 155 caractères maximum pour le référencement.
 - « categorie » et « etiquettes » : ceux de la fiche (champ wordpress) s'ils existent, sinon propose-les (3 à 6 étiquettes).
-- « infos_non_utilisees » : les éléments de la fiche que tu n'as pas pu intégrer (peut être vide).`
+- « infos_non_utilisees » : les éléments de la fiche que tu n'as pas pu intégrer (peut être vide).
+
+GALERIE PHOTO
+Si des photos sont jointes (« Photo 1 », « Photo 2 »…, dans l'ordre de la galerie), remplis « galerie » avec un élément
+par photo, dans le même ordre :
+- « legende » : une phrase courte (15 mots maximum) qui relie la photo au sujet de l'article ;
+- « texte_alternatif » : description factuelle de ce que montre l'image, pour les personnes aveugles (125 caractères maximum).
+Ne nomme jamais une personne d'après son apparence : tu ne peux pas la reconnaître. Reprends un nom de la fiche seulement
+si la photo est sans ambiguïté liée à cette personne (ex. une seule personne interviewée et la photo la montre en
+situation d'interview) ; sinon décris (« une bénévole », « des visiteurs »). N'invente aucun fait à partir des photos.
+S'il n'y a pas de photo, « galerie » est une liste vide.`
 
 const ARTICLE_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['titre', 'variantes_titre', 'chapo', 'corps_html', 'signature', 'extrait', 'categorie', 'etiquettes', 'profil', 'infos_manquantes', 'infos_non_utilisees'],
+  required: ['titre', 'variantes_titre', 'chapo', 'corps_html', 'signature', 'extrait', 'categorie', 'etiquettes', 'profil', 'infos_manquantes', 'infos_non_utilisees', 'galerie'],
   properties: {
     titre: { type: 'string' },
     variantes_titre: { type: 'array', items: { type: 'string' } },
@@ -71,6 +82,13 @@ const ARTICLE_SCHEMA = {
     profil: { type: 'string', enum: ['PBP Actu', 'PBP Terrain', 'PBP Agenda'] },
     infos_manquantes: { type: 'array', items: { type: 'string' } },
     infos_non_utilisees: { type: 'array', items: { type: 'string' } },
+    galerie: {
+      type: 'array',
+      items: {
+        type: 'object', additionalProperties: false, required: ['legende', 'texte_alternatif'],
+        properties: { legende: { type: 'string' }, texte_alternatif: { type: 'string' } },
+      },
+    },
   },
 }
 
@@ -125,20 +143,32 @@ function processFiche_(jsonId) {
   const fiche = JSON.parse(file.getBlob().getDataAsString('UTF-8'))
   if (fiche.schema !== 'monmontage.article/1') throw new Error("Ce fichier n'est pas une fiche Mon Montage.")
 
-  const article = writeArticle_(fiche)
-  const html = articleHtml_(article, fiche)
+  // Photos de la galerie (fichiers JPEG déjà réduits par l'appli, dans le dossier de la fiche).
+  const photos = (fiche.galerie || []).map(function (g) {
+    return { driveId: g.fichier_id, name: g.nom, blob: DriveApp.getFileById(g.fichier_id).getBlob() }
+  })
+  const article = writeArticle_(fiche, photos)
   const previous = fiche.redaction || {}
+
+  // Galerie dans la médiathèque WordPress (réutilise les photos déjà envoyées lors d'une rédaction précédente).
+  let media = []
+  let mediaError = null
+  if (photos.length && PROPS.getProperty('WP_URL')) {
+    try { media = uploadGallery_(photos, article.galerie || [], previous.wp_media || {}, fiche.credit_photo) } catch (err) { mediaError = String(err.message || err) }
+  }
+  const html = articleHtml_(article, fiche, media)
 
   // Google Doc de l'article, à côté de la fiche.
   const parent = file.getParents().hasNext() ? file.getParents().next() : DriveApp.getRootFolder()
   const docName = file.getName().replace(/\.json$/, '') + ' – article'
-  const docId = upsertDoc_(previous.doc_id, docName, docHtml_(article, html), parent.getId())
+  const docId = upsertDoc_(previous.doc_id, docName, docHtml_(article, html, photos), parent.getId())
 
   // Brouillon WordPress (si configuré).
   let wp = null
   let wpError = null
   if (PROPS.getProperty('WP_URL')) {
-    try { wp = upsertWordPressDraft_(previous.wp_post_id, article, html) } catch (err) { wpError = String(err.message || err) }
+    try { wp = upsertWordPressDraft_(previous.wp_post_id, article, html, media.length ? media[0].id : null) } catch (err) { wpError = String(err.message || err) }
+    if (mediaError) wpError = (wpError ? wpError + ' ; ' : '') + 'galerie : ' + mediaError
   }
 
   // Vidéo YouTube : titre de l'article et chapô en description (service avancé « YouTube Data API »).
@@ -162,6 +192,8 @@ function processFiche_(jsonId) {
     wp_edit_url: wp ? wp.editUrl : (previous.wp_edit_url || null),
     // Description YouTube d'origine (chapitres, crédits), gardée pour ne pas empiler les chapôs à chaque rédaction.
     yt_base_description: ytBase,
+    // Photos déjà dans la médiathèque WordPress (identifiant Drive → identifiant WordPress).
+    wp_media: media.reduce(function (m, x) { m[x.driveId] = x.id; return m }, previous.wp_media || {}),
   }
   file.setContent(JSON.stringify(fiche, null, 2))
 
@@ -176,6 +208,7 @@ function processFiche_(jsonId) {
     missing: article.infos_manquantes,
     unused: article.infos_non_utilisees,
     chapo: article.chapo,
+    galleryCount: media.length,
     ytUpdated: ytUpdated,
     ytError: ytError,
   }
@@ -185,7 +218,7 @@ function processFiche_(jsonId) {
 // Claude (API Anthropic, appel HTTP direct : pas de SDK dans Apps Script)
 // ---------------------------------------------------------------------------------------------
 
-function writeArticle_(fiche) {
+function writeArticle_(fiche, photos) {
   const key = PROPS.getProperty('ANTHROPIC_API_KEY')
   if (!key) throw new Error('Clé ANTHROPIC_API_KEY absente des propriétés du script.')
   const body = {
@@ -196,7 +229,7 @@ function writeArticle_(fiche) {
     output_config: { effort: PROPS.getProperty('EFFORT') || 'medium', format: { type: 'json_schema', schema: ARTICLE_SCHEMA } },
     // Si le modèle décline la demande, l'API la confie à un modèle de secours (activé par défaut).
     fallbacks: 'default',
-    messages: [{ role: 'user', content: 'Voici la fiche. Rédige l\'article.\n\n' + JSON.stringify(fiche, null, 2) }],
+    messages: [{ role: 'user', content: userContent_(fiche, photos || []) }],
   }
   const options = {
     method: 'post',
@@ -231,6 +264,18 @@ function writeArticle_(fiche) {
   return JSON.parse(text)
 }
 
+/** Message pour Claude : les photos de la galerie (numérotées), puis la fiche. */
+function userContent_(fiche, photos) {
+  const content = []
+  photos.forEach(function (p, i) {
+    content.push({ type: 'text', text: 'Photo ' + (i + 1) + ' (' + p.name + ') :' })
+    content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: Utilities.base64Encode(p.blob.getBytes()) } })
+  })
+  content.push({ type: 'text', text: 'Voici la fiche' + (photos.length ? ' (les ' + photos.length + ' photos ci-dessus forment la galerie, dans l\'ordre)' : '') +
+    '. Rédige l\'article.\n\n' + JSON.stringify(fiche, null, 2) })
+  return content
+}
+
 // ---------------------------------------------------------------------------------------------
 // Mise en forme
 // ---------------------------------------------------------------------------------------------
@@ -240,7 +285,7 @@ function esc_(s) {
 }
 
 /** Contenu WordPress : chapô, vidéo YouTube (bloc d'intégration), corps, signature, mention IA. */
-function articleHtml_(a, fiche) {
+function articleHtml_(a, fiche, media) {
   const parts = ['<p><strong>' + esc_(a.chapo) + '</strong></p>']
   const url = fiche.video && fiche.video.url
   if (url) {
@@ -250,13 +295,14 @@ function articleHtml_(a, fiche) {
       url + '\n</div></figure><!-- /wp:embed -->')
   }
   parts.push(a.corps_html)
+  if (media && media.length) parts.push(galleryBlock_(media, fiche.credit_photo))
   parts.push('<p><em>' + esc_(a.signature) + '</em></p>')
   parts.push('<p><small>' + esc_(AI_NOTICE) + '</small></p>')
   return parts.join('\n\n')
 }
 
 /** Version Google Doc : article + éléments utiles à la relecture. */
-function docHtml_(a, html) {
+function docHtml_(a, html, photos) {
   const list = function (title, items) {
     return items && items.length ? '<h3>' + title + '</h3><ul>' + items.map(function (i) { return '<li>' + esc_(i) + '</li>' }).join('') + '</ul>' : ''
   }
@@ -269,6 +315,9 @@ function docHtml_(a, html) {
     list('Autres titres possibles', a.variantes_titre) +
     list('Informations manquantes', a.infos_manquantes) +
     list('Informations de la fiche non utilisées', a.infos_non_utilisees) +
+    list('Galerie : légendes (texte alternatif)', (a.galerie || []).map(function (g, i) {
+      return 'Photo ' + (i + 1) + (photos && photos[i] ? ' (' + photos[i].name + ')' : '') + ' : ' + g.legende + ' — ' + g.texte_alternatif
+    })) +
     '</body></html>'
 }
 
@@ -333,10 +382,11 @@ function termId_(taxonomy, name) {
   try { return wp_('/' + taxonomy, 'post', { name: name }).id } catch (err) { return null } // droits insuffisants : on ignore
 }
 
-function upsertWordPressDraft_(existingId, a, html) {
+function upsertWordPressDraft_(existingId, a, html, featuredId) {
   const categories = a.categorie ? [termId_('categories', a.categorie)].filter(Boolean) : []
   const tags = (a.etiquettes || []).map(function (t) { return termId_('tags', t) }).filter(Boolean)
   const post = { title: a.titre, content: html, excerpt: a.extrait, status: 'draft', categories: categories, tags: tags }
+  if (featuredId) post.featured_media = featuredId // première photo de la galerie = image à la une
   let res = null
   if (existingId) {
     // Nouvelle rédaction de la même fiche : on remplace le brouillon existant (s'il est toujours en brouillon).
@@ -348,6 +398,51 @@ function upsertWordPressDraft_(existingId, a, html) {
   if (!res) res = wp_('/posts', 'post', post)
   const base = PROPS.getProperty('WP_URL').replace(/\/+$/, '')
   return { id: res.id, editUrl: base + '/wp-admin/post.php?post=' + res.id + '&action=edit' }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Galerie photo : médiathèque WordPress et bloc « Galerie »
+// ---------------------------------------------------------------------------------------------
+
+/** Envoie (ou réutilise) chaque photo dans la médiathèque, avec sa légende et son texte alternatif. */
+function uploadGallery_(photos, captions, known, credit) {
+  const base = PROPS.getProperty('WP_URL').replace(/\/+$/, '')
+  const auth = 'Basic ' + Utilities.base64Encode(PROPS.getProperty('WP_USER') + ':' + PROPS.getProperty('WP_APP_PASSWORD').replace(/\s+/g, ''))
+  return photos.map(function (p, i) {
+    const cap = captions[i] || { legende: '', texte_alternatif: '' }
+    let item = null
+    if (known[p.driveId]) {
+      try { item = wp_('/media/' + known[p.driveId] + '?context=edit') } catch (err) { item = null } // supprimée de la médiathèque
+    }
+    if (!item) {
+      const filename = (p.name || ('photo-' + (i + 1))).replace(/[^\w.-]+/g, '-').replace(/\.(heic|heif|png|webp)$/i, '').replace(/(\.jpe?g)?$/i, '.jpg')
+      const res = UrlFetchApp.fetch(base + '/wp-json/wp/v2/media', {
+        method: 'post',
+        contentType: 'image/jpeg',
+        headers: { Authorization: auth, 'Content-Disposition': 'attachment; filename="' + filename + '"' },
+        payload: p.blob.getBytes(),
+        muteHttpExceptions: true,
+      })
+      if (res.getResponseCode() >= 300) throw new Error('envoi de la photo ' + (i + 1) + ' refusé (' + res.getResponseCode() + ') : ' + res.getContentText().slice(0, 150))
+      item = JSON.parse(res.getContentText())
+    }
+    item = wp_('/media/' + item.id, 'post', { alt_text: cap.texte_alternatif, caption: cap.legende, title: cap.legende || 'Photo ' + (i + 1) })
+    const sizes = (item.media_details && item.media_details.sizes) || {}
+    const url = (sizes.large && sizes.large.source_url) || item.source_url
+    return { id: item.id, url: url, alt: cap.texte_alternatif, caption: cap.legende, driveId: p.driveId }
+  })
+}
+
+/** Bloc Galerie (éditeur de blocs WordPress), suivi du crédit photo. */
+function galleryBlock_(media, credit) {
+  const attr = function (s) { return esc_(s).replace(/"/g, '&quot;') }
+  const images = media.map(function (m) {
+    return '<!-- wp:image {"id":' + m.id + ',"sizeSlug":"large","linkDestination":"none"} -->\n' +
+      '<figure class="wp-block-image size-large"><img src="' + attr(m.url) + '" alt="' + attr(m.alt) + '" class="wp-image-' + m.id + '"/>' +
+      (m.caption ? '<figcaption class="wp-element-caption">' + esc_(m.caption) + '</figcaption>' : '') + '</figure>\n<!-- /wp:image -->'
+  }).join('\n\n')
+  return '<h2>En images</h2>\n\n<!-- wp:gallery {"linkTo":"none"} -->\n<figure class="wp-block-gallery has-nested-images columns-default is-cropped">\n' +
+    images + '\n</figure>\n<!-- /wp:gallery -->' + (credit ? '\n\n<p><small>' + esc_(credit) + '</small></p>' : '')
 }
 
 // ---------------------------------------------------------------------------------------------

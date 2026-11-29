@@ -55,11 +55,12 @@ async function call(url: string, init: RequestInit = {}): Promise<any> {
 }
 
 /** Corps « multipart/related » : métadonnées JSON + contenu. */
-function multipart(metadata: object, content: string, contentType: string): { body: Blob; type: string } {
+function multipart(metadata: object, content: string | Blob, contentType: string): { body: Blob; type: string } {
   const boundary = `mm${Math.random().toString(36).slice(2)}`
+  const charset = typeof content === 'string' ? '; charset=UTF-8' : '' // les images sont envoyées telles quelles
   const body = new Blob([
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n`,
-    `--${boundary}\r\nContent-Type: ${contentType}; charset=UTF-8\r\n\r\n`, content, `\r\n--${boundary}--`,
+    `--${boundary}\r\nContent-Type: ${contentType}${charset}\r\n\r\n`, content, `\r\n--${boundary}--`,
   ])
   return { body, type: `multipart/related; boundary=${boundary}` }
 }
@@ -108,6 +109,22 @@ export async function sendBriefToDrive(name: string, json: object, html: string,
   const docId = await upsert(previous?.docId, { name, mimeType: 'application/vnd.google-apps.document', description: 'Fiche article Mon Montage (version lisible)', ...props },
     html, 'text/html', folderId)
   return { jsonId, docId, folderId, sentAt: Date.now() }
+}
+
+/**
+ * Photo de la galerie dans le dossier des fiches : réutilise le fichier déjà envoyé s'il existe encore,
+ * sinon envoie l'image (JPEG réduit pour le web) et renvoie son identifiant Drive.
+ */
+export async function ensureGalleryPhoto(existingId: string | undefined, name: string, getJpeg: () => Promise<Blob>): Promise<string> {
+  if (existingId) {
+    try {
+      const f = await call(`${API}/${existingId}?fields=id,trashed`)
+      if (f && !f.trashed) return existingId
+    } catch (e) { if (!(e instanceof DriveError) || e.status !== 404) throw e }
+  }
+  const folderId = await articlesFolder()
+  const { body, type } = multipart({ name, mimeType: 'image/jpeg', parents: [folderId], description: 'Photo de galerie Mon Montage' }, await getJpeg(), 'image/jpeg')
+  return (await call(`${UPLOAD}?uploadType=multipart&fields=id`, { method: 'POST', headers: { 'Content-Type': type }, body })).id
 }
 
 export const folderUrl = (id: string) => `https://drive.google.com/drive/folders/${id}`

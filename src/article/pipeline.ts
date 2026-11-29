@@ -8,12 +8,12 @@
 // là où elle en était (les étapes déjà faites sont sautées).
 
 import type { ArticleBrief } from './brief'
-import { briefFileName, briefHtml, briefJson, briefMarkdown } from './brief'
 import { store } from '../store/app'
 import { buildDescription } from '../youtube/description'
 import { hasYouTubeToken } from '../youtube/auth'
 import { startUpload, subscribeUploads, uploadState } from '../youtube/upload'
-import { hasDriveToken, sendBriefToDrive } from '../google/drive'
+import { hasDriveToken } from '../google/drive'
+import { sendBriefWithGallery } from './send'
 import type { RedactionConfig, RedactionResult } from '../automation/redaction'
 import { requestArticle } from '../automation/redaction'
 
@@ -100,9 +100,9 @@ export async function runPipeline(config: RedactionConfig, onProgress: (p: Pipel
   // 3. Fiche dans Google Drive.
   if (!hasDriveToken()) throw new NeedsAuth('drive')
   onProgress({ step: 'drive', pct: null })
-  const drive = await sendBriefToDrive(briefFileName(brief), briefJson(brief, project), briefHtml(briefMarkdown(brief, project)), projectId, brief.drive)
-  brief = { ...brief, drive }
+  brief = await sendBriefWithGallery(brief, project, (done, total) => onProgress({ step: 'drive', pct: total ? Math.round((done / total) * 100) : null }))
   store.setArticle(brief)
+  const drive = brief.drive!
 
   // 4. Rédaction par Claude et brouillon WordPress.
   onProgress({ step: 'writing', pct: null })

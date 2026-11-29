@@ -19,6 +19,7 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
 - Fiche article (`article/brief.ts`, `ui/screens/ArticleScreen.tsx`) : infos pour l'article WordPress rédigé par IA,
   pré-remplies depuis le projet ; envoi Drive (`google/drive.ts`, scope drive.file, dossier « Mon Montage – Articles »,
   .json schéma `monmontage.article/1` statut `a_rediger` + Google Doc). Rédaction auto : `automation/apps-script/Code.gs` (Apps Script : fiche → Claude Opus 5.5 en JSON imposé → Google Doc
-  + brouillon WordPress REST ; secrets en propriétés du script) appelé par `src/automation/redaction.ts` (URL + clé partagée).
+  + brouillon WordPress REST, galerie (photos JPEG 2048 px dans Drive → médiathèque WP, légendes/alt par Claude vision,
+  bloc wp:gallery en fin d'article, 1re = featured_media) ; secrets en propriétés du script) appelé par `src/automation/redaction.ts` (URL + clé partagée).
 - YouTube : Google Identity Services (client OAuth « Application Web », ID collé dans l'appli), envoi reprenable 8 Mo.
 - Vérifier sur navigateur réel (Playwright) : Chromium Linux n'encode pas l'AAC (repli Opus attendu).

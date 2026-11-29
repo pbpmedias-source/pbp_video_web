@@ -7,6 +7,10 @@ import { creditPairs, formatShort, nextId } from '../model/model'
 import { planTimeline } from '../render/timeline'
 import { chapters, timestamp } from '../youtube/description'
 
+/** Photo de la galerie : média enregistré dans l'appli ; driveId une fois envoyée dans Drive. */
+export interface GalleryPhoto { id: number; mediaId: string; name: string; driveId?: string }
+export const MAX_GALLERY = 20
+
 export interface BriefPerson { id: number; name: string; role: string; says: string }
 export interface BriefQuote { id: number; text: string; author: string }
 
@@ -54,6 +58,10 @@ export interface ArticleBrief {
   author: string
   videoUrl: string
   instructions: string
+  /** Galerie photo publiée en fin d'article (photos du montage ou autres), dans l'ordre. */
+  gallery?: GalleryPhoto[]
+  /** Crédit des photos de la galerie (ex. « Photos : Marie Le Goff »). */
+  photoCredit?: string
   /** Profil de rédaction voulu (absent ou 'auto' : choisi par l'IA d'après le format). */
   writer?: WriterProfile
   /** Dernière rédaction automatique (article Google Doc + brouillon WordPress). */
@@ -148,6 +156,9 @@ export function briefJson(b: ArticleBrief, p: Project) {
       chapitres: chapters(p).map(([ms, label]) => ({ temps: timestamp(ms), titre: label })),
     },
     credits: creditPairs(p.endCard).map(([role, nom]) => ({ role, nom })),
+    // Galerie en fin d'article (photos réduites, envoyées dans le dossier Drive de la fiche), première = image à la une.
+    galerie: (b.gallery ?? []).filter(g => g.driveId).map((g, i) => ({ fichier_id: g.driveId!, nom: g.name, ordre: i + 1 })),
+    credit_photo: (b.photoCredit ?? '').trim(),
   }
 }
 
@@ -182,6 +193,7 @@ export function briefMarkdown(b: ArticleBrief, p: Project): string {
     out.push('')
   }
   if (j.consignes) out.push('## Consignes pour la rédaction', j.consignes, '')
+  if ((b.gallery ?? []).length) out.push('## Galerie photo', `${b.gallery!.length} photo(s) en fin d'article, la première en image à la une${j.credit_photo ? ` (${j.credit_photo})` : ''}. Légendes à rédiger d'après les photos.`, '')
   out.push("_Règle : n'utiliser que les informations de cette fiche, ne rien inventer ; citations reprises telles quelles._")
   return out.join('\n').trim()
 }

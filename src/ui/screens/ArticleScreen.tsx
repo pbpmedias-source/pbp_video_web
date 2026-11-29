@@ -1,11 +1,12 @@
 // Onglet « Article » d'un projet : fiche d'informations pour l'article du site, pré-remplie avec le montage,
 // envoyée dans Google Drive (JSON pour la rédaction automatique + Google Doc lisible) ou copiée pour une IA.
 import { useEffect, useState } from 'react'
-import type { ArticleBrief, BriefPerson, BriefQuote } from '../../article/brief'
-import { WRITER_PROFILES, ARTICLE_FORMATS, ARTICLE_LENGTHS, briefFileName, briefHtml, briefJson, briefMarkdown, missingFields, prefillBrief, refreshBrief } from '../../article/brief'
-import { nextId } from '../../model/model'
+import type { ArticleBrief, BriefPerson, BriefQuote, GalleryPhoto } from '../../article/brief'
+import { WRITER_PROFILES, ARTICLE_FORMATS, ARTICLE_LENGTHS, MAX_GALLERY, briefMarkdown, missingFields, prefillBrief, refreshBrief } from '../../article/brief'
+import { isCarton, isVideo, nextId } from '../../model/model'
 import { store, useApp } from '../../store/app'
-import { describeDriveError, docUrl, folderUrl, sendBriefToDrive } from '../../google/drive'
+import { describeDriveError, docUrl, folderUrl } from '../../google/drive'
+import { importGalleryFiles, sendBriefWithGallery } from '../../article/send'
 import { prepareAuth } from '../../youtube/auth'
 import type { RedactionConfig } from '../../automation/redaction'
 import { getRedactionConfig } from '../../automation/redaction'
@@ -13,8 +14,8 @@ import type { PipelineProgress, PipelineStep } from '../../article/pipeline'
 import { needsYouTube, NeedsAuth, runPipeline } from '../../article/pipeline'
 import { AuthError, connect, connectedEmail, describeAuthError, getAccessToken, hasYouTubeToken } from '../../youtube/auth'
 import { driveToken, hasDriveToken } from '../../google/drive'
-import { Field, TopBar } from '../components/common'
-import { IcAdd, IcCheck, IcCopy, IcDelete } from '../icons'
+import { BottomSheet, Field, FilePickButton, MediaThumbnail, TopBar } from '../components/common'
+import { IcAdd, IcCheck, IcClose, IcCopy, IcDelete, IcImage, IcStar } from '../icons'
 
 export function ArticleScreen({ onBack }: { onBack: () => void }) {
   const project = useApp(s => s.project)
@@ -51,9 +52,7 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
     if (missing.length) { setError(`À compléter avant l'envoi : ${missing.join(' et ')}.`); return null }
     setError(null)
     try {
-      const md = briefMarkdown(b, project)
-      const r = await sendBriefToDrive(briefFileName(b), briefJson(b, project), briefHtml(md), project.id, b.drive)
-      const next = { ...b, drive: r }
+      const next = await sendBriefWithGallery(b, project)
       store.setArticle(next)
       return next
     } catch (e) { setError(describeDriveError(e)); return null }
@@ -121,6 +120,8 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
             <h2 className="title-md" style={{ marginTop: 8 }}>Pour aller plus loin</h2>
             <TextArea label="Contexte, historique, chiffres" rows={4} value={b.context} onChange={v => set({ context: v })} />
             <TextArea label="Sources et liens (un par ligne)" rows={3} value={b.sources} onChange={v => set({ sources: v })} />
+
+            <GallerySection brief={b} onChange={set} />
           </section>
 
           <section className="col sticky" style={{ gap: 12 }}>
@@ -292,5 +293,95 @@ function PipelineSteps({ progress, withYouTube, withExport }: { progress: Pipeli
       })}
       <span className="body-sm muted" style={{ padding: '4px 0 8px' }}>Gardez cette page ouverte. Rien n'est publié sur le site sans vous : l'article reste en brouillon.</span>
     </div>
+  )
+}
+
+/**
+ * Galerie photo en fin d'article : photos du montage et/ou autres photos, dans l'ordre (la première sert d'image à la une).
+ * Les légendes et textes alternatifs sont rédigés par Claude d'après les photos.
+ */
+function GallerySection({ brief, onChange }: { brief: ArticleBrief; onChange: (p: Partial<ArticleBrief>) => void }) {
+  const project = useApp(s => s.project)
+  const gallery = brief.gallery ?? []
+  const [picking, setPicking] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const montagePhotos = project.clips.filter(c => !isVideo(c) && !isCarton(c))
+  const inGallery = new Set(gallery.map(g => g.mediaId))
+  const room = MAX_GALLERY - gallery.length
+  const setGallery = (g: GalleryPhoto[]) => onChange({ gallery: g })
+  const move = (i: number, d: number) => {
+    const j = i + d
+    if (j < 0 || j >= gallery.length) return
+    const g = [...gallery]; const [x] = g.splice(i, 1); g.splice(j, 0, x); setGallery(g)
+  }
+  const toggle = (mediaId: string, name: string) => {
+    if (inGallery.has(mediaId)) setGallery(gallery.filter(g => g.mediaId !== mediaId))
+    else if (room > 0) setGallery([...gallery, { id: nextId(), mediaId, name }])
+  }
+  const addFiles = async (files: File[]) => {
+    setImporting(true)
+    try {
+      const { added, refused } = await importGalleryFiles(files, room)
+      setGallery([...(brief.gallery ?? []), ...added])
+      if (refused.length) store.toast(`Non ajoutées : ${refused.join(', ')}.`)
+    } finally { setImporting(false) }
+  }
+  return (
+    <>
+      <h2 className="title-md" style={{ marginTop: 8 }}>Galerie photo</h2>
+      <p className="body-sm muted" style={{ margin: 0 }}>
+        Publiée en fin d'article ; la première photo devient l'image à la une. Les légendes sont rédigées par Claude d'après les photos. {gallery.length}/{MAX_GALLERY}.
+      </p>
+      {gallery.length > 0 && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 8 }}>
+          {gallery.map((g, i) => (
+            <div key={g.id} className="col" style={{ gap: 4 }}>
+              <div style={{ position: 'relative', aspectRatio: '4/3' }}>
+                <MediaThumbnail mediaId={g.mediaId} isVideo={false} width="100%" height="100%" />
+                {i === 0 && <span className="badge" style={{ position: 'absolute', left: 4, top: 4, background: '#000000A0', color: '#fff' }}><IcStar size={11} /> À la une</span>}
+                <button className="icon-btn sm" aria-label={`Retirer ${g.name}`} onClick={() => setGallery(gallery.filter(x => x.id !== g.id))}
+                  style={{ position: 'absolute', right: 2, top: 2, width: 28, height: 28, background: '#000000A0', color: '#fff' }}><IcClose size={16} /></button>
+              </div>
+              <div className="row" style={{ justifyContent: 'space-between', gap: 0 }}>
+                <button className="icon-btn sm muted" disabled={i === 0} aria-label="Avant" onClick={() => move(i, -1)}>‹</button>
+                <span className="label-sm muted">{i + 1}</span>
+                <button className="icon-btn sm muted" disabled={i === gallery.length - 1} aria-label="Après" onClick={() => move(i, 1)}>›</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="grid-2">
+        <button className="btn-outline" style={{ height: 44 }} disabled={room <= 0 || montagePhotos.length === 0} onClick={() => setPicking(true)}>
+          <IcImage size={18} /> Photos du montage
+        </button>
+        <FilePickButton className="btn-outline" accept="image/*" multiple onFiles={f => void addFiles(f)}>
+          <IcAdd size={18} /> {importing ? 'Ajout…' : 'Autres photos'}
+        </FilePickButton>
+      </div>
+      {montagePhotos.length === 0 && <span className="body-sm muted">Aucune photo dans le montage : utilisez « Autres photos ».</span>}
+      <Field label="Crédit photo (facultatif)" id="photo-credit">
+        <input id="photo-credit" className="input" placeholder="Photos : Prénom Nom" value={brief.photoCredit ?? ''} onChange={e => onChange({ photoCredit: e.target.value.slice(0, 80) })} />
+      </Field>
+      {picking && (
+        <BottomSheet onDismiss={() => setPicking(false)}>
+          <h2 className="title-md" style={{ padding: '0 8px 4px' }}>Photos du montage</h2>
+          <p className="body-sm muted" style={{ margin: '0 8px 10px' }}>Touchez une photo pour l'ajouter ou la retirer de la galerie.</p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 8, maxHeight: '55vh', overflowY: 'auto', padding: '0 4px' }}>
+            {montagePhotos.map(c => {
+              const sel = inGallery.has(c.mediaId)
+              return (
+                <button key={c.id} onClick={() => toggle(c.mediaId, c.displayName)} aria-pressed={sel}
+                  style={{ position: 'relative', aspectRatio: '4/3', padding: 0, border: sel ? '3px solid var(--accent)' : '1px solid var(--outline)', borderRadius: 12, overflow: 'hidden', background: 'none' }}>
+                  <MediaThumbnail mediaId={c.mediaId} isVideo={false} width="100%" height="100%" radius={0} />
+                  {sel && <span style={{ position: 'absolute', right: 4, top: 4, width: 24, height: 24, borderRadius: 12, background: 'var(--accent)', color: 'var(--on-accent)', display: 'grid', placeItems: 'center' }}><IcCheck size={14} /></span>}
+                </button>
+              )
+            })}
+          </div>
+          <button className="btn block" style={{ marginTop: 14 }} onClick={() => setPicking(false)}>Terminé</button>
+        </BottomSheet>
+      )}
+    </>
   )
 }
