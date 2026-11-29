@@ -6,7 +6,8 @@ import { connectedEmail } from '../youtube/auth'
 import { resumePendingUploads } from '../youtube/upload'
 import { cleanupTempRenders } from '../render/renderer'
 import { ProjectsScreen, LibraryScreen } from './screens/ProjectsScreen'
-import { HomeScreen } from './screens/HomeScreen'
+import { HomeScreen, VideoScreen } from './screens/HomeScreen'
+import { PublicationScreen } from './screens/PublicationScreen'
 import { ClipEditScreen } from './screens/ClipEditScreen'
 import { CardEditorScreen } from './screens/CardEditorScreen'
 import { MusicScreen, TransitionsScreen } from './screens/MusicTransitionsScreens'
@@ -19,11 +20,14 @@ type Screen =
   | { name: 'projects' } | { name: 'library' } | { name: 'settings' } | { name: 'kitEditor'; kitId: string }
   | { name: 'home' } | { name: 'editClip'; clipId: number }
   | { name: 'titleCard'; from: Screen } | { name: 'endCard'; from: Screen }
-  | { name: 'music' } | { name: 'transitions' } | { name: 'article' } | { name: 'preview' } | { name: 'export' }
+  | { name: 'music' } | { name: 'transitions' } | { name: 'article' } | { name: 'video' } | { name: 'publication' }
+  | { name: 'preview'; from?: Screen } | { name: 'export' }
   | { name: 'youtubeConnect'; from?: Screen } | { name: 'youtubePublish' } | { name: 'youtubeUpload' }
 
 const PROJECTS: Screen = { name: 'projects' }
 const HOME: Screen = { name: 'home' }
+const VIDEO: Screen = { name: 'video' }
+const PUBLICATION: Screen = { name: 'publication' }
 
 export function App() {
   const [screen, setScreenState] = useState<Screen>(PROJECTS)
@@ -42,6 +46,9 @@ export function App() {
   }, [])
 
   const goHome = () => setScreen(HOME)
+  const goVideo = () => setScreen(VIDEO)
+  const goPublication = () => setScreen(PUBLICATION)
+  const startExport = () => { store.startExport(); setScreen({ name: 'export' }) }
   const goProjects = () => { void store.closeProject(); setScreen(PROJECTS) }
   const goYouTube = () => setScreen(connectedEmail() ? { name: 'youtubePublish' } : { name: 'youtubeConnect' })
   /** Depuis la liste des projets : projet ouvert, puis publication (export d'abord s'il n'y en a pas). */
@@ -58,9 +65,12 @@ export function App() {
       case 'titleCard': case 'endCard': return s.from
       case 'library': case 'settings': return PROJECTS
       case 'kitEditor': return { name: 'settings' }
-      case 'youtubeConnect': return s.from ?? HOME
-      case 'export': store.resetExportState(); return HOME
-      default: return HOME
+      case 'youtubeConnect': return s.from ?? PUBLICATION
+      case 'export': store.resetExportState(); return PUBLICATION
+      case 'preview': return s.from ?? VIDEO
+      case 'editClip': case 'music': case 'transitions': return VIDEO
+      case 'youtubePublish': case 'youtubeUpload': return PUBLICATION
+      default: return HOME // article, vidéo, publication
     }
   }
 
@@ -97,32 +107,33 @@ export function App() {
       {s.name === 'library' && <LibraryScreen onBack={() => setScreen(PROJECTS)} onOpen={goHome} onYouTube={publishOpened} />}
       {s.name === 'settings' && <SettingsScreen onBack={() => setScreen(PROJECTS)} onEditKit={id => setScreen({ name: 'kitEditor', kitId: id })} onYouTube={() => setScreen({ name: 'youtubeConnect', from: { name: 'settings' } })} />}
       {s.name === 'kitEditor' && <KitEditorScreen kitId={s.kitId} onBack={() => setScreen({ name: 'settings' })} />}
-      {s.name === 'home' && (
-        <HomeScreen
+      {s.name === 'home' && <HomeScreen onArticle={() => setScreen({ name: 'article' })} onVideo={goVideo} onPublication={goPublication} onBack={goProjects} />}
+      {s.name === 'video' && (
+        <VideoScreen
           onEditClip={id => setScreen({ name: 'editClip', clipId: id })}
-          onEditTitle={() => setScreen({ name: 'titleCard', from: HOME })}
-          onEditEnd={() => setScreen({ name: 'endCard', from: HOME })}
+          onEditTitle={() => setScreen({ name: 'titleCard', from: VIDEO })}
+          onEditEnd={() => setScreen({ name: 'endCard', from: VIDEO })}
           onMusic={() => setScreen({ name: 'music' })}
           onTransitions={() => setScreen({ name: 'transitions' })}
-          onArticle={() => setScreen({ name: 'article' })}
-          onYouTube={goYouTube}
-          onUploadProgress={() => setScreen({ name: 'youtubeUpload' })}
-          onPreview={() => setScreen({ name: 'preview' })}
-          onExport={() => { store.startExport(); setScreen({ name: 'export' }) }}
-          onBack={goProjects}
+          onPreview={() => setScreen({ name: 'preview', from: VIDEO })}
+          onBack={goHome}
         />
       )}
-      {s.name === 'editClip' && <ClipEditScreen clipId={s.clipId} onBack={goHome} />}
+      {s.name === 'publication' && (
+        <PublicationScreen onBack={goHome} onArticle={() => setScreen({ name: 'article' })} onPreview={() => setScreen({ name: 'preview', from: PUBLICATION })}
+          onExport={startExport} onYouTube={goYouTube} onUploadProgress={() => setScreen({ name: 'youtubeUpload' })} />
+      )}
+      {s.name === 'editClip' && <ClipEditScreen clipId={s.clipId} onBack={goVideo} />}
       {s.name === 'titleCard' && <CardEditorScreen isTitle onBack={() => setScreen(s.from)} />}
       {s.name === 'endCard' && <CardEditorScreen isTitle={false} onBack={() => setScreen(s.from)} />}
-      {s.name === 'music' && <MusicScreen onBack={goHome} />}
-      {s.name === 'article' && <ArticleScreen onBack={goHome} />}
-      {s.name === 'transitions' && <TransitionsScreen onBack={goHome} onPreview={() => setScreen({ name: 'preview' })} />}
-      {s.name === 'preview' && <PreviewScreen onBack={goHome} onExport={() => { store.startExport(); setScreen({ name: 'export' }) }} />}
-      {s.name === 'export' && <ExportScreen onBack={() => { store.resetExportState(); goHome() }} onYouTube={goYouTube} />}
-      {s.name === 'youtubeConnect' && <YouTubeConnectScreen onBack={() => setScreen(s.from ?? HOME)} onConnected={() => setScreen(s.from?.name === 'settings' ? s.from : { name: 'youtubePublish' })} />}
-      {s.name === 'youtubePublish' && <YouTubePublishScreen onBack={goHome} onChangeAccount={() => setScreen({ name: 'youtubeConnect' })} onPublished={() => setScreen({ name: 'youtubeUpload' })} />}
-      {s.name === 'youtubeUpload' && <YouTubeUploadScreen onBack={goHome} onRetry={() => setScreen({ name: 'youtubePublish' })} />}
+      {s.name === 'music' && <MusicScreen onBack={goVideo} />}
+      {s.name === 'article' && <ArticleScreen onBack={goHome} onPublish={goPublication} />}
+      {s.name === 'transitions' && <TransitionsScreen onBack={goVideo} onPreview={() => setScreen({ name: 'preview', from: VIDEO })} />}
+      {s.name === 'preview' && <PreviewScreen onBack={() => setScreen(s.from ?? VIDEO)} onExport={startExport} />}
+      {s.name === 'export' && <ExportScreen onBack={() => { store.resetExportState(); goPublication() }} onYouTube={goYouTube} />}
+      {s.name === 'youtubeConnect' && <YouTubeConnectScreen onBack={() => setScreen(s.from ?? PUBLICATION)} onConnected={() => setScreen(s.from?.name === 'settings' ? s.from : { name: 'youtubePublish' })} />}
+      {s.name === 'youtubePublish' && <YouTubePublishScreen onBack={goPublication} onChangeAccount={() => setScreen({ name: 'youtubeConnect' })} onPublished={() => setScreen({ name: 'youtubeUpload' })} />}
+      {s.name === 'youtubeUpload' && <YouTubeUploadScreen onBack={goPublication} onRetry={() => setScreen({ name: 'youtubePublish' })} />}
       <Snackbar />
     </>
   )

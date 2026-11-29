@@ -81,13 +81,13 @@ function InfoCard() {
   )
 }
 
-function FailedBlock({ title, message, onRetry, onBack }: { title: string; message: string; onRetry: () => void; onBack: () => void }) {
+function FailedBlock({ title, message, onRetry, onBack, backLabel = 'Retour' }: { title: string; message: string; onRetry: () => void; onBack: () => void; backLabel?: string }) {
   return (
     <div className="col center" style={{ alignItems: 'center', gap: 16, paddingTop: 40 }}>
       <h2 className="title-md">{title}</h2>
       <p className="muted" style={{ margin: 0, maxWidth: 520 }}>{message}</p>
       <button className="btn" onClick={onRetry}>Réessayer</button>
-      <button className="btn-text" onClick={onBack}>Retour au montage</button>
+      <button className="btn-text" onClick={onBack}>{backLabel}</button>
     </div>
   )
 }
@@ -126,7 +126,7 @@ export function PreviewScreen({ onBack, onExport }: { onBack: () => void; onExpo
           <video key={state.version} className="player" src={state.url} controls autoPlay playsInline />
           <InfoCard />
           <button className="btn lg block" style={{ maxWidth: 520 }} onClick={onExport}>Tout est bon : exporter en 1080p</button>
-          <button className="btn-text" onClick={onBack}>Retour au montage</button>
+          <button className="btn-text" onClick={onBack}>Retour</button>
         </>}
         {state.kind === 'failed' && <FailedBlock title="L'aperçu a échoué" message={state.message} onRetry={() => store.startPreview()} onBack={onBack} />}
       </main>
@@ -164,7 +164,7 @@ export function ExportScreen({ onBack, onYouTube }: { onBack: () => void; onYouT
           <button className="btn-outline block" style={{ maxWidth: 520 }} onClick={() => setConfirmCancel(true)}>Annuler</button>
         </>}
         {state.kind === 'exported' && <ExportedBlock state={state} onBack={onBack} onYouTube={onYouTube} />}
-        {state.kind === 'failed' && <FailedBlock title="L'export a échoué" message={state.message} onRetry={() => store.startExport()} onBack={onBack} />}
+        {state.kind === 'failed' && <FailedBlock title="L'export a échoué" message={state.message} onRetry={() => store.startExport()} onBack={onBack} backLabel="Retour à la publication" />}
         {state.kind === 'idle' && <>
           <span className="title-md" style={{ marginTop: 40 }}>MP4 · H.264 1080p · AAC</span>
           <SupportNotice />
@@ -206,7 +206,7 @@ function ExportedBlock({ state, onBack, onYouTube }: { state: Extract<RenderStat
         <a className="btn-outline block" href={state.url} download={state.fileName} style={{ textDecoration: 'none' }}><IcDownload size={18} /> Télécharger la vidéo</a>
         <button className="btn-outline block" onClick={() => void share()}>Partager…</button>
         {!playing && <button className="btn-outline block" onClick={() => setPlaying(true)}>Ouvrir la vidéo</button>}
-        <button className="btn-text" style={{ alignSelf: 'center' }} onClick={onBack}>Retour au montage</button>
+        <button className="btn-text" style={{ alignSelf: 'center' }} onClick={onBack}>Retour à la publication</button>
       </div>
     </>
   )

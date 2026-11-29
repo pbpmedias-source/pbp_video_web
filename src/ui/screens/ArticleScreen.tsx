@@ -1,23 +1,16 @@
-// Onglet « Article » d'un projet : fiche d'informations pour l'article du site, pré-remplie avec le montage,
+// Gestion de l'article d'un projet : fiche d'informations pour l'article du site, pré-remplie avec le montage,
 // envoyée dans Google Drive (JSON pour la rédaction automatique + Google Doc lisible) ou copiée pour une IA.
 import { useEffect, useState } from 'react'
 import type { ArticleBrief, BriefPerson, BriefQuote, GalleryPhoto } from '../../article/brief'
-import { WRITER_PROFILES, ARTICLE_FORMATS, ARTICLE_LENGTHS, MAX_GALLERY, briefMarkdown, missingFields, prefillBrief, refreshBrief } from '../../article/brief'
+import { WRITER_PROFILES, ARTICLE_FORMATS, ARTICLE_LENGTHS, MAX_GALLERY, missingFields, prefillBrief, refreshBrief } from '../../article/brief'
 import { isCarton, isVideo, nextId } from '../../model/model'
 import { store, useApp } from '../../store/app'
-import { describeDriveError, docUrl, folderUrl } from '../../google/drive'
-import { importGalleryFiles, sendBriefWithGallery } from '../../article/send'
+import { importGalleryFiles } from '../../article/send'
 import { prepareAuth } from '../../youtube/auth'
-import type { RedactionConfig } from '../../automation/redaction'
-import { getRedactionConfig } from '../../automation/redaction'
-import type { PipelineProgress, PipelineStep } from '../../article/pipeline'
-import { needsYouTube, NeedsAuth, runPipeline } from '../../article/pipeline'
-import { AuthError, connect, connectedEmail, describeAuthError, getAccessToken, hasYouTubeToken } from '../../youtube/auth'
-import { driveToken, hasDriveToken } from '../../google/drive'
 import { BottomSheet, Field, FilePickButton, MediaThumbnail, TopBar } from '../components/common'
-import { IcAdd, IcCheck, IcClose, IcCopy, IcDelete, IcImage, IcStar } from '../icons'
+import { IcAdd, IcCheck, IcClose, IcDelete, IcImage, IcStar } from '../icons'
 
-export function ArticleScreen({ onBack }: { onBack: () => void }) {
+export function ArticleScreen({ onBack, onPublish }: { onBack: () => void; onPublish: () => void }) {
   const project = useApp(s => s.project)
   // Première ouverture : fiche pré-remplie ; ensuite, on complète avec les nouveautés du montage.
   useEffect(() => {
@@ -26,72 +19,14 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const b = project.article
-  const [sending, setSending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [showMissing, setShowMissing] = useState(false)
-  const [config, setConfig] = useState<RedactionConfig | null>(null)
-  const [progress, setProgress] = useState<PipelineProgress | null>(null)
-  const [awaitingAuth, setAwaitingAuth] = useState<null | 'youtube' | 'drive'>(null)
-  const [showSetup, setShowSetup] = useState(false)
-  const redacting = progress !== null
-  useEffect(() => { void getRedactionConfig().then(setConfig) }, [])
-  // Fermer la page interromprait l'export, l'envoi YouTube ou la rédaction : le navigateur demande confirmation.
-  useEffect(() => {
-    if (!progress) return
-    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
-    window.addEventListener('beforeunload', h)
-    return () => window.removeEventListener('beforeunload', h)
-  }, [progress])
   if (!b) return null
   const set = (patch: Partial<ArticleBrief>) => store.setArticle({ ...b, ...patch })
   const missing = missingFields(b)
 
-  /** Envoie (ou met à jour) la fiche dans Drive ; renvoie la fiche à jour, ou null en cas d'erreur. */
-  const pushToDrive = async (): Promise<ArticleBrief | null> => {
-    setShowMissing(true)
-    if (missing.length) { setError(`À compléter avant l'envoi : ${missing.join(' et ')}.`); return null }
-    setError(null)
-    try {
-      const next = await sendBriefWithGallery(b, project)
-      store.setArticle(next)
-      return next
-    } catch (e) { setError(describeDriveError(e)); return null }
-  }
-  const send = async () => {
-    setSending(true)
-    try { if (await pushToDrive()) store.toast('Fiche envoyée dans Google Drive.') } finally { setSending(false) }
-  }
-  /**
-   * Chaîne complète : export et envoi YouTube (non répertoriée) si besoin, lien dans la fiche, fiche dans Drive,
-   * rédaction et brouillon WordPress. La première autorisation Google manquante est demandée tout de suite
-   * (le navigateur n'en accepte qu'une par appui) ; une autre éventuelle le sera par « Autoriser … et continuer ».
-   */
-  const redact = async (authFirst?: 'youtube' | 'drive') => {
-    if (!config) return
-    setShowMissing(true)
-    if (missing.length) { setError(`À compléter avant la rédaction : ${missing.join(' et ')}.`); return }
-    setError(null); setAwaitingAuth(null)
-    setProgress({ step: needsYouTube() ? (project.lastExport ? 'youtube' : 'export') : 'drive', pct: null })
-    try {
-      // Une seule fenêtre Google par appui : celle dont la chaîne aura besoin en premier.
-      const first = authFirst ?? (needsYouTube() && !hasYouTubeToken() ? 'youtube' : !hasDriveToken() ? 'drive' : null)
-      if (first === 'youtube') { if (connectedEmail()) await getAccessToken(true); else await connect() }
-      if (first === 'drive') await driveToken()
-      const r = await runPipeline(config, setProgress)
-      store.toast(r.wpEditUrl ? 'Vidéo sur YouTube et brouillon créé dans WordPress.' : 'Article rédigé dans Google Drive.')
-    } catch (e) {
-      if (e instanceof NeedsAuth) setAwaitingAuth(e.service)
-      else setError(e instanceof AuthError ? describeAuthError(e) : e instanceof Error ? e.message : String(e))
-    } finally { setProgress(null) }
-  }
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(briefMarkdown(b, project)); store.toast('Fiche copiée : collez-la dans votre IA.') }
-    catch { store.toast('Copie impossible dans ce navigateur.') }
-  }
-
   return (
     <div className="screen">
-      <TopBar wide title="Fiche article" subtitle="Informations pour l'article du site, rédigé par l'IA" onBack={onBack} />
+      <TopBar wide title="Gestion de l'article" subtitle="Informations pour l'article du site, rédigé par l'IA" onBack={onBack} />
       <main className="content wide">
         <div className="split">
           <section className="col" style={{ gap: 12 }}>
@@ -125,7 +60,7 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
           </section>
 
           <section className="col sticky" style={{ gap: 12 }}>
-            <h2 className="title-md">Publication</h2>
+            <h2 className="title-md">Pour la rédaction</h2>
             <Field label="Format de l'article" id="art-format">
               <select id="art-format" className="select" value={b.format} onChange={e => set({ format: e.target.value as ArticleBrief['format'] })}>
                 {ARTICLE_FORMATS.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
@@ -152,68 +87,10 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
             </div>
             <span className="body-sm muted">{WRITER_PROFILES.find(w => w.id === (b.writer ?? 'auto'))!.description}.</span>
 
-            {error && <div className="notice">{error}</div>}
-            {b.redaction && (
-              <div className="notice ok" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <span><b>Article rédigé</b> ({b.redaction.profile}) le {new Date(b.redaction.at).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} : « {b.redaction.title} »</span>
-                <span>
-                  {b.redaction.wpEditUrl && <><a href={b.redaction.wpEditUrl} target="_blank" rel="noopener">Ouvrir le brouillon WordPress</a> · </>}
-                  <a href={b.redaction.docUrl} target="_blank" rel="noopener">Article (Google Doc)</a>
-                </span>
-                {b.redaction.wpError && <span style={{ color: '#FFD2AE' }}>WordPress : {b.redaction.wpError}</span>}
-                {b.redaction.ytUpdated && <span>Vidéo YouTube mise à jour : titre de l'article, chapô en description.</span>}
-                {b.redaction.ytError && <span style={{ color: '#FFD2AE' }}>YouTube : {b.redaction.ytError}</span>}
-                {b.redaction.missing.length > 0 && <span>À compléter avant publication : {b.redaction.missing.join(' ; ')}</span>}
-              </div>
-            )}
-            {b.drive && (
-              <div className="notice ok">
-                Envoyée le {new Date(b.drive.sentAt).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}, statut « à rédiger ».{' '}
-                <a href={docUrl(b.drive.docId)} target="_blank" rel="noopener">Ouvrir la fiche</a> · <a href={folderUrl(b.drive.folderId)} target="_blank" rel="noopener">Dossier Drive</a>
-              </div>
-            )}
-            {config ? (
-              <>
-                {awaitingAuth ? (
-                  <div className="notice info" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <span>{awaitingAuth === 'youtube' ? "Une autorisation YouTube est nécessaire pour envoyer la vidéo." : 'Une autorisation Google Drive est nécessaire pour envoyer la fiche.'} La suite reprend automatiquement.</span>
-                    <button className="btn block" onClick={() => void redact(awaitingAuth)}>{awaitingAuth === 'youtube' ? 'Autoriser YouTube et continuer' : 'Autoriser Google Drive et continuer'}</button>
-                  </div>
-                ) : (
-                  <button className="btn lg block" disabled={redacting || sending} onClick={() => void redact()}>
-                    {redacting ? 'Traitement en cours…' : b.redaction ? "Rédiger à nouveau l'article (brouillon WordPress)" : needsYouTube() ? 'Publier sur YouTube, puis rédiger l\'article' : "Rédiger l'article et créer le brouillon WordPress"}
-                  </button>
-                )}
-                {!redacting && !awaitingAuth && needsYouTube() && (
-                  <span className="body-sm muted">La vidéo sera {project.lastExport ? '' : 'exportée puis '}envoyée sur YouTube en non répertoriée ; son lien sera intégré à l'article.</span>
-                )}
-                {progress && <PipelineSteps progress={progress} withYouTube={progress.step === 'export' || progress.step === 'youtube' || !!project.youtube} withExport={progress.step === 'export'} />}
-                <button className="btn-outline block" disabled={sending || !!redacting} onClick={() => void send()}>
-                  {sending ? 'Envoi…' : b.drive ? <><IcCheck size={18} /> Mettre à jour la fiche dans Google Drive</> : 'Envoyer seulement la fiche dans Google Drive'}
-                </button>
-              </>
-            ) : (
-              <>
-                {/* Bouton toujours visible : s'il manque la configuration, il explique quoi faire. */}
-                <button className="btn lg block" onClick={() => setShowSetup(true)}>
-                  {needsYouTube() ? "Publier sur YouTube, puis rédiger l'article" : "Rédiger l'article et créer le brouillon WordPress"}
-                </button>
-                {showSetup && (
-                  <div className="notice info" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <b>Rédaction automatique pas encore reliée à l'appli.</b>
-                    <span>1. Mettez en place le programme Google Apps Script (guide « automation/README.md » du dépôt pbp_video_web : clé Claude, WordPress, déploiement).</span>
-                    <span>2. Puis dans Mes projets › Réglages généraux › <b>Rédaction automatique</b> : collez l'adresse du programme et la clé, et touchez « Enregistrer et tester ».</span>
-                    <span>Le bouton lancera ensuite tout : vidéo sur YouTube, fiche dans Drive, article et brouillon WordPress.</span>
-                  </div>
-                )}
-                <button className="btn-outline block" disabled={sending} onClick={() => void send()}>
-                  {sending ? 'Envoi…' : b.drive ? <><IcCheck size={18} /> Mettre à jour la fiche dans Google Drive</> : 'Envoyer seulement la fiche dans Google Drive'}
-                </button>
-              </>
-            )}
-            <button className="btn-outline block" onClick={() => void copy()}><IcCopy size={18} /> Copier la fiche (pour coller dans une IA)</button>
+            {missing.length > 0 && <span className="body-sm muted">À compléter avant la rédaction : {missing.join(' et ')}.</span>}
+            <button className="btn lg block" onClick={() => { setShowMissing(true); onPublish() }}>Passer à la publication</button>
             <p className="body-sm muted" style={{ margin: 0 }}>
-              Dans le dossier « Mon Montage – Articles » : un fichier .json lu par la rédaction automatique, et un Google Doc lisible. Un nouvel envoi met à jour les mêmes fichiers.
+              Gestion de la publication : vidéo sur YouTube, fiche dans Google Drive, rédaction par Claude et brouillon WordPress. La fiche est enregistrée automatiquement.
             </p>
           </section>
         </div>
@@ -263,38 +140,6 @@ function QuoteCard({ quote, onChange, onDelete }: { quote: BriefQuote; onChange:
   )
 }
 
-const STEP_LABELS: Record<PipelineStep, string> = {
-  export: 'Export de la vidéo (1080p)',
-  youtube: 'Envoi sur YouTube (non répertoriée)',
-  drive: 'Fiche et lien vidéo dans Google Drive',
-  writing: 'Rédaction par Claude et brouillon WordPress',
-}
-
-/** Étapes de la chaîne, avec la progression de l'étape en cours. */
-function PipelineSteps({ progress, withYouTube, withExport }: { progress: PipelineProgress; withYouTube: boolean; withExport: boolean }) {
-  const steps: PipelineStep[] = [...(withExport ? ['export' as const] : []), ...(withYouTube ? ['youtube' as const] : []), 'drive', 'writing']
-  const current = steps.indexOf(progress.step)
-  return (
-    <div className="card column" style={{ padding: '8px 14px', gap: 0 }}>
-      {steps.map((st, i) => {
-        const status = i < current ? 2 : i === current ? 1 : 0
-        return (
-          <div key={st} className="col" style={{ gap: 4, padding: '8px 0' }}>
-            <div className="row" style={{ gap: 10 }}>
-              {status === 2
-                ? <span style={{ width: 22, height: 22, borderRadius: 11, background: 'var(--success)', color: '#0B1F18', display: 'grid', placeItems: 'center', flex: 'none' }}><IcCheck size={14} /></span>
-                : <span style={{ width: 22, height: 22, borderRadius: 11, border: status === 1 ? '3px solid var(--accent)' : '2px solid var(--outline)', flex: 'none' }} />}
-              <span className="body-md grow" style={{ color: status === 0 ? 'var(--muted)' : 'var(--ink)', fontWeight: status === 1 ? 600 : 400 }}>{STEP_LABELS[st]}</span>
-              {status === 1 && progress.pct !== null && <span className="body-sm muted">{progress.pct} %</span>}
-            </div>
-            {status === 1 && <div className={`progress${progress.pct === null ? ' indeterminate' : ''}`}><div style={{ width: `${progress.pct ?? 0}%` }} /></div>}
-          </div>
-        )
-      })}
-      <span className="body-sm muted" style={{ padding: '4px 0 8px' }}>Gardez cette page ouverte. Rien n'est publié sur le site sans vous : l'article reste en brouillon.</span>
-    </div>
-  )
-}
 
 /**
  * Galerie photo en fin d'article : photos du montage et/ou autres photos, dans l'ordre (la première sert d'image à la une).

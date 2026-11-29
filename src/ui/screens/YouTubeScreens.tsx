@@ -190,7 +190,7 @@ export function YouTubeUploadScreen({ onBack, onRetry }: { onBack: () => void; o
               <button className="btn-outline" onClick={() => { void navigator.clipboard?.writeText(link).then(() => store.toast('Lien copié.'), () => store.toast(link)) }}><IcCopy size={18} /> Copier le lien</button>
               <button className="btn-outline" onClick={() => { if (navigator.share) void navigator.share({ url: link, title: project.name }).catch(() => {}); else void navigator.clipboard?.writeText(link).then(() => store.toast('Lien copié.')) }}>Partager</button>
             </div>
-            <button className="btn-text" style={{ alignSelf: 'center' }} onClick={onBack}>Retour au montage</button>
+            <button className="btn-text" style={{ alignSelf: 'center' }} onClick={onBack}>Retour à la publication</button>
           </div>
         </main>
       </div>
@@ -208,7 +208,7 @@ export function YouTubeUploadScreen({ onBack, onRetry }: { onBack: () => void; o
             <button className="btn" onClick={() => void retryUpload(project.id)}>Reprendre</button>
             <button className="btn-outline" onClick={onRetry}>Modifier et relancer</button>
           </div>
-          <button className="btn-text" onClick={onBack}>Retour au montage</button>
+          <button className="btn-text" onClick={onBack}>Retour à la publication</button>
         </main>
       </div>
     )

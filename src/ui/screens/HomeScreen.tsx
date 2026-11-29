@@ -1,4 +1,4 @@
-// Écran de montage d'un projet (portage de HomeScreen.kt).
+// Projet : accueil à trois espaces (article, vidéo, publication) et écran « Gestion de la vidéo » (portage de HomeScreen.kt).
 import { useMemo, useRef, useState } from 'react'
 import type { Clip, ClipType } from '../../model/model'
 import { cardStyleLabel, clipFraming, clipSourceVolume, clipSpeed, editedDurationMs, isDefaultFraming, speedLabel, formatShort, isCarton, isVideo, musicLabel, transitionLabel } from '../../model/model'
@@ -13,13 +13,13 @@ import { relative } from '../components/common'
 /** Sur Android, la galerie peut transmettre des fichiers modifiés que Chrome refuse de lire : on propose aussi « Fichiers ». */
 const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
 
-export function HomeScreen(p: {
+/** Gestion de la vidéo : génériques, séquences, cartons, musique, transitions, ajout de médias. */
+export function VideoScreen(p: {
   onEditClip: (id: number) => void; onEditTitle: () => void; onEditEnd: () => void; onMusic: () => void
-  onTransitions: () => void; onArticle: () => void; onYouTube: () => void; onUploadProgress: () => void; onPreview: () => void; onExport: () => void; onBack: () => void
+  onTransitions: () => void; onPreview: () => void; onBack: () => void
 }) {
   const project = useApp(s => s.project)
   const busy = useApp(s => s.busy)
-  const [renaming, setRenaming] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
   const filesPicker = useRef<HTMLInputElement>(null)
   const [sourceSheet, setSourceSheet] = useState(false)
@@ -30,24 +30,13 @@ export function HomeScreen(p: {
   return (
     <div className="screen">
       <TopBar
-        onBack={p.onBack} backLabel="Retour à mes projets"
-        title={project.name} subtitle={`${formatShort(totalMs)} · enregistré automatiquement`}
-        onTitleClick={() => setRenaming(true)} titleLabel="Renommer le projet"
-        actions={<>
-          <button className="btn-text" onClick={p.onPreview} disabled={!hasClips}>Aperçu</button>
-          <button className="btn" onClick={p.onExport} disabled={!hasClips} style={{ padding: '0 16px' }}>Exporter</button>
-        </>}
+        onBack={p.onBack} backLabel="Retour au projet"
+        title="Gestion de la vidéo" subtitle={`${formatShort(totalMs)} · ${project.clips.length} élément(s) · enregistré automatiquement`}
+        actions={<button className="btn-text" onClick={p.onPreview} disabled={!hasClips}>Aperçu</button>}
       />
       <main className="content with-fab" style={{ gap: 10 }}>
         {busy && <Progress value={null} />}
-        {/* 1. L'article du site, en tête : c'est la finalité du projet. */}
-        <ArticleCard onOpen={p.onArticle} />
-        {/* 2. Tout ce qui concerne la vidéo, regroupé. */}
-        <section className="video-block" aria-labelledby="video-block-title">
-          <div className="section-head" style={{ paddingTop: 2 }}>
-            <h2 id="video-block-title" className="title-md grow">Vidéo</h2>
-            <span className="label-md muted">{formatShort(totalMs)} · {project.clips.length} élément(s)</span>
-          </div>
+        <section className="col" style={{ gap: 10 }}>
           <SectionCard icon={<IcTitle size={20} />} title="Générique de début"
             subtitle={t.enabled ? `${cardStyleLabel(project.cardStyle)} · ${t.title.trim() || '(sans titre)'} · ${Math.floor(t.durationMs / 1000)} s` : 'Désactivé'}
             onClick={p.onEditTitle} />
@@ -78,7 +67,6 @@ export function HomeScreen(p: {
             <TileCard icon={<IcTransition size={18} />} bg="#2A3550" tint="var(--link)" title="Transitions"
               subtitle={transitionLabel(project.transition.style)} onClick={p.onTransitions} />
           </div>
-          <YouTubeCard hasClips={hasClips} onPublish={p.onYouTube} onExport={p.onExport} onProgress={p.onUploadProgress} />
         </section>
       </main>
       <button className="fab" onClick={() => (IS_ANDROID ? setSourceSheet(true) : picker.current?.click())}><IcAdd /> Ajouter des médias</button>
@@ -98,8 +86,55 @@ export function HomeScreen(p: {
           </p>
         </BottomSheet>
       )}
+    </div>
+  )
+}
+
+/**
+ * Accueil d'un projet : trois espaces. Gestion de l'article (la fiche), gestion de la vidéo (le montage),
+ * gestion de la publication (aperçu, export, YouTube, fiche dans Drive, rédaction et brouillon WordPress).
+ */
+export function HomeScreen(p: { onArticle: () => void; onVideo: () => void; onPublication: () => void; onBack: () => void }) {
+  const project = useApp(s => s.project)
+  const upload = useUploadState(project.id)
+  const [renaming, setRenaming] = useState(false)
+  const totalMs = useMemo(() => planTimeline(project).totalMs, [project])
+  const a = project.article
+  const articleStatus = a?.redaction ? `Rédigé${a.redaction.wpEditUrl ? ' · brouillon WordPress prêt' : ''}`
+    : briefStatus(a) === 'vide' ? 'Fiche à préparer' : (a?.facts.trim() ? 'Fiche prête' : 'Fiche à compléter')
+  const pub: string[] = []
+  pub.push(project.lastExport ? `vidéo exportée ${relative(project.lastExport.exportedAt)}` : 'vidéo pas encore exportée')
+  if (upload.kind === 'running') pub.push(`envoi YouTube ${upload.total ? Math.floor((upload.sent / upload.total) * 100) : 0} %`)
+  else if (project.youtube) pub.push('sur YouTube')
+  if (a?.redaction?.wpEditUrl) pub.push('brouillon WordPress')
+  return (
+    <div className="screen">
+      <TopBar onBack={p.onBack} backLabel="Retour à mes projets" title={project.name} subtitle="enregistré automatiquement"
+        onTitleClick={() => setRenaming(true)} titleLabel="Renommer le projet" />
+      <main className="content" style={{ gap: 12, paddingTop: 12 }}>
+        <HubButton icon={<IcLines size={24} />} tint="var(--on-accent)" bg="var(--accent)" title="Gestion de l'article"
+          detail={a?.redaction?.title || a?.subject?.trim() || "Sujet, faits, personnes, citations, galerie photo"} status={articleStatus} onClick={p.onArticle} highlight />
+        <HubButton icon={<IcTitle size={24} />} tint="var(--link)" bg="var(--title-bg)" title="Gestion de la vidéo"
+          detail={`${formatShort(totalMs)} · ${project.clips.length} élément(s) · ${musicLabel(project.music)}`} status="Génériques, séquences, cartons, musique, transitions" onClick={p.onVideo} />
+        <HubButton icon={<IcYouTube size={24} />} tint="#FF8A80" bg="#3A1A1A" title="Gestion de la publication"
+          detail="Aperçu, export MP4, YouTube, rédaction et brouillon WordPress" status={pub.join(' · ')} onClick={p.onPublication} />
+      </main>
       {renaming && <RenameDialog current={project.name} onDismiss={() => setRenaming(false)} onConfirm={n => { store.renameCurrent(n); setRenaming(false) }} />}
     </div>
+  )
+}
+
+function HubButton({ icon, bg, tint, title, detail, status, onClick, highlight }: { icon: React.ReactNode; bg: string; tint: string; title: string; detail: string; status: string; onClick: () => void; highlight?: boolean }) {
+  return (
+    <button className="card" onClick={onClick} style={{ padding: 18, gap: 14, alignItems: 'center', ...(highlight ? { boxShadow: 'inset 0 0 0 2px var(--accent)', background: 'var(--surface-high)' } : {}) }}>
+      <IconTile icon={icon} bg={bg} tint={tint} size={52} />
+      <div className="col grow" style={{ gap: 3 }}>
+        <span className="title-md">{title}</span>
+        <span className="body-md" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{detail}</span>
+        <span className="body-sm muted">{status}</span>
+      </div>
+      <span className="link" style={{ fontSize: 22 }} aria-hidden>›</span>
+    </button>
   )
 }
 
@@ -169,7 +204,7 @@ function ClipRow({ clip, index, count, onEdit, onUp, onDown, onDelete, onType }:
  * Publication YouTube du projet, toujours disponible (fiche article ou non).
  * Sans export : on exporte d'abord (l'écran d'export propose ensuite « Publier sur YouTube »).
  */
-function YouTubeCard({ hasClips, onPublish, onExport, onProgress }: { hasClips: boolean; onPublish: () => void; onExport: () => void; onProgress: () => void }) {
+export function YouTubeCard({ hasClips, onPublish, onExport, onProgress }: { hasClips: boolean; onPublish: () => void; onExport: () => void; onProgress: () => void }) {
   const project = useApp(s => s.project)
   const upload = useUploadState(project.id)
   const exp = project.lastExport
@@ -195,29 +230,6 @@ function YouTubeCard({ hasClips, onPublish, onExport, onProgress }: { hasClips: 
         <span className="body-sm muted">{subtitle}</span>
       </div>
       <span className="label-lg link">{action}</span>
-    </button>
-  )
-}
-
-/** Article du site : carte mise en avant en haut du projet (fiche, publication YouTube, rédaction, brouillon WordPress). */
-function ArticleCard({ onOpen }: { onOpen: () => void }) {
-  const project = useApp(s => s.project)
-  const a = project.article
-  const title = a?.redaction?.title || a?.subject?.trim() || ''
-  const status = a?.redaction
-    ? `Article rédigé${a.redaction.wpEditUrl ? ' · brouillon WordPress prêt à relire' : ' · brouillon WordPress non créé'}`
-    : briefStatus(a) === 'envoyee' ? "Fiche prête · publier la vidéo et rédiger l'article"
-      : briefStatus(a) === 'brouillon' ? 'Fiche à compléter, puis publication et rédaction'
-        : "Préparer la fiche : la vidéo est publiée sur YouTube et l'article rédigé automatiquement"
-  return (
-    <button className="card" onClick={onOpen} style={{ boxShadow: 'inset 0 0 0 2px var(--accent)', background: 'var(--surface-high)', padding: '16px' }}>
-      <IconTile icon={<IcLines size={22} />} bg="var(--accent)" tint="var(--on-accent)" size={44} />
-      <div className="col grow" style={{ gap: 2 }}>
-        <span className="label-md" style={{ color: 'var(--link)' }}>Article du site</span>
-        <span className="body-lg semi" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{title || 'Nouvel article'}</span>
-        <span className="body-sm muted">{status}</span>
-      </div>
-      <span className="label-lg link">{a?.redaction ? 'Ouvrir' : 'Rédiger'}</span>
     </button>
   )
 }
