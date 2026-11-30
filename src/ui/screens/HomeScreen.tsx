@@ -7,7 +7,8 @@ import { planTimeline } from '../../render/timeline'
 import { briefStatus } from '../../article/brief'
 import { pendingChanges } from './ArticleActions'
 import { BottomSheet, SheetAction, DurationBadge, IconTile, MediaThumbnail, Progress, RenameDialog, TopBar, TypeTag } from '../components/common'
-import { IcAdd, IcDelete, IcDown, IcImage, IcLines, IcMusic, IcTitle, IcTransition, IcUp, IcYouTube } from '../icons'
+import { IcAdd, IcDelete, IcDown, IcDrag, IcImage, IcLines, IcMusic, IcTitle, IcTransition, IcUp, IcYouTube } from '../icons'
+import { useDragReorder } from '../components/dragReorder'
 import { useUploadState } from '../../youtube/upload'
 import { relative } from '../components/common'
 
@@ -24,6 +25,8 @@ export function VideoScreen(p: {
   const picker = useRef<HTMLInputElement>(null)
   const filesPicker = useRef<HTMLInputElement>(null)
   const [sourceSheet, setSourceSheet] = useState(false)
+  // Glisser-déposer des séquences (en plus des flèches).
+  const drag = useDragReorder((from, to) => { const c = project.clips[from]; if (c) store.moveClip(c.id, to - from) })
   const totalMs = useMemo(() => planTimeline(project).totalMs, [project])
   const hasClips = project.clips.length > 0
   const t = project.titleCard, e = project.endCard
@@ -50,8 +53,9 @@ export function VideoScreen(p: {
               Ajoutez des photos et des vidéos depuis votre appareil avec le bouton ci-dessous. Elles s'enchaînent dans l'ordre de la liste.
             </p>
           )}
+          {project.clips.length > 1 && <span className="body-sm muted" style={{ padding: '0 4px' }}>Maintenez la poignée ⠿ et glissez pour changer l'ordre.</span>}
           {project.clips.map((clip, index) => (
-            <ClipRow key={clip.id} clip={clip} index={index} count={project.clips.length}
+            <ClipRow key={clip.id} clip={clip} index={index} count={project.clips.length} drag={drag}
               onEdit={() => p.onEditClip(clip.id)}
               onUp={() => store.moveClip(clip.id, -1)} onDown={() => store.moveClip(clip.id, +1)}
               onDelete={() => store.removeClip(clip.id)} onType={tp => store.setClipType(clip.id, tp)} />
@@ -165,8 +169,9 @@ function SectionCard({ icon, title, subtitle, onClick }: { icon: React.ReactNode
   )
 }
 
-function ClipRow({ clip, index, count, onEdit, onUp, onDown, onDelete, onType }: {
-  clip: Clip; index: number; count: number; onEdit: () => void; onUp: () => void; onDown: () => void; onDelete: () => void; onType: (t: ClipType) => void
+function ClipRow({ clip, index, count, drag, onEdit, onUp, onDown, onDelete, onType }: {
+  clip: Clip; index: number; count: number; drag: ReturnType<typeof useDragReorder>
+  onEdit: () => void; onUp: () => void; onDown: () => void; onDelete: () => void; onType: (t: ClipType) => void
 }) {
   const highlighted = clip.type === 'INTERVIEW' && clip.captions.length > 0
   const details: string[] = []
@@ -179,8 +184,15 @@ function ClipRow({ clip, index, count, onEdit, onUp, onDown, onDelete, onType }:
   const name = isCarton(clip) ? (clip.cartonQuote ? 'Citation' : clip.cartonText.trim() || 'Intertitre') : clip.displayName
   const dur = <DurationBadge text={formatShort(editedDurationMs(clip))} />
   return (
-    <div className={`card clickable compact${highlighted ? ' bordered' : ''}`} style={{ cursor: 'pointer' }} onClick={onEdit} role="button" tabIndex={0}
+    <div ref={drag.rowRef(index)} className={`card clickable compact${highlighted ? ' bordered' : ''}`} style={{ cursor: 'pointer', ...drag.rowStyle(index) }}
+      onClick={() => { if (!drag.dragging) onEdit() }} role="button" tabIndex={0}
       onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) onEdit() }} aria-label={`Modifier ${name}`}>
+      {count > 1 && (
+        <span className="muted" aria-hidden="true" {...drag.handleProps(index)}
+          style={{ ...drag.handleProps(index).style, display: 'grid', placeItems: 'center', width: 28, alignSelf: 'stretch', margin: '-8px -4px -8px -8px', flex: 'none' }}>
+          <IcDrag size={20} />
+        </span>
+      )}
       {isCarton(clip)
         ? <div className="thumb" style={{ width: 72, height: 54, background: '#1E3A33', color: 'var(--success)' }}><span className="title-md">{clip.cartonQuote ? '« »' : 'Aa'}</span>{dur}</div>
         : <MediaThumbnail mediaId={clip.mediaId} isVideo={isVideo(clip)} width={72} height={54}>{dur}</MediaThumbnail>}

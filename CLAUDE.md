@@ -20,6 +20,8 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
 - Ménage des médias (`collectGarbage`, db.ts) : tout média référencé doit y figurer (clips, musique, fond, export,
   logos, **galerie de la fiche**). Photo de galerie absente localement : retéléchargée depuis Drive (`downloadGalleryPhoto`) ;
   `missingPublishedPhotos`/`recoverPublishedPhotos` proposent de récupérer celles de l'article publié.
+- Ordre des séquences : poignée ⠿ + glisser-déposer (`ui/components/dragReorder.ts`, événements pointeur, défilement auto),
+  en plus des flèches ↑↓ ; `store.moveClip(id, delta)`.
 - Son d'ambiance des illustrations (`Clip.ambience`, absent = 15 %, `clipSourceVolume`) mixé sous la musique.
 - Génériques/cartons/légendes : `render/painter.ts` (port fidèle de Painter.kt, maquette 960×540 × s).
 - Fiche article (`article/brief.ts`, `ui/screens/ArticleScreen.tsx`) : infos pour l'article WordPress rédigé par IA,
