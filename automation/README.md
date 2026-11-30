@@ -120,6 +120,12 @@ L'appli garde les informations de suivi renvoyées par le programme (numéro de 
 description YouTube d'origine) et les remet dans la fiche à chaque envoi : une mise à jour corrige toujours le même
 article au lieu d'en créer un nouveau.
 
+## Génériques de la vidéo
+Dans Gestion de la vidéo › Générique de début (ou de fin) › **Proposer les textes à partir de l'article** : Claude écrit
+rubrique, titre, sous-titre, auteur, date, lieu et crédits des deux génériques d'après l'article (ou la fiche), sans rien
+inventer. Aperçu des deux génériques, puis « Appliquer » (annulable). Sans rédaction automatique reliée, les textes sont
+simplement repris de la fiche.
+
 ## Modifier la ligne éditoriale
 Les instructions de rédaction sont en haut de `Code.gs` (`SYSTEM_PROMPT`) : ton, profils, structure, mention IA.
 Après une modification : **Déployer › Gérer les déploiements › ✏️ › Version : Nouvelle version › Déployer**

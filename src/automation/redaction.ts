@@ -112,3 +112,19 @@ export function categoryTree(list: WpCategory[]): { cat: WpCategory; depth: numb
   walk(0, 0)
   return out
 }
+
+// ---------------------------------------------------------------------------------------------
+// Textes des génériques proposés par Claude
+// ---------------------------------------------------------------------------------------------
+
+export interface CardTexts {
+  debut: { etiquette: string; titre: string; sous_titre: string; auteur: string; date: string; lieu: string }
+  fin: { etiquette: string; titre: string; sous_titre: string; credits: { role: string; nom: string }[] }
+}
+
+/** source : article publié (ou fiche) résumé par l'appli. */
+export async function requestCardTexts(c: RedactionConfig, source: object): Promise<CardTexts> {
+  const r = await call<Partial<CardTexts>>(c, { action: 'generique', source }, 2 * 60_000)
+  if (!r.debut || !r.fin) throw new Error('Le programme de rédaction ne sait pas encore écrire les génériques : recollez la nouvelle version de Code.gs puis redéployez.')
+  return { debut: r.debut, fin: r.fin }
+}

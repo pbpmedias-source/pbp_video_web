@@ -119,6 +119,7 @@ function doPost(e) {
       })
     }
     if (req.action === 'taxonomie') return json_(Object.assign({ ok: true }, siteTaxonomy_()))
+    if (req.action === 'generique') return json_(Object.assign({ ok: true }, cardTexts_(req.source || {})))
     if (!req.jsonId) return json_({ ok: false, error: 'Fiche non précisée.' })
     // Une seule rédaction à la fois (évite deux brouillons si l'on appuie deux fois).
     const lock = LockService.getScriptLock()
@@ -701,6 +702,47 @@ function updateYouTubeVideo_(videoId, a, baseDescription) {
     },
   }, 'snippet')
   return base
+}
+
+// ---------------------------------------------------------------------------------------------
+// Génériques de la vidéo : textes courts tirés de l'article (ou de la fiche)
+// ---------------------------------------------------------------------------------------------
+
+const CARD_PROMPT = `Tu écris les textes des génériques d'une vidéo d'information façon journal télévisé (PBP Médias),
+à partir de l'article ou de la fiche fournis. Les textes s'affichent en grand à l'écran : ils doivent être très courts,
+percutants et exacts.
+- Générique de début : « etiquette » = la rubrique en MAJUSCULES (ex. REPORTAGE, ACTUALITÉ, PORTRAIT, AGENDA, SPORT ;
+  24 caractères max) ; « titre » = l'essentiel en 60 caractères max (pas forcément le titre de l'article) ; « sous_titre »
+  = l'angle ou le complément en 80 caractères max ; « auteur », « date » et « lieu » : repris de la source s'ils y figurent,
+  sinon chaîne vide (date au format court, ex. « 30 novembre 2026 » ; lieu = commune).
+- Générique de fin : « etiquette » courte (ex. À BIENTÔT, À SUIVRE, FIN) ; « titre » = une phrase de conclusion ou un rendez-vous
+  (60 caractères max) ; « sous_titre » = une information pratique ou un appel (site, date suivante… ; 80 caractères max,
+  peut être vide) ; « credits » = 2 à 6 lignes rôle / nom tirées de la source (ex. « Reportage » : l'auteur, « Avec » : les
+  personnes interviewées, « Remerciements »).
+Règle absolue : n'invente aucun nom, aucune date, aucun lieu, aucun chiffre. Une information absente reste vide.
+Français correct, typographie française, pas d'emoji.`
+
+const CARD_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['debut', 'fin'],
+  properties: {
+    debut: {
+      type: 'object', additionalProperties: false, required: ['etiquette', 'titre', 'sous_titre', 'auteur', 'date', 'lieu'],
+      properties: { etiquette: { type: 'string' }, titre: { type: 'string' }, sous_titre: { type: 'string' }, auteur: { type: 'string' }, date: { type: 'string' }, lieu: { type: 'string' } },
+    },
+    fin: {
+      type: 'object', additionalProperties: false, required: ['etiquette', 'titre', 'sous_titre', 'credits'],
+      properties: {
+        etiquette: { type: 'string' }, titre: { type: 'string' }, sous_titre: { type: 'string' },
+        credits: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['role', 'nom'], properties: { role: { type: 'string' }, nom: { type: 'string' } } } },
+      },
+    },
+  },
+}
+
+/** Textes des génériques de début et de fin, à partir de l'article (ou de la fiche) envoyé par l'appli. */
+function cardTexts_(source) {
+  const text = 'Voici la source (article publié si disponible, sinon fiche). Rédige les textes des deux génériques.\n\n' + JSON.stringify(source, null, 2).slice(0, 30000)
+  return claude_(CARD_PROMPT, [{ type: 'text', text: text }], CARD_SCHEMA, 3000, 'low')
 }
 
 // ---------------------------------------------------------------------------------------------

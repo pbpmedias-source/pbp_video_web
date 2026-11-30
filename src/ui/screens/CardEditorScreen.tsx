@@ -8,8 +8,11 @@ import type { Ctx2D, KitColors } from '../../render/painter'
 import { drawEndCard, drawTitleCard, kitColors } from '../../render/painter'
 import { BottomSheet, Field, FilePickButton, MediaThumbnail, SheetAction, Slider, Switch, TopBar } from '../components/common'
 import { PainterCanvas, useImageBitmap, useLogoUrl } from '../components/painted'
-import { IcCheck } from '../icons'
+import { IcCheck, IcEdit } from '../icons'
 import { useEffect } from 'react'
+import type { CardTexts } from '../../automation/redaction'
+import { getRedactionConfig, requestCardTexts } from '../../automation/redaction'
+import { applyEnd, applyTitle, cardSource, localCardTexts } from '../../article/cardTexts'
 
 export function CardEditorScreen({ isTitle, onBack }: { isTitle: boolean; onBack: () => void }) {
   const project = useApp(s => s.project)
@@ -28,6 +31,27 @@ export function CardEditorScreen({ isTitle, onBack }: { isTitle: boolean; onBack
   }, [project.cardBackgroundMediaId])
   const background = useImageBitmap(bgUrl)
   const [kitMenu, setKitMenu] = useState(false)
+  // Textes proposés à partir de l'article (Claude si la rédaction automatique est reliée, sinon reprise de la fiche).
+  const [proposal, setProposal] = useState<{ texts: CardTexts; byClaude: boolean } | null>(null)
+  const [generating, setGenerating] = useState(false)
+  const [undo, setUndo] = useState<{ title: TitleCard; end: EndCard } | null>(null)
+  const source = cardSource(project)
+  const generate = async () => {
+    setGenerating(true)
+    try {
+      const config = await getRedactionConfig()
+      if (config && source) setProposal({ texts: await requestCardTexts(config, source), byClaude: true })
+      else { const local = localCardTexts(project); if (local) setProposal({ texts: local, byClaude: false }) }
+    } catch (e) { store.toast(e instanceof Error ? e.message : String(e)) }
+    finally { setGenerating(false) }
+  }
+  const apply = (both: boolean) => {
+    if (!proposal) return
+    setUndo({ title, end })
+    if (both || isTitle) store.setTitleCard(applyTitle(title, proposal.texts.debut))
+    if (both || !isTitle) store.setEndCard(applyEnd(end, proposal.texts.fin))
+    setProposal(null)
+  }
 
   const render = (ctx: Ctx2D, style: CardStyle, w: number, h: number, k: KitColors) =>
     isTitle ? drawTitleCard(ctx, w, h, style, title, logo, background, k) : drawEndCard(ctx, w, h, style, end, logo, background, k)
@@ -85,6 +109,21 @@ export function CardEditorScreen({ isTitle, onBack }: { isTitle: boolean; onBack
             </div>
             {project.cardBackgroundMediaId && <button className="btn-text" style={{ alignSelf: 'flex-start' }} onClick={() => void store.setCardBackground(null)}>Retirer la photo</button>}
 
+            {/* Textes proposés à partir de l'article */}
+            <div className="card column" style={{ gap: 8, padding: 12, borderRadius: 14 }}>
+              <button className="btn-outline block" disabled={!source || generating} onClick={() => void generate()}>
+                <IcEdit size={18} /> {generating ? 'Claude écrit les génériques…' : "Proposer les textes à partir de l'article"}
+              </button>
+              <span className="body-sm muted">
+                {source ? "Titre, sous-titre, rubrique, auteur, date, lieu et crédits des deux génériques, tirés de l'article (ou de la fiche). Vous voyez la proposition avant de l'appliquer."
+                  : "Remplissez d'abord la fiche de l'article (sujet et faits) : les textes en seront tirés."}
+              </span>
+              {undo && (
+                <button className="btn-text" style={{ alignSelf: 'flex-start', paddingLeft: 0 }}
+                  onClick={() => { store.setTitleCard(undo.title); store.setEndCard(undo.end); setUndo(null) }}>Annuler : revenir aux textes précédents</button>
+              )}
+            </div>
+
             {/* Textes */}
             <div className="toggle-row" style={{ minHeight: 48 }}>
               <span className="grow">Afficher ce générique</span>
@@ -138,6 +177,31 @@ export function CardEditorScreen({ isTitle, onBack }: { isTitle: boolean; onBack
           </section>
         </div>
       </main>
+      {proposal && (
+        <BottomSheet onDismiss={() => setProposal(null)}>
+          <h2 className="title-md" style={{ padding: '0 8px 4px' }}>Textes proposés</h2>
+          <p className="body-sm muted" style={{ margin: '0 8px 10px' }}>
+            {proposal.byClaude ? "Rédigés par Claude à partir de l'article. " : 'Repris de la fiche (rédaction automatique non reliée). '}Modifiables ensuite champ par champ.
+          </p>
+          <div className="col" style={{ gap: 8, padding: '0 8px', maxHeight: '60vh', overflowY: 'auto' }}>
+            <span className="label-md muted">Générique de début</span>
+            <div className="frame16x9" style={{ background: 'var(--track)' }}>
+              <PainterCanvas width={960} height={540} label="Générique de début proposé" deps={[proposal, ...deps, project.cardStyle]}
+                draw={ctx => drawTitleCard(ctx, 960, 540, project.cardStyle, applyTitle(title, proposal.texts.debut), logo, background, colors)} />
+            </div>
+            <span className="label-md muted" style={{ marginTop: 6 }}>Générique de fin</span>
+            <div className="frame16x9" style={{ background: 'var(--track)' }}>
+              <PainterCanvas width={960} height={540} label="Générique de fin proposé" deps={[proposal, ...deps, project.cardStyle]}
+                draw={ctx => drawEndCard(ctx, 960, 540, project.cardStyle, applyEnd(end, proposal.texts.fin), logo, background, colors)} />
+            </div>
+          </div>
+          <div className="col" style={{ gap: 8, padding: '12px 8px 0' }}>
+            <button className="btn block" onClick={() => apply(true)}>Appliquer aux deux génériques</button>
+            <button className="btn-outline block" onClick={() => apply(false)}>Appliquer au générique {isTitle ? 'de début' : 'de fin'} seulement</button>
+            <button className="btn-text" onClick={() => setProposal(null)}>Annuler</button>
+          </div>
+        </BottomSheet>
+      )}
       {kitMenu && (
         <BottomSheet onDismiss={() => setKitMenu(false)}>
           <h2 className="title-md" style={{ padding: '0 8px 8px' }}>Charte du projet</h2>

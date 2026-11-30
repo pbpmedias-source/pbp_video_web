@@ -48,6 +48,9 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
 - Catégories/étiquettes WordPress : action Apps Script `taxonomie` (`siteTaxonomy_`, noms décodés par `termName_`) ; appli :
   `fetchTaxonomy`/`cachedTaxonomy` (réglage `wpTaxonomy`, 1 h), liste déroulante `CategoryField` + `SiteTags` (ArticleScreen).
   Claude : `categorie` en `enum` des catégories du site ; `termId_(…, create)` ne crée jamais de catégorie (avertissement).
+- Génériques depuis l'article : bouton de `CardEditorScreen` → action Apps Script `generique` (`cardTexts_`, `CARD_PROMPT`,
+  effort low, n'invente rien) avec `cardSource` (article publié sinon fiche) ; sans rédaction reliée, `localCardTexts`.
+  Aperçu des deux génériques avant `applyTitle`/`applyEnd` (longueurs coupées 24/60/80/40/30), annulation possible.
 - Sauvegarde (`store/backup.ts`, composants `ui/components/backup.tsx`) : par projet (menu ⋮ › Sauvegarder ce projet ;
   `projectIds`, charte du projet seule, fichier au nom du projet), ou tous (Réglages généraux) ; « Importer un projet » sur Mes projets.
   fichier `.monmontage` = en-tête + index JSON (projets, chartes,
