@@ -41,5 +41,12 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   article) ; l'appli les garde (`redaction.state`) et les remet dans la fiche (`briefJson`) et dans chaque requête, sinon un
   renvoi de la fiche les effaçait (article WordPress recréé). Légendes rattachées aux photos par `fichier_id` (`alignCaptions_`).
   Action `maj_video` gardée dans Code.gs pour compatibilité (plus utilisée par l'appli).
+- Écran Article, aides : titres proposés (`article.variantes_titre`, puces sous le Titre) ; « À compléter » = `redaction.missing`
+  avec réponses dans `brief.complements` (fiche JSON `informations_complementaires`, compris dans `ficheSig`) ; historique
+  `brief.history` (5 versions : avant relance = écran, avant republication = version publiée ; `restoreVersion` remet dans
+  l'écran sans publier).
+- Sauvegarde (`store/backup.ts`, carte des Réglages généraux) : fichier `.monmontage` = en-tête + index JSON (projets, chartes,
+  médias avec position) + contenu des médias ; restauration avec les mêmes identifiants (`putMediaWithId`), projets
+  remplacés à l'identique, chartes ajoutées. Aucun secret inclus. `usedMediaIds` (db.ts) partagé avec le ménage.
 - YouTube : Google Identity Services (client OAuth « Application Web », ID collé dans l'appli), envoi reprenable 8 Mo.
 - Vérifier sur navigateur réel (Playwright) : Chromium Linux n'encode pas l'AAC (repli Opus attendu).

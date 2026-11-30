@@ -6,7 +6,8 @@ import { store, useApp } from '../../store/app'
 import { putMedia, storageEstimate } from '../../store/db'
 import { getRedactionConfig, looksLikeScriptUrl, pingRedaction, setRedactionConfig } from '../../automation/redaction'
 import { dominantColors, drawCaptionPreview, drawEndCard, drawTitleCard, kitColors } from '../../render/painter'
-import { Dialog, FilePickButton, TopBar } from '../components/common'
+import { Dialog, FilePickButton, Switch, TopBar } from '../components/common'
+import { backupContents, createBackup, readBackupIndex, restoreBackup } from '../../store/backup'
 import { PainterCanvas, useImageBitmap, useLogoUrl } from '../components/painted'
 import { IcAdd, IcCheck, IcDelete, IcStar } from '../icons'
 import { newProject } from '../../model/model'
@@ -35,6 +36,7 @@ export function SettingsScreen({ onBack, onEditKit, onYouTube }: { onBack: () =>
         <button className="btn lg block" onClick={() => onEditKit(store.newKit())}><IcAdd /> Nouvelle charte</button>
         <hr className="divider" style={{ margin: '12px 0 4px' }} />
         <RedactionCard />
+        <BackupCard />
         <StorageCard />
         <button className="card" onClick={onYouTube}>
           <div className="icon-tile" style={{ width: 40, height: 40, background: '#2A3550', color: 'var(--link)' }}>▶</div>
@@ -206,6 +208,82 @@ function ColorRow({ label, usage, value, logoColors, onChange }: { label: string
 }
 
 /** Espace occupé par les projets dans le navigateur (médias copiés et vidéos exportées). */
+const taille = (n: number) => (n >= 1e9 ? `${(n / 1e9).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Go` : `${Math.max(1, Math.round(n / 1e6))} Mo`)
+
+/** Sauvegarde de tous les projets et chartes dans un fichier, et restauration (autre appareil, téléphone réinitialisé…). */
+function BackupCard() {
+  const [withExports, setWithExports] = useState(false)
+  const [size, setSize] = useState<number | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [made, setMade] = useState<{ file: File; url: string } | null>(null)
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
+  useEffect(() => { let alive = true; void backupContents(withExports).then(c => { if (alive) setSize(c.size) }); return () => { alive = false } }, [withExports])
+  useEffect(() => () => { if (made) URL.revokeObjectURL(made.url) }, [made])
+  const create = async () => {
+    setBusy('Préparation…'); setMessage(null)
+    try {
+      const r = await createBackup(withExports, (d, t) => setBusy(`Préparation ${d + 1}/${t}…`))
+      setMade({ file: r.file, url: URL.createObjectURL(r.file) })
+      setMessage({ ok: true, text: `Sauvegarde prête : ${r.projects} projet(s), ${taille(r.file.size)}.${r.missing ? ` ${r.missing} média(s) introuvable(s) dans l'appli, non inclus.` : ''} Téléchargez-la, ou partagez-la vers Google Drive.` })
+    } catch (e) { setMessage({ ok: false, text: e instanceof Error ? e.message : String(e) }) }
+    finally { setBusy(null) }
+  }
+  const share = async () => {
+    if (!made) return
+    try {
+      if (navigator.canShare?.({ files: [made.file] })) await navigator.share({ files: [made.file], title: made.file.name })
+      else setMessage({ ok: false, text: "Le partage de ce fichier n'est pas possible ici : utilisez « Télécharger »." })
+    } catch (e) { if ((e as DOMException)?.name !== 'AbortError') setMessage({ ok: false, text: 'Partage impossible : utilisez « Télécharger ».' }) }
+  }
+  const restore = async (files: File[]) => {
+    const f = files[0]
+    if (!f) return
+    setMessage(null)
+    try {
+      const { index } = await readBackupIndex(f)
+      const existing = new Set(store.get().projects.map(p => p.id))
+      const replaced = index.projects.filter(p => existing.has(p.id)).length
+      const when = new Date(index.createdAt).toLocaleString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+      if (!window.confirm(`Sauvegarde du ${when} : ${index.projects.length} projet(s).${replaced ? ` ${replaced} projet(s) déjà présent(s) seront remplacé(s) par la version de la sauvegarde.` : ''} Restaurer ?`)) return
+      setBusy('Restauration…')
+      const r = await restoreBackup(f, (d, t) => setBusy(`Restauration ${d + 1}/${t}…`))
+      await store.reloadAfterRestore()
+      setMessage({ ok: true, text: `${r.projects} projet(s) restauré(s)${r.kits ? `, ${r.kits} charte(s) ajoutée(s)` : ''}.` })
+    } catch (e) {
+      setMessage({ ok: false, text: e instanceof DOMException && /quota/i.test(e.name + e.message) ? "Espace de stockage plein : libérez de la place puis réessayez." : e instanceof Error ? e.message : String(e) })
+    } finally { setBusy(null) }
+  }
+  return (
+    <div className="card column" style={{ gap: 10 }}>
+      <span className="body-lg semi">Sauvegarde des projets</span>
+      <span className="body-sm muted">
+        Vos projets ne sont enregistrés que dans ce navigateur. Une sauvegarde (fichier « .monmontage » : projets, photos, vidéos, chartes) les met à l'abri
+        et permet de les retrouver sur un autre appareil. Les clés et comptes (rédaction, YouTube, Google) ne sont pas inclus.
+      </span>
+      <div className="toggle-row">
+        <div className="col grow" style={{ gap: 0 }}>
+          <span className="body-md">Inclure les vidéos exportées</span>
+          <span className="body-sm muted">Inutile en général : elles se refont en un appui.</span>
+        </div>
+        <Switch label="Inclure les vidéos exportées" checked={withExports} onChange={setWithExports} />
+      </div>
+      <button className="btn block" disabled={!!busy} onClick={() => void create()}>
+        {busy?.startsWith('Prépar') ? busy : `Créer une sauvegarde${size !== null ? ` (environ ${taille(size)})` : ''}`}
+      </button>
+      {made && (
+        <div className="grid-2">
+          <a className="btn-outline" href={made.url} download={made.file.name} style={{ textDecoration: 'none' }}>Télécharger</a>
+          <button className="btn-outline" onClick={() => void share()}>Partager (Drive…)</button>
+        </div>
+      )}
+      <FilePickButton className="btn-outline block" accept="*/*" onFiles={f => void restore(f)}>
+        {busy?.startsWith('Restaur') ? busy : 'Restaurer une sauvegarde'}
+      </FilePickButton>
+      {message && <div className={message.ok ? 'notice ok' : 'notice'}>{message.text}</div>}
+    </div>
+  )
+}
+
 function StorageCard() {
   const [est, setEst] = useState<{ usage: number; quota: number } | null>(null)
   useEffect(() => { void storageEstimate().then(setEst) }, [])

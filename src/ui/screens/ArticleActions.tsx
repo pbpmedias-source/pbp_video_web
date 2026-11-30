@@ -11,7 +11,7 @@ import { AuthError, connect, connectedEmail, describeAuthError, getAccessToken, 
 import type { RedactionConfig } from '../../automation/redaction'
 import { getRedactionConfig } from '../../automation/redaction'
 import type { PipelineProgress, PipelineStep } from '../../article/pipeline'
-import { mediaPending, needsYouTube, NeedsAuth, runPipeline, runRepublish, videoOutdated } from '../../article/pipeline'
+import { mediaPending, needsYouTube, NeedsAuth, restoreVersion, runPipeline, runRepublish, videoOutdated } from '../../article/pipeline'
 import { briefSignature, contentSignature, ficheSignature, textSignature } from '../../article/signatures'
 import { BottomSheet, SheetAction } from '../components/common'
 import { IcCheck, IcCopy, IcEdit, IcLines } from '../icons'
@@ -47,7 +47,7 @@ export function PublishedStatus({ brief: b }: { brief: ArticleBrief }) {
       )}
       {r.ytUpdated && <span>Vidéo YouTube : titre de l'article, chapô en description.</span>}
       {r.ytError && <span style={{ color: '#FFD2AE' }}>YouTube : {r.ytError}</span>}
-      {r.missing.length > 0 && <span>À compléter avant publication sur le site : {r.missing.join(' ; ')}</span>}
+      {r.missing.length > 0 && <span>{r.missing.length} information(s) manquante(s) signalée(s) par Claude : à compléter dans la section « À compléter ».</span>}
     </div>
   )
 }
@@ -63,6 +63,7 @@ export function ArticleActions({ brief: b, onInvalid }: { brief: ArticleBrief; o
   const [sending, setSending] = useState(false)
   const [complete, setComplete] = useState(false)
   const [choosing, setChoosing] = useState(false)
+  const [versions, setVersions] = useState(false)
   useEffect(() => { void getRedactionConfig().then(setConfig) }, [])
   // Fermer la page interromprait l'export, l'envoi YouTube ou la publication : le navigateur demande confirmation.
   useEffect(() => {
@@ -155,8 +156,31 @@ export function ArticleActions({ brief: b, onInvalid }: { brief: ArticleBrief; o
             onClick={() => (ch.editable ? setChoosing(true) : void run('publish', undefined, false))}>
             {progress && mode === 'publish' ? (complete ? 'Claude complète l\'article…' : 'Rédaction en cours…') : 'Relancer la rédaction par Claude'}
           </button>
+          {(b.history ?? []).length > 0 && (
+            <button className="btn-text" style={{ alignSelf: 'flex-start', paddingLeft: 0 }} disabled={busy} onClick={() => setVersions(true)}>
+              Revenir à une version précédente ({b.history!.length})
+            </button>
+          )}
           <span className="body-sm muted">L'article WordPress est mis à jour sans changer son statut (un brouillon reste un brouillon, un article en ligne est corrigé en ligne). Les retouches faites directement dans WordPress seront remplacées.</span>
         </>
+      )}
+      {versions && (
+        <BottomSheet onDismiss={() => setVersions(false)}>
+          <h2 className="title-md" style={{ padding: '0 8px 4px' }}>Versions précédentes</h2>
+          <p className="body-sm muted" style={{ margin: '0 8px 8px' }}>
+            Touchez une version pour la remettre dans l'écran (titre, texte, champs communs, légendes). Rien n'est publié : relisez, puis « Republier mes modifications ». La version actuelle est gardée dans cette liste.
+          </p>
+          <div className="col" style={{ gap: 8, maxHeight: '55vh', overflowY: 'auto', padding: '0 4px' }}>
+            {(b.history ?? []).map((v, i) => (
+              <button key={`${v.at}-${i}`} className="card column" style={{ gap: 2, textAlign: 'left', padding: 12, cursor: 'pointer' }}
+                onClick={() => { setVersions(false); store.setArticle(restoreVersion(b, i)); store.toast('Version rétablie dans l\'écran : « Republier mes modifications » pour la remettre en ligne.') }}>
+                <span className="body-md semi">{v.subject || 'Sans titre'}</span>
+                <span className="body-sm muted">{v.label} · {when(v.at)}</span>
+                <span className="body-sm muted" style={{ overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{v.content.chapo}</span>
+              </button>
+            ))}
+          </div>
+        </BottomSheet>
       )}
       {choosing && (
         <BottomSheet onDismiss={() => setChoosing(false)}>

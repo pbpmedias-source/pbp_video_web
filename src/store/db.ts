@@ -92,6 +92,19 @@ export async function putMedia(blob: Blob, name: string): Promise<string> {
   return id
 }
 
+/** Enregistre un média sous un identifiant donné (restauration d'une sauvegarde). */
+export async function putMediaWithId(id: string, blob: Blob, name: string, type: string) {
+  try {
+    await run<IDBValidKey>(MEDIA, 'readwrite', s => s.put(blob, id))
+  } catch (e) {
+    if (isQuotaError(e)) throw e
+    blob = new Blob([await blob.arrayBuffer()], { type })
+    await run<IDBValidKey>(MEDIA, 'readwrite', s => s.put(blob, id))
+  }
+  blobCache.delete(id)
+  await run<IDBValidKey>(MEDIA_META, 'readwrite', s => s.put({ id, name, type, size: blob.size, addedAt: Date.now() } satisfies MediaMeta))
+}
+
 export const isQuotaError = (e: unknown) =>
   e instanceof DOMException && (e.name === 'QuotaExceededError' || /quota|space/i.test(e.message))
 
@@ -133,17 +146,23 @@ export async function mediaUrl(id: string): Promise<string | null> {
 }
 
 /** Supprime les médias que plus aucun projet ni aucune charte n'utilise. */
-export async function collectGarbage(minAgeMs = 0) {
-  const [projects, branding, metas] = await Promise.all([loadAllProjects(), loadBranding(), allMediaMeta()])
+/** Médias utilisés par les projets et les chartes (withExports : vidéos exportées comprises). */
+export function usedMediaIds(projects: Project[], branding: Branding, withExports = true): Set<string> {
   const used = new Set<string>()
   for (const p of projects) {
     p.clips.forEach(c => c.mediaId && used.add(c.mediaId))
     if (p.music.customMediaId) used.add(p.music.customMediaId)
     if (p.cardBackgroundMediaId) used.add(p.cardBackgroundMediaId)
-    if (p.lastExport) used.add(p.lastExport.exportMediaId)
+    if (withExports && p.lastExport) used.add(p.lastExport.exportMediaId)
     p.article?.gallery?.forEach(g => g.mediaId && used.add(g.mediaId)) // photos de la galerie (dont « Autres photos »)
   }
   branding.kits.forEach(k => k.logoMediaId && used.add(k.logoMediaId))
+  return used
+}
+
+export async function collectGarbage(minAgeMs = 0) {
+  const [projects, branding, metas] = await Promise.all([loadAllProjects(), loadBranding(), allMediaMeta()])
+  const used = usedMediaIds(projects, branding)
   // minAgeMs : épargne les fichiers tout juste importés (projet ouvert pas encore enregistré).
   for (const m of metas) if (!used.has(m.id) && Date.now() - m.addedAt >= minAgeMs) await deleteMedia(m.id)
 }

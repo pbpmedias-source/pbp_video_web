@@ -55,8 +55,20 @@ export interface ArticleText {
   categorie: string
   etiquettes: string[]
   profil?: string
+  /** Autres titres proposés par Claude. */
+  variantes_titre?: string[]
   /** Légende de chaque photo, rattachée à la photo par son identifiant Drive. */
   galerie?: { legende: string; texte_alternatif: string; fichier_id?: string }[]
+}
+
+/** Version précédente de l'article (pour revenir en arrière après une relance ou une republication). */
+export interface ArticleVersion {
+  at: number
+  label: string
+  subject: string; category: string; keywords: string; author: string
+  content: { chapo: string; corps: string; extrait: string }
+  /** Légendes par photo (identifiant du média dans l'appli). */
+  captions: { mediaId: string; caption: string; alt: string }[]
 }
 
 export interface ArticleBrief {
@@ -84,6 +96,10 @@ export interface ArticleBrief {
   withVideo?: boolean
   /** Profil de rédaction voulu (absent ou 'auto' : choisi par l'IA d'après le format). */
   writer?: WriterProfile
+  /** Réponses aux informations manquantes signalées par Claude (transmises dans la fiche). */
+  complements?: { question: string; answer: string }[]
+  /** Versions précédentes de l'article (5 au plus, la plus récente en premier). */
+  history?: ArticleVersion[]
   /** Dernière rédaction automatique (article Google Doc + brouillon WordPress). */
   redaction?: {
     title: string; profile: string; docUrl: string; wpEditUrl: string | null; wpError: string | null; missing: string[]; at: number
@@ -198,6 +214,8 @@ export function briefJson(b: ArticleBrief, p: Project) {
     // Galerie en fin d'article (photos réduites, envoyées dans le dossier Drive de la fiche), première = image à la une.
     galerie: (b.gallery ?? []).filter(g => g.driveId).map((g, i) => ({ fichier_id: g.driveId!, nom: g.name, ordre: i + 1 })),
     credit_photo: (b.photoCredit ?? '').trim(),
+    // Réponses de la rédaction aux informations que Claude avait signalées comme manquantes.
+    informations_complementaires: (b.complements ?? []).filter(c => c.answer.trim()).map(c => ({ question: c.question, reponse: c.answer.trim() })),
     // État de la dernière rédaction (renvoyé par le programme) : sans lui, l'article WordPress serait recréé.
     ...(b.redaction?.state ? { redaction: b.redaction.state } : {}),
   }
@@ -225,6 +243,7 @@ export function briefMarkdown(b: ArticleBrief, p: Project): string {
     for (const q of j.citations) out.push(`> « ${q.texte} »${q.auteur ? ` (${q.auteur})` : ''}`, '')
   }
   if (j.contexte) out.push('## Contexte et chiffres', j.contexte, '')
+  if (j.informations_complementaires.length) out.push('## Informations complémentaires', ...j.informations_complementaires.map(c => `- **${c.question}** : ${c.reponse}`), '')
   if (j.sources.length) out.push('## Sources', ...j.sources.map(s => `- ${s}`), '')
   if (j.video.chapitres.length) out.push('## Déroulé de la vidéo', ...j.video.chapitres.map(c => `- ${c.temps} ${c.titre}`), '')
   if (j.wordpress.categorie || j.wordpress.etiquettes.length) {

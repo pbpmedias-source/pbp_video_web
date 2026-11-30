@@ -36,6 +36,17 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
   const content = r?.content
   const setContent = (patch: Partial<NonNullable<typeof content>>) => r && content && store.setArticle({ ...b, redaction: { ...r, content: { ...content, ...patch } } })
   const actions = <ArticleActions brief={b} onInvalid={() => setShowMissing(true)} />
+  // Titres proposés par Claude (titre d'origine et variantes), sauf celui déjà choisi.
+  const titleIdeas = r?.article ? [r.article.titre, ...(r.article.variantes_titre ?? [])]
+    .map(t => (t ?? '').trim()).filter((t, i, all) => t && t !== b.subject.trim() && all.indexOf(t) === i) : []
+  // Informations manquantes signalées par Claude, et réponses déjà données (transmises dans la fiche).
+  const complements = b.complements ?? []
+  const answerOf = (q: string) => complements.find(c => c.question === q)?.answer ?? ''
+  const setAnswer = (q: string, answer: string) => set({
+    complements: complements.some(c => c.question === q) ? complements.map(c => (c.question === q ? { ...c, answer } : c)) : [...complements, { question: q, answer }],
+  })
+  const missingNow = r?.missing ?? []
+  const olderAnswers = complements.filter(c => c.answer.trim() && !missingNow.includes(c.question))
 
   return (
     <div className="screen">
@@ -50,6 +61,14 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
               ? <p className="body-sm muted" style={{ margin: 0 }}>Titre, catégorie, étiquettes, signature et légendes des photos sont communs à la fiche et à l'article publié.</p>
               : <p className="body-sm muted" style={{ margin: 0 }}>Pré-remplie avec le montage (générique, légendes, citations). Claude n'utilise que ce qui est écrit ici : soyez précis sur les faits, les noms et les chiffres.</p>}
             <TextInput label={r ? 'Titre *' : 'Sujet (titre provisoire) *'} value={b.subject} invalid={showMissing && !b.subject.trim()} onChange={v => set({ subject: v })} />
+            {titleIdeas.length > 0 && (
+              <div className="col" style={{ gap: 6 }}>
+                <span className="body-sm muted">Autres titres proposés par Claude (touchez pour choisir) :</span>
+                {titleIdeas.map(t => (
+                  <button key={t} className="chip" style={{ height: 'auto', minHeight: 36, padding: '8px 12px', textAlign: 'left', whiteSpace: 'normal', lineHeight: 1.3 }} onClick={() => set({ subject: t })}>{t}</button>
+                ))}
+              </div>
+            )}
             {content && (
               <>
                 <TextArea label="Chapô (en gras en tête d'article, et en description YouTube)" rows={3} value={content.chapo} onChange={v => setContent({ chapo: v })} />
@@ -68,6 +87,27 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
           </section>
 
           <section className="col" style={{ gap: 12 }}>
+            {(missingNow.length > 0 || olderAnswers.length > 0) && (
+              <div className="card column" style={{ gap: 10, borderColor: 'var(--accent)' }}>
+                <h2 className="title-md">À compléter</h2>
+                <span className="body-sm muted">Informations que Claude n'a pas trouvées dans la fiche. Répondez ici, puis « Relancer la rédaction › Compléter l'article actuel » pour les intégrer.</span>
+                {missingNow.map(q => (
+                  <Field key={q} label={q} id={`q-${q.slice(0, 30).replace(/\W+/g, '-')}`}>
+                    <textarea id={`q-${q.slice(0, 30).replace(/\W+/g, '-')}`} className="textarea" rows={2} placeholder="Votre réponse (laisser vide si inconnue)" value={answerOf(q)} onChange={e => setAnswer(q, e.target.value)} />
+                  </Field>
+                ))}
+                {olderAnswers.length > 0 && (
+                  <>
+                    <span className="field-label">Compléments déjà donnés</span>
+                    {olderAnswers.map(c => (
+                      <Field key={c.question} label={c.question} id={`q-${c.question.slice(0, 30).replace(/\W+/g, '-')}`}>
+                        <textarea id={`q-${c.question.slice(0, 30).replace(/\W+/g, '-')}`} className="textarea" rows={2} value={c.answer} onChange={e => setAnswer(c.question, e.target.value)} />
+                      </Field>
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
             <h2 className="title-md">{r ? 'Informations pour Claude' : 'Les faits'}</h2>
             {r && <p className="body-sm muted" style={{ margin: 0 }}>Utilisées quand Claude rédige. Après une modification, « Relancer la rédaction » complète l'article actuel ou le réécrit, au choix.</p>}
             <TextInput label="Angle : le message principal de l'article" value={b.angle} onChange={v => set({ angle: v })} />

@@ -37,6 +37,7 @@ export function ficheSignature(b: ArticleBrief): string {
     a: b.angle, f: b.facts, d: b.date, pl: b.place, pe: b.people.map(x => [x.name, x.role, x.says]),
     q: b.quotes.map(x => [x.text, x.author]), c: b.context, so: b.sources,
     fo: b.format, l: b.length, i: b.instructions, w: b.writer ?? 'auto',
+    co: (b.complements ?? []).filter(c => c.answer.trim()).map(c => [c.question, c.answer.trim()]),
   }))
 }
 

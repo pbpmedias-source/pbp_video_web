@@ -106,6 +106,11 @@ brouillon, un article en ligne est corrigé en ligne), ainsi que le Google Doc e
 directement dans WordPress sont remplacées : corrigez dans l'appli.
 Un article publié avec une version ancienne de l'appli doit être rédigé une fois de plus pour devenir modifiable.
 
+**Aides de l'écran Article** : sous le titre, les autres titres proposés par Claude (un toucher pour choisir) ; la section
+**À compléter** reprend les informations que Claude n'a pas trouvées, avec un champ réponse (transmis dans la fiche,
+puis « Relancer la rédaction › Compléter l'article actuel ») ; **Revenir à une version précédente** garde les 5 dernières
+versions (avant chaque relance ou republication) et remet celle choisie dans l'écran, à republier.
+
 L'appli garde les informations de suivi renvoyées par le programme (numéro de l'article WordPress, photos déjà envoyées,
 description YouTube d'origine) et les remet dans la fiche à chaque envoi : une mise à jour corrige toujours le même
 article au lieu d'en créer un nouveau.

@@ -111,6 +111,12 @@ class AppStore {
 
   // ---------- Projets ----------
 
+  /** Après la restauration d'une sauvegarde : chartes et liste des projets relues. */
+  async reloadAfterRestore() {
+    this.set({ branding: await db.loadBranding() })
+    await this.refreshProjects()
+  }
+
   async refreshProjects() {
     const list = await db.loadAllProjects()
     const summaries: ProjectSummary[] = []

@@ -7,7 +7,7 @@
 // la chaîne s'arrête sur NeedsAuth et l'écran propose « Autoriser … et continuer ». Relancée, elle reprend
 // là où elle en était (les étapes déjà faites sont sautées).
 
-import type { ArticleBrief, ArticleText } from './brief'
+import type { ArticleBrief, ArticleText, ArticleVersion } from './brief'
 import { store } from '../store/app'
 import { buildDescription } from '../youtube/description'
 import { hasYouTubeToken } from '../youtube/auth'
@@ -144,10 +144,10 @@ export function articleFromBrief(b: ArticleBrief): ArticleText {
  * communs ; chapô, texte et extrait forment le contenu modifiable. Les empreintes notent ce qui vient d'être publié
  * (la fiche n'est « publiée » que si Claude l'a lue, c'est-à-dire après une rédaction complète).
  */
-function applyResult(brief: ArticleBrief, r: RedactionResult, full: boolean): ArticleBrief {
+function applyResult(brief: ArticleBrief, r: RedactionResult, full: boolean, versionLabel: string | null): ArticleBrief {
   const a = r.article
   const prev = brief.redaction
-  let b: ArticleBrief = brief
+  let b: ArticleBrief = versionLabel ? remember(brief, versionLabel, !full) : brief
   if (a) {
     const caps = new Map((a.galerie ?? []).filter(g => g.fichier_id).map(g => [g.fichier_id!, g]))
     b = {
@@ -193,7 +193,8 @@ export async function runPipeline(config: RedactionConfig, onProgress: (p: Pipel
   // complete : Claude part de l'article actuel (texte corrigé, champs communs, légendes) et le complète avec la fiche.
   const base = complete && brief.redaction?.content ? articleFromBrief(brief) : undefined
   const r = await requestArticle(config, brief.drive!.jsonId, brief.redaction?.state, oldVideoId, base)
-  store.setArticle(applyResult(store.get().project.article as ArticleBrief, r, true))
+  store.setArticle(applyResult(store.get().project.article as ArticleBrief, r, true,
+    !brief.redaction?.content ? null : base ? 'Avant le complément par Claude' : 'Avant la réécriture par Claude'))
   return r
 }
 
@@ -210,7 +211,7 @@ export async function runRepublish(config: RedactionConfig, onProgress: (p: Pipe
   if (media) brief = await pushBrief(onProgress)
   onProgress({ step: 'writing', pct: null })
   const r = await requestRepublish(config, brief.drive!.jsonId, articleFromBrief(brief), brief.redaction!.state, oldVideoId)
-  store.setArticle(applyResult(store.get().project.article as ArticleBrief, r, false))
+  store.setArticle(applyResult(store.get().project.article as ArticleBrief, r, false, 'Version publiée avant la republication'))
   return r
 }
 
@@ -223,6 +224,65 @@ export function migrateBrief(b: ArticleBrief): ArticleBrief {
   if (!r?.article || r.content) return b
   const ficheWas = r.textSig ? r.textSig === textSignature(b) : r.signature === briefSignature(b)
   const synced = applyResult(b, { title: r.title, profile: r.profile, docUrl: r.docUrl, docId: '', wpPostId: null, wpEditUrl: r.wpEditUrl, wpError: r.wpError,
-    missing: r.missing, unused: [], ytUpdated: r.ytUpdated, ytError: r.ytError, galleryCount: r.galleryCount ?? undefined, article: r.article, state: r.state ?? undefined }, false)
+    missing: r.missing, unused: [], ytUpdated: r.ytUpdated, ytError: r.ytError, galleryCount: r.galleryCount ?? undefined, article: r.article, state: r.state ?? undefined }, false, null)
   return { ...synced, redaction: { ...synced.redaction!, at: r.at, manualAt: r.manualAt, mediaSig: r.mediaSig ?? synced.redaction!.mediaSig, ficheSig: ficheWas ? ficheSignature(synced) : 'ancienne' } }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Versions précédentes de l'article
+// ---------------------------------------------------------------------------------------------
+
+const MAX_VERSIONS = 5
+
+/** Version de l'article telle qu'elle est dans l'écran (corrections non publiées comprises). */
+function versionOfBrief(b: ArticleBrief, label: string): ArticleVersion | null {
+  const c = b.redaction?.content
+  if (!c) return null
+  return {
+    at: Date.now(), label, subject: b.subject, category: b.category, keywords: b.keywords, author: b.author, content: { ...c },
+    captions: (b.gallery ?? []).map(g => ({ mediaId: g.mediaId, caption: g.caption ?? '', alt: g.alt ?? '' })),
+  }
+}
+
+/** Version publiée en dernier (celle que le programme a renvoyée), légendes retrouvées par photo. */
+function versionOfPublished(b: ArticleBrief, label: string): ArticleVersion | null {
+  const a = b.redaction?.article
+  if (!a) return versionOfBrief(b, label)
+  const byDrive = new Map((a.galerie ?? []).filter(g => g.fichier_id).map(g => [g.fichier_id!, g]))
+  return {
+    at: b.redaction?.manualAt ?? b.redaction?.at ?? Date.now(), label,
+    subject: a.titre, category: a.categorie ?? '', keywords: (a.etiquettes ?? []).join(', '), author: a.signature ?? '',
+    content: { chapo: a.chapo ?? '', corps: htmlToText(a.corps_html ?? ''), extrait: a.extrait ?? '' },
+    captions: (b.gallery ?? []).filter(g => g.driveId && byDrive.has(g.driveId))
+      .map(g => ({ mediaId: g.mediaId, caption: byDrive.get(g.driveId!)!.legende, alt: byDrive.get(g.driveId!)!.texte_alternatif })),
+  }
+}
+
+const sameVersion = (x: ArticleVersion, y: ArticleVersion) =>
+  JSON.stringify([x.subject, x.category, x.keywords, x.author, x.content, x.captions]) === JSON.stringify([y.subject, y.category, y.keywords, y.author, y.content, y.captions])
+
+/** Ajoute une version à l'historique (sans doublon avec la plus récente). published : version en ligne plutôt que l'écran. */
+function remember(b: ArticleBrief, label: string, published: boolean): ArticleBrief {
+  const v = published ? versionOfPublished(b, label) : versionOfBrief(b, label)
+  if (!v) return b
+  const history = b.history ?? []
+  if (history[0] && sameVersion(history[0], v)) return b
+  return { ...b, history: [v, ...history].slice(0, MAX_VERSIONS) }
+}
+
+/**
+ * Remet une version précédente dans l'écran (rien n'est publié : « Republier » la remet en ligne).
+ * La version affichée avant le retour est gardée dans l'historique, pour pouvoir annuler.
+ */
+export function restoreVersion(b: ArticleBrief, index: number): ArticleBrief {
+  const v = b.history?.[index]
+  if (!v || !b.redaction) return b
+  const kept = remember(b, 'Avant le retour à une version précédente', false)
+  const caps = new Map(v.captions.map(c => [c.mediaId, c]))
+  return {
+    ...kept,
+    subject: v.subject, category: v.category, keywords: v.keywords, author: v.author,
+    gallery: (kept.gallery ?? []).map(g => { const c = caps.get(g.mediaId); return c ? { ...g, caption: c.caption, alt: c.alt } : g }),
+    redaction: { ...kept.redaction!, content: { ...v.content } },
+  }
 }
