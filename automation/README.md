@@ -106,6 +106,11 @@ brouillon, un article en ligne est corrigé en ligne), ainsi que le Google Doc e
 directement dans WordPress sont remplacées : corrigez dans l'appli.
 Un article publié avec une version ancienne de l'appli doit être rédigé une fois de plus pour devenir modifiable.
 
+**Catégories et étiquettes** : l'appli lit celles du site (via le programme, au plus une fois par heure, bouton
+« Actualiser ») : la catégorie se choisit dans une liste déroulante, les étiquettes les plus utilisées s'ajoutent d'un
+toucher. Claude choisit obligatoirement une catégorie existante ; aucune catégorie n'est créée automatiquement (une
+catégorie inconnue est signalée). Les nouvelles étiquettes restent possibles.
+
 **Aides de l'écran Article** : sous le titre, les autres titres proposés par Claude (un toucher pour choisir) ; la section
 **À compléter** reprend les informations que Claude n'a pas trouvées, avec un champ réponse (transmis dans la fiche,
 puis « Relancer la rédaction › Compléter l'article actuel ») ; **Revenir à une version précédente** garde les 5 dernières

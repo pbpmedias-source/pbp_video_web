@@ -7,6 +7,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { ArticleBrief, BriefPerson, BriefQuote, GalleryPhoto } from '../../article/brief'
 import { WRITER_PROFILES, ARTICLE_FORMATS, ARTICLE_LENGTHS, MAX_GALLERY, prefillBrief, refreshBrief } from '../../article/brief'
 import { migrateBrief } from '../../article/pipeline'
+import type { WpTaxonomy } from '../../automation/redaction'
+import { cachedTaxonomy, categoryTree, fetchTaxonomy, getRedactionConfig } from '../../automation/redaction'
 import { ArticleActions, PublishedStatus } from './ArticleActions'
 import { isCarton, isVideo, nextId } from '../../model/model'
 import { store, useApp } from '../../store/app'
@@ -77,11 +79,10 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
                 <TextArea label="Extrait (résumé affiché dans les listes d'articles)" rows={2} value={content.extrait} onChange={v => setContent({ extrait: v })} />
               </>
             )}
-            <div className="grid-2" style={{ gap: 8 }}>
-              <TextInput label="Catégorie WordPress" value={b.category} onChange={v => set({ category: v })} />
-              <TextInput label="Signature" value={b.author} onChange={v => set({ author: v })} />
-            </div>
+            <CategoryField value={b.category} onChange={v => set({ category: v })} published={!!r} />
+            <TextInput label="Signature" value={b.author} onChange={v => set({ author: v })} />
             <TextInput label="Étiquettes (séparées par des virgules)" value={b.keywords} onChange={v => set({ keywords: v })} />
+            <SiteTags value={b.keywords} onChange={v => set({ keywords: v })} />
             <GallerySection brief={b} onChange={set} />
             <VideoChoice brief={b} onChange={set} />
           </section>
@@ -379,6 +380,80 @@ function VideoChoice({ brief: b, onChange }: { brief: ArticleBrief; onChange: (p
         <TextInput label="Lien YouTube à intégrer (facultatif)" value={b.videoUrl} onChange={v => onChange({ videoUrl: v })} />
       )}
       {included && montage && project.youtube && <span className="body-sm muted">Vidéo sur YouTube : {b.videoUrl || `https://youtu.be/${project.youtube.videoId}`}</span>}
+    </div>
+  )
+}
+
+/** Catégories et étiquettes du site : liste gardée dans le navigateur, relue au plus une fois par heure. */
+function useTaxonomy() {
+  const [tax, setTax] = useState<WpTaxonomy | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const refresh = async (force: boolean) => {
+    const cached = await cachedTaxonomy()
+    if (cached) setTax(cached)
+    if (!force && cached && Date.now() - cached.fetchedAt < 3600_000) return
+    const config = await getRedactionConfig()
+    if (!config) return
+    setLoading(true); setError(null)
+    try { setTax(await fetchTaxonomy(config)) } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setLoading(false) }
+  }
+  useEffect(() => { void refresh(false) }, [])
+  return { tax, error, loading, refresh: () => void refresh(true) }
+}
+
+/** Catégorie WordPress : liste des catégories du site (champ libre seulement si la liste n'est pas disponible). */
+function CategoryField({ value, onChange, published }: { value: string; onChange: (v: string) => void; published: boolean }) {
+  const { tax, error, loading, refresh } = useTaxonomy()
+  if (!tax?.categories.length) {
+    return (
+      <div className="col" style={{ gap: 4 }}>
+        <TextInput label="Catégorie WordPress" value={value} onChange={onChange} />
+        <span className="body-sm muted">
+          {loading ? 'Lecture des catégories du site…' : error ?? "Catégories du site non disponibles (rédaction automatique non reliée) : saisissez une catégorie existante, à l'identique."}
+          {!loading && <> <button className="btn-text" style={{ padding: 0, height: 'auto' }} onClick={refresh}>Réessayer</button></>}
+        </span>
+      </div>
+    )
+  }
+  const known = tax.categories.some(c => c.name.toLowerCase() === value.trim().toLowerCase())
+  return (
+    <div className="col" style={{ gap: 4 }}>
+      <Field label="Catégorie WordPress" id="art-category">
+        <select id="art-category" className="select" value={known ? tax.categories.find(c => c.name.toLowerCase() === value.trim().toLowerCase())!.name : value.trim() ? '__inconnue' : ''}
+          onChange={e => { if (e.target.value !== '__inconnue') onChange(e.target.value) }}>
+          <option value="">{published ? '(aucune)' : 'Au choix de Claude, parmi celles du site'}</option>
+          {value.trim() && !known && <option value="__inconnue">{value} (inconnue dans WordPress)</option>}
+          {categoryTree(tax.categories).map(({ cat, depth }) => (
+            <option key={cat.id} value={cat.name}>{'\u00a0\u00a0'.repeat(depth) + (depth ? '› ' : '') + cat.name}</option>
+          ))}
+        </select>
+      </Field>
+      <span className="body-sm muted">
+        {value.trim() && !known ? "Cette catégorie n'existe pas sur le site : choisissez-en une dans la liste (aucune catégorie n'est créée automatiquement). " : ''}
+        {tax.categories.length} catégorie(s) du site, lues {new Date(tax.fetchedAt).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.{' '}
+        <button className="btn-text" style={{ padding: 0, height: 'auto' }} disabled={loading} onClick={refresh}>{loading ? 'Actualisation…' : 'Actualiser'}</button>
+      </span>
+    </div>
+  )
+}
+
+/** Étiquettes les plus utilisées sur le site, à ajouter ou retirer d'un toucher. */
+function SiteTags({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { tax } = useTaxonomy()
+  const [all, setAll] = useState(false)
+  if (!tax?.tags.length) return null
+  const current = value.split(',').map(t => t.trim()).filter(Boolean)
+  const has = (t: string) => current.some(c => c.toLowerCase() === t.toLowerCase())
+  const toggle = (t: string) => onChange((has(t) ? current.filter(c => c.toLowerCase() !== t.toLowerCase()) : [...current, t]).join(', '))
+  const shown = tax.tags.slice(0, all ? 60 : 12)
+  return (
+    <div className="col" style={{ gap: 6 }}>
+      <span className="body-sm muted">Étiquettes déjà utilisées sur le site (touchez pour ajouter ou retirer) :</span>
+      <div className="chips">
+        {shown.map(t => <button key={t.name} className={`chip${has(t.name) ? ' sel' : ''}`} aria-pressed={has(t.name)} onClick={() => toggle(t.name)}>{t.name}</button>)}
+        {tax.tags.length > 12 && <button className="chip" onClick={() => setAll(!all)}>{all ? 'Moins' : `Plus (${Math.min(60, tax.tags.length) - 12})`}</button>}
+      </div>
     </div>
   )
 }

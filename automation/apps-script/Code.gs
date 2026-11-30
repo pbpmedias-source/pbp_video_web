@@ -53,7 +53,10 @@ FORME
   Ne répète pas le chapô. N'insère pas la vidéo (elle est ajoutée automatiquement après le chapô).
 - « signature » : le nom du profil utilisé.
 - « extrait » : résumé de 155 caractères maximum pour le référencement.
-- « categorie » et « etiquettes » : ceux de la fiche (champ wordpress) s'ils existent, sinon propose-les (3 à 6 étiquettes).
+- « categorie » : celle de la fiche (champ wordpress) si elle existe, sinon choisis-en une dans la liste des catégories du site
+  fournie avec la fiche (jamais une catégorie inventée).
+- « etiquettes » : celles de la fiche si elles existent, sinon 3 à 6 étiquettes, en reprenant de préférence les étiquettes
+  déjà utilisées sur le site (liste fournie) quand elles conviennent.
 - « infos_non_utilisees » : les éléments de la fiche que tu n'as pas pu intégrer (peut être vide).
 
 GALERIE PHOTO
@@ -115,6 +118,7 @@ function doPost(e) {
         wordpress: !!(PROPS.getProperty('WP_URL') && PROPS.getProperty('WP_USER') && PROPS.getProperty('WP_APP_PASSWORD')),
       })
     }
+    if (req.action === 'taxonomie') return json_(Object.assign({ ok: true }, siteTaxonomy_()))
     if (!req.jsonId) return json_({ ok: false, error: 'Fiche non précisée.' })
     // Une seule rédaction à la fois (évite deux brouillons si l'on appuie deux fois).
     const lock = LockService.getScriptLock()
@@ -270,7 +274,7 @@ function publishArticle_(f, article, photos, extra) {
   let wp = null
   let wpError = null
   if (PROPS.getProperty('WP_URL')) {
-    try { wp = upsertWordPressDraft_(previous.wp_post_id, article, html, media.length ? media[0].id : null) } catch (err) { wpError = String(err.message || err) }
+    try { wp = upsertWordPressDraft_(previous.wp_post_id, article, html, media.length ? media[0].id : null); wpError = wp.warning } catch (err) { wpError = String(err.message || err) }
     if (mediaError) wpError = (wpError ? wpError + ' ; ' : '') + 'galerie : ' + mediaError
   }
 
@@ -329,7 +333,18 @@ function publishArticle_(f, article, photos, extra) {
 // ---------------------------------------------------------------------------------------------
 
 function writeArticle_(fiche, photos, base) {
-  const article = claude_(SYSTEM_PROMPT, userContent_(fiche, photos || [], base), ARTICLE_SCHEMA, 16000, PROPS.getProperty('EFFORT') || 'medium')
+  // Catégories et étiquettes du site : Claude choisit la catégorie dans la liste (imposée par le schéma), sans en inventer.
+  let tax = { categories: [], tags: [] }
+  if (PROPS.getProperty('WP_URL')) { try { tax = siteTaxonomy_() } catch (err) { console.warn('Taxonomie WordPress illisible', err) } }
+  const names = tax.categories.map(function (c) { return c.name })
+  const schema = JSON.parse(JSON.stringify(ARTICLE_SCHEMA))
+  if (names.length) schema.properties.categorie = { type: 'string', enum: names }
+  const content = userContent_(fiche, photos || [], base)
+  if (names.length) {
+    content.push({ type: 'text', text: 'Catégories du site (choisis-en exactement une) : ' + names.join(' ; ') +
+      (tax.tags.length ? '\nÉtiquettes les plus utilisées sur le site : ' + tax.tags.slice(0, 60).map(function (t) { return t.name }).join(', ') : '') })
+  }
+  const article = claude_(SYSTEM_PROMPT, content, schema, 16000, PROPS.getProperty('EFFORT') || 'medium')
   // Chaque légende est rattachée à sa photo (et non à sa place) : la galerie peut ensuite être réordonnée ou complétée.
   article.galerie = (photos || []).map(function (p, i) { return Object.assign({ legende: '', texte_alternatif: '' }, (article.galerie || [])[i] || {}, { fichier_id: p.driveId }) })
   return article
@@ -503,20 +518,44 @@ function wp_(path, method, body) {
   return JSON.parse(text)
 }
 
-/** Identifiant d'une catégorie ou d'une étiquette, créée si elle n'existe pas encore. */
-function termId_(taxonomy, name) {
-  const found = wp_('/' + taxonomy + '?per_page=100&search=' + encodeURIComponent(name))
-  const lower = name.toLowerCase()
-  for (let i = 0; i < found.length; i++) {
-    const n = String(found[i].name).replace(/&amp;/g, '&').toLowerCase()
-    if (n === lower) return found[i].id
+/** Nom d'un terme WordPress (les caractères spéciaux arrivent encodés : « &amp; », « &#8217; »…). */
+function termName_(s) {
+  return String(s || '').replace(/&#(\d+);/g, function (m, n) { return String.fromCharCode(+n) })
+    .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim()
+}
+
+/** Catégories du site (toutes) et étiquettes les plus utilisées, pour l'appli et pour Claude. */
+function siteTaxonomy_() {
+  const categories = []
+  for (let page = 1; page <= 5; page++) {
+    const list = wp_('/categories?per_page=100&page=' + page + '&orderby=name&hide_empty=false&_fields=id,name,parent,count')
+    list.forEach(function (c) { categories.push({ id: c.id, name: termName_(c.name), parent: c.parent || 0, count: c.count || 0 }) })
+    if (list.length < 100) break
   }
+  const tags = wp_('/tags?per_page=100&orderby=count&order=desc&_fields=id,name,count')
+    .filter(function (t) { return t.count > 0 }).map(function (t) { return { name: termName_(t.name), count: t.count } })
+  return { categories: categories, tags: tags }
+}
+
+/**
+ * Identifiant d'une catégorie ou d'une étiquette existante (nom identique, majuscules et accents codés ignorés).
+ * create : étiquette absente créée ; une catégorie, elle, n'est jamais créée (null si elle n'existe pas).
+ */
+function termId_(taxonomy, name, create) {
+  const found = wp_('/' + taxonomy + '?per_page=100&search=' + encodeURIComponent(name))
+  const lower = name.trim().toLowerCase()
+  for (let i = 0; i < found.length; i++) {
+    if (termName_(found[i].name).toLowerCase() === lower) return found[i].id
+  }
+  if (!create) return null
   try { return wp_('/' + taxonomy, 'post', { name: name }).id } catch (err) { return null } // droits insuffisants : on ignore
 }
 
 function upsertWordPressDraft_(existingId, a, html, featuredId) {
-  const categories = a.categorie ? [termId_('categories', a.categorie)].filter(Boolean) : []
-  const tags = (a.etiquettes || []).map(function (t) { return termId_('tags', t) }).filter(Boolean)
+  const catId = a.categorie ? termId_('categories', a.categorie, false) : null
+  const categories = catId ? [catId] : []
+  const warning = a.categorie && !catId ? 'catégorie « ' + a.categorie + ' » inconnue dans WordPress : article enregistré sans cette catégorie' : null
+  const tags = (a.etiquettes || []).map(function (t) { return termId_('tags', t, true) }).filter(Boolean)
   const post = { title: a.titre, content: html, excerpt: a.extrait, status: 'draft', categories: categories, tags: tags }
   if (featuredId) post.featured_media = featuredId // première photo de la galerie = image à la une
   let res = null
@@ -534,7 +573,7 @@ function upsertWordPressDraft_(existingId, a, html, featuredId) {
   }
   if (!res) res = wp_('/posts', 'post', post)
   const base = PROPS.getProperty('WP_URL').replace(/\/+$/, '')
-  return { id: res.id, editUrl: base + '/wp-admin/post.php?post=' + res.id + '&action=edit' }
+  return { id: res.id, editUrl: base + '/wp-admin/post.php?post=' + res.id + '&action=edit', warning: warning }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -687,6 +726,8 @@ function testerConfiguration() {
   if (PROPS.getProperty('WP_URL')) {
     const me = wp_('/users/me?context=edit')
     console.log('WordPress : connecté en tant que ' + me.name + ' (rôles : ' + (me.roles || []).join(', ') + ')')
+    const tax = siteTaxonomy_()
+    console.log('WordPress : ' + tax.categories.length + ' catégorie(s) (' + tax.categories.slice(0, 8).map(function (c) { return c.name }).join(', ') + (tax.categories.length > 8 ? '…' : '') + '), ' + tax.tags.length + ' étiquette(s) utilisée(s)')
   } else {
     console.log('WordPress : non configuré (WP_URL absent)')
   }

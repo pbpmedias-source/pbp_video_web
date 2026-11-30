@@ -45,6 +45,9 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   avec réponses dans `brief.complements` (fiche JSON `informations_complementaires`, compris dans `ficheSig`) ; historique
   `brief.history` (5 versions : avant relance = écran, avant republication = version publiée ; `restoreVersion` remet dans
   l'écran sans publier).
+- Catégories/étiquettes WordPress : action Apps Script `taxonomie` (`siteTaxonomy_`, noms décodés par `termName_`) ; appli :
+  `fetchTaxonomy`/`cachedTaxonomy` (réglage `wpTaxonomy`, 1 h), liste déroulante `CategoryField` + `SiteTags` (ArticleScreen).
+  Claude : `categorie` en `enum` des catégories du site ; `termId_(…, create)` ne crée jamais de catégorie (avertissement).
 - Sauvegarde (`store/backup.ts`, composants `ui/components/backup.tsx`) : par projet (menu ⋮ › Sauvegarder ce projet ;
   `projectIds`, charte du projet seule, fichier au nom du projet), ou tous (Réglages généraux) ; « Importer un projet » sur Mes projets.
   fichier `.monmontage` = en-tête + index JSON (projets, chartes,

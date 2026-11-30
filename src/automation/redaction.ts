@@ -72,3 +72,43 @@ export const requestArticle = (c: RedactionConfig, jsonId: string, state?: Recor
 /** Article modifié à la main : republication (WordPress sans changer le statut, Google Doc, vidéo YouTube), sans Claude. */
 export const requestRepublish = (c: RedactionConfig, jsonId: string, article: ArticleText, state?: Record<string, unknown> | null, oldVideoId?: string | null) =>
   call<RedactionResult & { oldVideoPrivate?: boolean }>(c, { action: 'republier', jsonId, article, state: state ?? undefined, oldVideoId: oldVideoId ?? undefined }, 4 * 60_000)
+
+// ---------------------------------------------------------------------------------------------
+// Catégories et étiquettes du site WordPress (lues par le programme), gardées dans ce navigateur
+// ---------------------------------------------------------------------------------------------
+
+export interface WpCategory { id: number; name: string; parent: number; count: number }
+export interface WpTaxonomy { categories: WpCategory[]; tags: { name: string; count: number }[]; fetchedAt: number }
+const TAX_KEY = 'wpTaxonomy'
+
+/** Dernière liste connue (sans appel réseau). */
+export const cachedTaxonomy = () => getSetting<WpTaxonomy>(TAX_KEY).then(t => t ?? null)
+
+/** Relit les catégories et étiquettes du site (programme Apps Script d'une version récente). */
+let inflight: Promise<WpTaxonomy> | null = null
+export function fetchTaxonomy(c: RedactionConfig): Promise<WpTaxonomy> {
+  // Plusieurs blocs de l'écran peuvent la demander en même temps : un seul appel.
+  inflight ??= readTaxonomy(c).finally(() => { inflight = null })
+  return inflight
+}
+
+async function readTaxonomy(c: RedactionConfig): Promise<WpTaxonomy> {
+  const r = await call<{ categories?: WpCategory[]; tags?: { name: string; count: number }[] }>(c, { action: 'taxonomie' }, 60_000)
+  if (!Array.isArray(r.categories)) throw new Error('Le programme de rédaction ne sait pas encore lire les catégories : recollez la nouvelle version de Code.gs puis redéployez.')
+  const t: WpTaxonomy = { categories: r.categories, tags: r.tags ?? [], fetchedAt: Date.now() }
+  await setSetting(TAX_KEY, t)
+  return t
+}
+
+/** Catégories dans l'ordre de l'arborescence du site (sous-catégories sous leur parente), avec leur niveau. */
+export function categoryTree(list: WpCategory[]): { cat: WpCategory; depth: number }[] {
+  const out: { cat: WpCategory; depth: number }[] = []
+  const ids = new Set(list.map(c => c.id))
+  const walk = (parent: number, depth: number) => {
+    for (const c of list.filter(x => (ids.has(x.parent) ? x.parent : 0) === parent && x.id !== parent).sort((a, b) => a.name.localeCompare(b.name, 'fr'))) {
+      out.push({ cat: c, depth }); if (depth < 5) walk(c.id, depth + 1)
+    }
+  }
+  walk(0, 0)
+  return out
+}
