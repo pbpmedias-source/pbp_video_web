@@ -4,7 +4,8 @@ import { brandingDefaultKit, formatShort } from '../../model/model'
 import type { ProjectSummary } from '../../store/app'
 import { store, useApp } from '../../store/app'
 import { BottomSheet, Dialog, DurationBadge, IconTile, MediaThumbnail, RenameDialog, SheetAction, TopBar, relative, useNow } from '../components/common'
-import { IcAdd, IcDelete, IcEdit, IcGrid, IcLines, IcList, IcMore, IcSearch, IcSettings, IcTransition, IcWarning, IcYouTube } from '../icons'
+import { BackupPanel, RestoreButton } from '../components/backup'
+import { IcAdd, IcDelete, IcDownload, IcEdit, IcGrid, IcLines, IcList, IcMore, IcSearch, IcSettings, IcTransition, IcWarning, IcYouTube } from '../icons'
 
 const RECENT_COUNT = 4
 
@@ -43,6 +44,7 @@ export function ProjectsScreen({ onOpen, onSettings, onLibrary, onYouTube }: { o
         {projects.length > 0 && (
           <button className="btn-outline block" onClick={onLibrary}>Toute la bibliothèque · {projects.length} projet(s)</button>
         )}
+        <RestoreButton className="btn-outline block"><IcAdd size={18} /> Importer un projet (fichier .monmontage)</RestoreButton>
         <button className="card outlined" onClick={onSettings} style={{ marginTop: 8 }}>
           <IconTile icon={<IcSettings size={20} />} bg="var(--title-bg)" tint="var(--link)" />
           <div className="col grow">
@@ -116,6 +118,7 @@ function GridProjectCard({ p, onOpen, onMenu }: { p: ProjectSummary; onOpen: () 
 export function ProjectMenus({ menuFor, onDismiss, onOpen, onYouTube }: { menuFor: ProjectSummary | null; onDismiss: () => void; onOpen: () => void; onYouTube?: () => void }) {
   const [renameFor, setRenameFor] = useState<ProjectSummary | null>(null)
   const [deleteFor, setDeleteFor] = useState<ProjectSummary | null>(null)
+  const [backupFor, setBackupFor] = useState<ProjectSummary | null>(null)
   const p = menuFor
   return (
     <>
@@ -135,8 +138,19 @@ export function ProjectMenus({ menuFor, onDismiss, onOpen, onYouTube }: { menuFo
           )}
           <SheetAction icon={<IcEdit size={20} />} label="Renommer" onClick={() => { onDismiss(); setRenameFor(p) }} />
           <SheetAction icon={<IcTransition size={20} />} label="Dupliquer" onClick={() => { onDismiss(); void store.duplicateProject(p.id) }} />
+          <SheetAction icon={<IcDownload size={20} />} label="Sauvegarder ce projet (fichier)" onClick={() => { onDismiss(); setBackupFor(p) }} />
           <hr className="divider" />
           <SheetAction icon={<IcDelete size={20} />} label="Supprimer le projet" danger onClick={() => { onDismiss(); setDeleteFor(p) }} />
+        </BottomSheet>
+      )}
+      {backupFor && (
+        <BottomSheet onDismiss={() => setBackupFor(null)}>
+          <h2 className="title-md" style={{ padding: '0 8px 4px' }}>Sauvegarder « {backupFor.name} »</h2>
+          <p className="body-sm muted" style={{ margin: '0 8px 10px' }}>
+            Un fichier « .monmontage » avec le montage, la fiche et l'article, les photos, les vidéos et la charte du projet. À garder dans Drive ou à importer sur un autre appareil
+            (Mes projets › Importer un projet). Les clés et comptes ne sont pas inclus.
+          </p>
+          <div style={{ padding: '0 8px' }}><BackupPanel projectIds={[backupFor.id]} /></div>
         </BottomSheet>
       )}
       {renameFor && (

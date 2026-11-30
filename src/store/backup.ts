@@ -19,9 +19,15 @@ interface BackupIndex {
   projects: Project[]; branding: Branding; media: BackupMedia[]
 }
 
-/** Projets, chartes et médias à sauvegarder, avec la taille totale (pour l'annoncer avant). */
-export async function backupContents(withExports: boolean) {
-  const [projects, branding, metas] = await Promise.all([db.loadAllProjects(), db.loadBranding(), db.allMediaMeta()])
+/**
+ * Projets, chartes et médias à sauvegarder, avec la taille totale (pour l'annoncer avant).
+ * projectIds : un ou quelques projets seulement (avec la charte qu'ils utilisent) ; absent : tous les projets.
+ */
+export async function backupContents(withExports: boolean, projectIds?: string[]) {
+  const [all, allBranding, metas] = await Promise.all([db.loadAllProjects(), db.loadBranding(), db.allMediaMeta()])
+  const projects = projectIds ? all.filter(p => projectIds.includes(p.id)) : all
+  const kitIds = new Set(projects.map(p => p.kitId ?? allBranding.defaultKitId))
+  const branding: Branding = projectIds ? { ...allBranding, kits: allBranding.kits.filter(k => kitIds.has(k.id)) } : allBranding
   const used = db.usedMediaIds(projects, branding, withExports)
   const media = metas.filter(m => used.has(m.id))
   // Exports non inclus : retirés des projets sauvegardés (ils se refont en un appui).
@@ -30,8 +36,8 @@ export async function backupContents(withExports: boolean) {
 }
 
 /** Crée le fichier de sauvegarde. */
-export async function createBackup(withExports: boolean, onProgress?: (done: number, total: number) => void): Promise<{ file: File; projects: number; missing: number }> {
-  const c = await backupContents(withExports)
+export async function createBackup(withExports: boolean, onProgress?: (done: number, total: number) => void, projectIds?: string[]): Promise<{ file: File; projects: number; missing: number }> {
+  const c = await backupContents(withExports, projectIds)
   const parts: Blob[] = []
   const media: BackupMedia[] = []
   let offset = 0
@@ -49,7 +55,9 @@ export async function createBackup(withExports: boolean, onProgress?: (done: num
   const json = new TextEncoder().encode(JSON.stringify(index))
   const head = MAGIC + String(json.byteLength).padStart(LEN_DIGITS, '0') + '\n'
   const day = new Date().toISOString().slice(0, 10)
-  const file = new File([head, json, ...parts], `MonMontage-sauvegarde-${day}.monmontage`, { type: 'application/octet-stream' })
+  // Un seul projet : fichier à son nom (ex. « Marché-de-Noël_2026-11-30.monmontage »).
+  const one = c.projects.length === 1 && projectIds ? c.projects[0].name.normalize('NFD').replace(/\p{Mn}+/gu, '').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) : ''
+  const file = new File([head, json, ...parts], `${one || 'MonMontage-sauvegarde'}_${day}.monmontage`, { type: 'application/octet-stream' })
   return { file, projects: c.projects.length, missing }
 }
 
