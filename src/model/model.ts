@@ -180,6 +180,8 @@ export interface Project {
   cardBackgroundMediaId: string | null
   /** Charte du projet (null = charte par défaut). */
   kitId: string | null
+  /** Léger zoom lent sur les photos (effet « Ken Burns »), alterné avant / arrière d'une photo à l'autre. */
+  kenBurns?: boolean
   lastExport: ExportInfo | null
   youtube: YouTubeInfo | null
   /** Fiche d'informations pour l'article du site (absente tant qu'elle n'a pas été ouverte). */

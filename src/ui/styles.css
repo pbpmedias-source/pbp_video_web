@@ -296,3 +296,7 @@ a { color: var(--link); }
 /* Bloc « Vidéo » de l'écran projet : regroupe génériques, séquences, musique, transitions et YouTube. */
 .video-block { display: flex; flex-direction: column; gap: 10px; padding: 10px; border-radius: 22px; border: 1px solid var(--outline-variant); background: color-mix(in srgb, var(--surface) 35%, var(--bg)); }
 @media (max-width: 420px) { .video-block { padding: 8px; margin: 0 -6px; } }
+
+/* Démonstration du zoom lent (écran Transitions) */
+@keyframes kenburns { from { transform: scale(1) translateX(0) } to { transform: scale(1.08) translateX(1.5%) } }
+@media (prefers-reduced-motion: reduce) { [style*='kenburns'] { animation: none !important } }

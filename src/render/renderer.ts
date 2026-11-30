@@ -224,6 +224,9 @@ export async function renderProject(project: Project, branding: Branding, spec: 
   const totalFrames = Math.max(1, Math.round((timeline.totalMs * fps) / 1000))
   const count = timeline.items.length
   const isZoom = project.transition.style === 'ZOOM'
+  // Zoom lent sur les photos : sens alterné d'une photo à l'autre (avant, arrière…).
+  const photoRank = new Map<number, number>()
+  if (project.kenBurns) timeline.items.forEach(it => { if (it.kind === 'photo' && !photoRank.has(it.clip.id)) photoRank.set(it.clip.id, photoRank.size) })
   let frameIndex = 0
   cb.onProgress(0, timeline.totalMs)
 
@@ -240,7 +243,8 @@ export async function renderProject(project: Project, branding: Branding, spec: 
       if (item.kind === 'photo') {
         const blob = await db.getMedia(item.clip.mediaId)
         if (!blob) throw new RenderError(`Photo introuvable : ${item.clip.displayName}`)
-        photo = await decodeImage(blob, W, H)
+        // Un peu plus grande que le cadre si elle est zoomée : l'image reste nette.
+        photo = await decodeImage(blob, project.kenBurns ? Math.round(W * 1.1) : W, project.kenBurns ? Math.round(H * 1.1) : H)
       } else if (item.kind === 'video') {
         const blob = await db.getMedia(item.clip.mediaId)
         if (!blob) throw new RenderError(`Vidéo introuvable : ${item.clip.displayName}`)
@@ -264,6 +268,7 @@ export async function renderProject(project: Project, branding: Branding, spec: 
             const s = 1 + 0.12 * amount
             fctx.translate(W / 2, H / 2); fctx.scale(s, s); fctx.translate(-W / 2, -H / 2)
           }
+          if (item.kind === 'photo' && project.kenBurns) kenBurns(fctx, local / item.durationMs, photoRank.get(item.clip.id) ?? 0, W, H)
           await drawBase(fctx, item, still, photo, video, local, W, H)
           fctx.restore()
 
@@ -337,6 +342,19 @@ export async function cleanupTempRenders() {
     // @ts-expect-error : keys() n'est pas encore dans les types DOM de TypeScript
     for await (const name of root.keys() as AsyncIterable<string>) if (name.startsWith('rendu-')) await root.removeEntry(name)
   } catch { /* sans importance */ }
+}
+
+/**
+ * Effet « Ken Burns » : zoom lent de 8 % sur la durée de la photo, avec un léger glissement, avant pour une photo,
+ * arrière pour la suivante. progress : 0 au début de la photo, 1 à la fin.
+ */
+function kenBurns(ctx: Ctx, progress: number, rank: number, W: number, H: number) {
+  const t = Math.min(1, Math.max(0, progress))
+  const zoomIn = rank % 2 === 0
+  const s = zoomIn ? 1 + 0.08 * t : 1.08 - 0.08 * t
+  // Glissement de 1,5 % de la largeur (vers la droite ou la gauche selon la photo), dans la marge laissée par le zoom.
+  const drift = ((rank % 4 < 2 ? 1 : -1) * 0.015 * W) * (zoomIn ? t : 1 - t)
+  ctx.translate(W / 2 + drift, H / 2); ctx.scale(s, s); ctx.translate(-W / 2, -H / 2)
 }
 
 async function drawBase(ctx: Ctx, item: TimelineItem, still: Map<string, Canvas>, photo: ImageBitmap | null, video: FrameSource | null, local: number, W: number, H: number) {

@@ -337,6 +337,7 @@ class AppStore {
   setMuteDuringInterviews(mute: boolean) { this.updateProject(p => ({ ...p, music: { ...p.music, muteDuringInterviews: mute } })) }
   setTransitionStyle(style: TransitionStyle) { this.updateProject(p => ({ ...p, transition: { ...p.transition, style } })) }
   setTransitionDuration(ms: number) { this.updateProject(p => ({ ...p, transition: { ...p.transition, durationMs: ms } })) }
+  setKenBurns(on: boolean) { this.updateProject(p => ({ ...p, kenBurns: on })) }
 
   // ---------- Aperçu et export ----------
 

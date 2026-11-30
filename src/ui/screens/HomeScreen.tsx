@@ -70,7 +70,7 @@ export function VideoScreen(p: {
             <TileCard icon={<IcMusic size={18} />} bg="var(--music-bg)" tint="var(--music)" title="Musique"
               subtitle={`${musicLabel(project.music)} · ${Math.round(project.music.volume * 100)} %`} onClick={p.onMusic} />
             <TileCard icon={<IcTransition size={18} />} bg="#2A3550" tint="var(--link)" title="Transitions"
-              subtitle={transitionLabel(project.transition.style)} onClick={p.onTransitions} />
+              subtitle={`${transitionLabel(project.transition.style)}${project.kenBurns ? ' · zoom lent' : ''}`} onClick={p.onTransitions} />
           </div>
         </section>
       </main>

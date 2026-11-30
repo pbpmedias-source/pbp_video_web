@@ -142,6 +142,7 @@ const FRAME_A = '#3C5C99', FRAME_B = '#5B4636'
 
 export function TransitionsScreen({ onBack, onPreview }: { onBack: () => void; onPreview: () => void }) {
   const t = useApp(s => s.project.transition)
+  const kenBurns = useApp(s => !!s.project.kenBurns)
   const options: [number, string][] = [[300, 'Rapide'], [600, 'Normale'], [1000, 'Lente']]
   return (
     <div className="screen">
@@ -178,8 +179,28 @@ export function TransitionsScreen({ onBack, onPreview }: { onBack: () => void; o
             Appliquée entre chaque média, après le générique de début et avant celui de fin. Le son suit l'image : pas de coupure sèche dans la voix.
           </span>
         </div>
+        <div className="card column" style={{ gap: 8, padding: 14 }}>
+          <div className="toggle-row">
+            <div className="col grow" style={{ gap: 2 }}>
+              <span className="body-md semi">Zoom lent sur les photos</span>
+              <span className="body-sm muted">Effet « Ken Burns » : chaque photo s'approche ou s'éloigne doucement (8 %) pendant qu'elle est à l'écran, en alternance. Le montage paraît plus vivant.</span>
+            </div>
+            <Switch label="Zoom lent sur les photos" checked={kenBurns} onChange={v => store.setKenBurns(v)} />
+          </div>
+          <KenBurnsPicto on={kenBurns} />
+        </div>
         <button className="btn-outline block" style={{ height: 52 }} onClick={onPreview}><IcPlay size={18} /> Voir dans l'aperçu</button>
       </main>
+    </div>
+  )
+}
+
+/** Démonstration animée du zoom lent (cadre qui s'approche doucement). */
+function KenBurnsPicto({ on }: { on: boolean }) {
+  return (
+    <div style={{ height: 70, borderRadius: 8, overflow: 'hidden', background: FRAME_A, opacity: on ? 1 : 0.45 }} aria-hidden>
+      <div style={{ width: '100%', height: '100%', background: `radial-gradient(circle at 60% 45%, #FFB45A 0 14%, transparent 15%), linear-gradient(180deg, ${FRAME_A} 0 60%, ${FRAME_B} 60% 100%)`,
+        animation: on ? 'kenburns 4s ease-in-out infinite alternate' : 'none' }} />
     </div>
   )
 }
