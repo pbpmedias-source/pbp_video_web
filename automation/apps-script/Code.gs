@@ -774,3 +774,4 @@ function testerConfiguration() {
     console.log('WordPress : non configuré (WP_URL absent)')
   }
 }
+
