@@ -20,6 +20,8 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
 - Ménage des médias (`collectGarbage`, db.ts) : tout média référencé doit y figurer (clips, musique, fond, export,
   logos, **galerie de la fiche**). Photo de galerie absente localement : retéléchargée depuis Drive (`downloadGalleryPhoto`) ;
   `missingPublishedPhotos`/`recoverPublishedPhotos` proposent de récupérer celles de l'article publié.
+- Annulation : découpe d'une vidéo (VideoTrimEditor, piles annuler/rétablir en `useRef`, 40 pas) ; message en bas d'écran
+  avec bouton (`store.toast(text, { label, run })`) après scinder / supprimer un segment / retirer une séquence (`removeClip`).
 - Ordre des séquences : poignée ⠿ + glisser-déposer (`ui/components/dragReorder.ts`, événements pointeur, défilement auto),
   en plus des flèches ↑↓ ; `store.moveClip(id, delta)`.
 - Zoom lent « Ken Burns » (`Project.kenBurns`, écran Transitions) : `kenBurns()` dans renderer.ts, 8 % sur la durée de la photo,

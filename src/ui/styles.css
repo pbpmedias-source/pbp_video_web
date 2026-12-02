@@ -261,7 +261,9 @@ input[type=range].slider::-moz-range-thumb { width: 20px; height: 20px; border-r
   position: fixed; left: 50%; bottom: calc(24px + var(--safe-bottom)); transform: translateX(-50%); z-index: 60;
   background: #E8ECF3; color: #141820; padding: 12px 18px; border-radius: 10px; font-size: 14px;
   max-width: min(560px, calc(100vw - 32px)); box-shadow: 0 6px 20px #0008; animation: fade .2s;
+  display: flex; align-items: center; gap: 14px;
 }
+.snackbar-action { border: 0; background: none; color: #3F51B5; font-weight: 700; font-size: 14px; padding: 6px 4px; margin: -6px -6px -6px 0; cursor: pointer; white-space: nowrap; }
 
 /* ---------- Médias ---------- */
 .frame16x9 { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 14px; overflow: hidden; }

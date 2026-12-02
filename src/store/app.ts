@@ -32,7 +32,8 @@ export interface AppState {
   busy: boolean
   previewState: RenderState
   exportState: RenderState
-  message: { id: number; text: string } | null
+  /** Message bref en bas de l'écran, avec éventuellement un bouton (ex. « Annuler »). */
+  message: { id: number; text: string; action?: { label: string; run: () => void } } | null
 }
 
 type Listener = () => void
@@ -106,7 +107,7 @@ class AppStore {
     if (this.editing) await db.saveProject({ ...this.state.project, updatedAt: Date.now() })
   }
 
-  toast(text: string) { this.set({ message: { id: Date.now(), text } }) }
+  toast(text: string, action?: { label: string; run: () => void }) { this.set({ message: { id: Date.now(), text, action } }) }
   clearMessage() { this.set({ message: null }) }
 
   // ---------- Projets ----------
@@ -271,7 +272,21 @@ class AppStore {
   setCarton(id: number, text: string, author: string, quote: boolean) {
     this.updateProject(p => ({ ...p, clips: p.clips.map(c => (c.id === id ? { ...c, cartonText: text, cartonAuthor: author, cartonQuote: quote } : c)) }))
   }
-  removeClip(id: number) { this.updateProject(p => ({ ...p, clips: p.clips.filter(c => c.id !== id) })) }
+  /** Retire une séquence du montage ; « Annuler » dans le message la remet à sa place. */
+  removeClip(id: number) {
+    const index = this.state.project.clips.findIndex(c => c.id === id)
+    if (index < 0) return
+    const removed = this.state.project.clips[index]
+    const projectId = this.state.project.id
+    this.updateProject(p => ({ ...p, clips: p.clips.filter(c => c.id !== id) }))
+    this.toast('Séquence retirée du montage.', {
+      label: 'Annuler',
+      run: () => {
+        if (this.state.project.id !== projectId || this.state.project.clips.some(c => c.id === id)) return
+        this.updateProject(p => { const clips = [...p.clips]; clips.splice(Math.min(index, clips.length), 0, removed); return { ...p, clips } })
+      },
+    })
+  }
   moveClip(id: number, delta: number) {
     this.updateProject(p => {
       const list = [...p.clips]

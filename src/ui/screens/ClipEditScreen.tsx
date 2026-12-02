@@ -136,6 +136,32 @@ function VideoTrimEditor({ clip, onSegmentsChange, overlay }: { clip: Clip; onSe
   const [positionMs, setPositionMs] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [selected, setSelected] = useState(0)
+  // Historique de la découpe : chaque opération (scinder, début/fin ici, supprimer, réinitialiser) peut être annulée
+  // puis rétablie. Gardé dans des références : le bouton « Annuler » du message fonctionne même après avoir quitté l'écran.
+  const undoStack = useRef<Segment[][]>([])
+  const redoStack = useRef<Segment[][]>([])
+  const current = useRef(segments); current.current = segments
+  const [, setVersion] = useState(0)
+  const bump = () => setVersion(v => v + 1)
+  const change = (next: Segment[], message?: string) => {
+    if (next === current.current) return // opération sans effet (position hors du segment)
+    undoStack.current = [...undoStack.current.slice(-39), current.current]
+    redoStack.current = []
+    onSegmentsChange(next); bump()
+    if (message) store.toast(message, { label: 'Annuler', run: undo })
+  }
+  function undo() {
+    const prev = undoStack.current.pop()
+    if (!prev) return
+    redoStack.current = [...redoStack.current, current.current]
+    onSegmentsChange(prev); current.current = prev; bump()
+  }
+  const redo = () => {
+    const next = redoStack.current.pop()
+    if (!next) return
+    undoStack.current = [...undoStack.current, current.current]
+    onSegmentsChange(next); current.current = next; bump()
+  }
   const speed = clipSpeed(clip)
   /** Volume du lecteur = volume du son d'origine dans le montage (ambiance pour une illustration). */
   const volume = clipSourceVolume(clip)
@@ -206,19 +232,28 @@ function VideoTrimEditor({ clip, onSegmentsChange, overlay }: { clip: Clip; onSe
       </div>
       <div className="row" style={{ gap: 8 }}>
         <button className="btn-outline grow" style={{ height: 44, borderRadius: 12, background: 'var(--surface-high)', border: 0, padding: '0 6px' }} disabled={!editing}
-          onClick={() => { const n = SegmentOps.split(segments, positionMs); onSegmentsChange(n); setSelected(Math.max(0, SegmentOps.indexAt(n, positionMs))) }}>
+          onClick={() => {
+            const n = SegmentOps.split(segments, positionMs)
+            if (n.length === segments.length) { store.toast('Impossible de scinder ici : placez-vous dans un segment, pas trop près de son début ou de sa fin.'); return }
+            change(n, `Vidéo scindée à ${formatMs(positionMs)}.`); setSelected(Math.max(0, SegmentOps.indexAt(n, positionMs)))
+          }}>
           <IcScissors size={16} /> Scinder ici
         </button>
         <button className="btn-outline grow" style={{ height: 44, borderRadius: 12, padding: '0 6px' }} disabled={!editing || !segments.length}
-          onClick={() => onSegmentsChange(SegmentOps.setStart(segments, sel, positionMs))}>Début ici</button>
+          onClick={() => change(SegmentOps.setStart(segments, sel, positionMs))}>Début ici</button>
         <button className="btn-outline grow" style={{ height: 44, borderRadius: 12, padding: '0 6px' }} disabled={!editing || !segments.length}
-          onClick={() => onSegmentsChange(SegmentOps.setEnd(segments, sel, positionMs, clip.sourceDurationMs))}>Fin ici</button>
+          onClick={() => change(SegmentOps.setEnd(segments, sel, positionMs, clip.sourceDurationMs))}>Fin ici</button>
       </div>
       <button className="btn block" disabled={!segments.length} onClick={() => setCutPreview(!cutPreview)}>
         {cutPreview ? 'Revenir à la vidéo complète' : 'Lire la découpe'}
       </button>
-      <button className="btn-text" style={{ alignSelf: 'flex-start' }} disabled={!editing}
-        onClick={() => { onSegmentsChange([{ startMs: 0, endMs: clip.sourceDurationMs }]); setSelected(0) }}>Réinitialiser la découpe</button>
+      <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
+        <button className="btn-text" disabled={!editing || !undoStack.current.length} onClick={undo} aria-label="Annuler la dernière modification de la découpe">↶ Annuler</button>
+        <button className="btn-text" disabled={!editing || !redoStack.current.length} onClick={redo} aria-label="Rétablir la modification annulée">↷ Rétablir</button>
+        <span className="grow" />
+        <button className="btn-text" disabled={!editing}
+          onClick={() => { change([{ startMs: 0, endMs: clip.sourceDurationMs }], 'Découpe réinitialisée.'); setSelected(0) }}>Réinitialiser la découpe</button>
+      </div>
       <h3 className="title-sm muted">Segments conservés</h3>
       {!segments.length && <p style={{ color: 'var(--error)', margin: 0 }}>Aucun segment : ce clip sera ignoré à l'export.</p>}
       {segments.map((s, i) => (
@@ -228,7 +263,7 @@ function VideoTrimEditor({ clip, onSegmentsChange, overlay }: { clip: Clip; onSe
           onKeyDown={e => { if (e.key === 'Enter') { setSelected(i); if (editing) seek(s.startMs) } }}>
           <span className="body-md grow">Segment {i + 1} · {formatMs(s.startMs)} → {formatMs(s.endMs)}</span>
           <button className="icon-btn muted" disabled={!editing} aria-label={`Supprimer le segment ${i + 1}`}
-            onClick={e => { e.stopPropagation(); onSegmentsChange(SegmentOps.remove(segments, i)) }}><IcDelete /></button>
+            onClick={e => { e.stopPropagation(); change(SegmentOps.remove(segments, i), `Segment ${i + 1} supprimé.`) }}><IcDelete /></button>
         </div>
       ))}
     </>

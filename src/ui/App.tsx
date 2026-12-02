@@ -144,8 +144,16 @@ function Snackbar() {
   const message = useApp(s => s.message)
   useEffect(() => {
     if (!message) return
-    const t = setTimeout(() => store.clearMessage(), message.text.length > 90 ? 12000 : 4000)
+    const t = setTimeout(() => store.clearMessage(), message.text.length > 90 ? 12000 : message.action ? 7000 : 4000)
     return () => clearTimeout(t)
   }, [message])
-  return message ? <div className="snackbar" role="status" key={message.id} onClick={() => store.clearMessage()}>{message.text}</div> : null
+  if (!message) return null
+  return (
+    <div className="snackbar" role="status" key={message.id} onClick={() => store.clearMessage()}>
+      <span>{message.text}</span>
+      {message.action && (
+        <button className="snackbar-action" onClick={e => { e.stopPropagation(); message.action!.run(); store.clearMessage() }}>{message.action.label}</button>
+      )}
+    </div>
+  )
 }
