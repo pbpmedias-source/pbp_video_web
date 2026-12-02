@@ -5,6 +5,9 @@ import { useSyncExternalStore } from 'react'
 import type { BrandKit, Branding, Caption, Framing, CardStyle, Clip, ClipType, EndCard, ExportInfo, MusicTrackId, Project, Segment, TitleCard, TransitionStyle, YouTubeInfo } from '../model/model'
 import { brandingDefaultKit, clipSpeed, hasMedia as clipHasMedia, INTERVIEW_THRESHOLD_MS, isVideo, kitFor, newClip, newProject, nextId, uuid } from '../model/model'
 import * as db from './db'
+import type { Role, Session } from '../auth/session'
+import { AUTH_EXPIRED, loadSession, saveSession, serverFromLink } from '../auth/session'
+import { hasAppSecret, looksLikeScriptUrl, setServerUrl } from '../automation/redaction'
 import { planTimeline } from '../render/timeline'
 import { videoSignature } from '../article/signatures'
 import { identifyMedia, MediaImportError, stableCopy, probeMedia, probeVideoFile, usableImage } from '../render/media'
@@ -32,6 +35,11 @@ export interface AppState {
   busy: boolean
   previewState: RenderState
   exportState: RenderState
+  /** Profil de l'utilisateur (null : pas encore connecté) ; account : nom affiché et identifiant. */
+  role: Role | null
+  account: { name: string; login: string } | null
+  /** Session vérifiée au démarrage (évite d'afficher l'écran de connexion un instant). */
+  authReady: boolean
   /** Message bref en bas de l'écran, avec éventuellement un bouton (ex. « Annuler »). */
   message: { id: number; text: string; action?: { label: string; run: () => void } } | null
 }
@@ -57,6 +65,7 @@ class AppStore {
   private state: AppState = {
     ready: false, projects: [], project: newProject(), branding: { kits: [], defaultKitId: '' }, busy: false,
     previewState: { kind: 'idle' }, exportState: { kind: 'idle' }, message: null,
+    role: null, account: null, authReady: false,
   }
   private listeners = new Set<Listener>()
   private editing = false
@@ -70,6 +79,9 @@ class AppStore {
     void (async () => {
       const branding = await db.loadBranding()
       this.set({ branding, ready: true })
+      await this.loadAuth()
+      // Session refusée par le programme (expirée, compte désactivé) : retour à l'écran de connexion.
+      window.addEventListener(AUTH_EXPIRED, () => { void this.logout('Session expirée ou compte désactivé : reconnectez-vous.') })
       await this.refreshProjects()
       void db.requestPersistence()
       // Libère les fichiers que plus aucun projet ni aucune charte n'utilise (anciens exports, médias retirés).
@@ -432,6 +444,41 @@ class AppStore {
   }
 
   /** Après un envoi YouTube réussi : mémorise la vidéo dans le projet (ouvert ou non). */
+  // ---------- Comptes ----------
+
+  /** Profil au démarrage : clé de l'appli sur cet appareil = owner ; sinon la session enregistrée. */
+  async loadAuth() {
+    const fromLink = serverFromLink()
+    if (fromLink && looksLikeScriptUrl(fromLink)) await setServerUrl(fromLink)
+    const [secret, session] = await Promise.all([hasAppSecret(), loadSession()])
+    if (secret) this.set({ role: 'owner', account: { name: 'Owner (clé de l\'appli sur cet appareil)', login: 'owner' }, authReady: true })
+    else if (session) this.set({ role: session.role, account: { name: session.name, login: session.login }, authReady: true })
+    else this.set({ role: null, account: null, authReady: true })
+  }
+
+  async setSession(s: Session) {
+    await saveSession(s)
+    this.set({ role: s.role, account: { name: s.name, login: s.login } })
+  }
+
+  /** Déconnexion : les projets restent sur l'appareil ; la clé de l'appli (owner) n'est pas effacée ici. */
+  async logout(message?: string) {
+    await saveSession(null)
+    if (await hasAppSecret()) return
+    this.set({ role: null, account: null })
+    if (message) this.toast(message)
+  }
+
+  /** Après un envoi pour validation réussi : mémorisé dans le projet (ouvert ou non). */
+  async setSubmission(projectId: string, info: NonNullable<Project['submission']>) {
+    if (this.editing && this.state.project.id === projectId) this.updateProject(p => ({ ...p, submission: info }))
+    else {
+      const p = await db.loadProject(projectId)
+      if (p) await db.saveProject({ ...p, submission: info })
+    }
+    await this.refreshProjects()
+  }
+
   async setYouTubeInfo(projectId: string, info: YouTubeInfo) {
     // La vidéo envoyée est le dernier export : on reprend son empreinte.
     if (this.editing && this.state.project.id === projectId) this.updateProject(p => ({ ...p, youtube: { ...info, signature: info.signature ?? p.lastExport?.signature } }))

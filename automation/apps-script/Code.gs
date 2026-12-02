@@ -109,7 +109,23 @@ function doPost(e) {
   try {
     const req = JSON.parse((e && e.postData && e.postData.contents) || '{}')
     const secret = PROPS.getProperty('SHARED_SECRET')
-    if (!secret || req.secret !== secret) return json_({ ok: false, error: "Clé de l'automatisation refusée : vérifiez la clé saisie dans l'appli." })
+    // Connexion par identifiant et mot de passe (comptes de la feuille « Mon Montage – Comptes ») : renvoie un jeton.
+    if (req.action === 'connexion') return json_(Object.assign({ ok: true }, login_(req.login, req.password)))
+    // Qui appelle ? La clé de l'appli (appareil de l'owner) ou un jeton de session (owner ou reporter).
+    const who = req.secret && secret && req.secret === secret ? { login: 'owner', role: 'owner', name: 'Owner' } : checkToken_(req.token)
+    if (!who) return json_({ ok: false, auth: true, error: req.token ? 'Session expirée ou compte désactivé : reconnectez-vous.' : "Clé de l'automatisation refusée : vérifiez la clé saisie dans l'appli." })
+    if (req.action === 'session') return json_({ ok: true, login: who.login, role: who.role, name: who.name })
+    // Actions ouvertes aux reporters : envoi d'un projet pour validation, suivi de leurs envois, aides à la saisie.
+    if (req.action === 'envoi_debut') return json_(Object.assign({ ok: true }, submitStart_(who, req)))
+    if (req.action === 'envoi_morceau') return json_(Object.assign({ ok: true }, submitChunk_(who, req)))
+    if (req.action === 'mes_envois') return json_({ ok: true, envois: submissions_(who.role === 'owner' ? null : who.login) })
+    if (req.action === 'taxonomie') return json_(Object.assign({ ok: true }, siteTaxonomy_()))
+    if (req.action === 'generique') return json_(Object.assign({ ok: true }, cardTexts_(req.source || {})))
+    // Tout le reste (rédaction, publication, réception des projets) est réservé à l'owner.
+    if (who.role !== 'owner') return json_({ ok: false, error: 'Action réservée au profil Owner.' })
+    if (req.action === 'a_valider') return json_({ ok: true, envois: submissions_(null) })
+    if (req.action === 'telecharger_morceau') return json_(Object.assign({ ok: true }, downloadChunk_(req.fileId, req.offset, req.length)))
+    if (req.action === 'envoi_statut') return json_(Object.assign({ ok: true }, setSubmissionStatus_(req.fileId, req.statut)))
     if (req.action === 'ping') {
       return json_({
         ok: true,
@@ -118,8 +134,6 @@ function doPost(e) {
         wordpress: !!(PROPS.getProperty('WP_URL') && PROPS.getProperty('WP_USER') && PROPS.getProperty('WP_APP_PASSWORD')),
       })
     }
-    if (req.action === 'taxonomie') return json_(Object.assign({ ok: true }, siteTaxonomy_()))
-    if (req.action === 'generique') return json_(Object.assign({ ok: true }, cardTexts_(req.source || {})))
     if (!req.jsonId) return json_({ ok: false, error: 'Fiche non précisée.' })
     // Une seule rédaction à la fois (évite deux brouillons si l'on appuie deux fois).
     const lock = LockService.getScriptLock()
@@ -746,10 +760,211 @@ function cardTexts_(source) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Équipe : comptes (feuille Google), sessions, projets envoyés par les reporters pour validation
+// ---------------------------------------------------------------------------------------------
+
+const SESSION_DAYS = 30
+const ACCOUNT_HEADERS = ['Identifiant', 'Mot de passe', 'Profil (Owner ou Reporter)', 'Nom affiché', 'Actif (oui / non)']
+
+/** Comptes de la feuille : identifiant, mot de passe, profil, nom, actif. */
+function accounts_() {
+  const id = PROPS.getProperty('ACCOUNTS_SHEET_ID')
+  if (!id) throw new Error("Aucune feuille de comptes : exécutez creerFeuilleComptes dans l'éditeur Apps Script.")
+  const rows = SpreadsheetApp.openById(id).getSheets()[0].getDataRange().getValues().slice(1)
+  return rows.filter(function (r) { return String(r[0]).trim() }).map(function (r) {
+    const profil = String(r[2]).toLowerCase()
+    return {
+      login: String(r[0]).trim().toLowerCase(),
+      password: String(r[1]),
+      role: /owner|propri|admin/.test(profil) ? 'owner' : 'reporter',
+      name: String(r[3]).trim() || String(r[0]).trim(),
+      active: !/^(non|no|0|false|faux)$/i.test(String(r[4]).trim()),
+    }
+  })
+}
+
+/** Comptes sans les mots de passe, gardés 5 minutes en cache (vérification de chaque appel). */
+function publicAccounts_() {
+  const cache = CacheService.getScriptCache()
+  const hit = cache.get('accounts')
+  if (hit) return JSON.parse(hit)
+  const list = accounts_().map(function (a) { return { login: a.login, role: a.role, name: a.name, active: a.active } })
+  cache.put('accounts', JSON.stringify(list), 300)
+  return list
+}
+
+function b64url_(bytesOrText) {
+  return Utilities.base64EncodeWebSafe(bytesOrText).replace(/=+$/, '')
+}
+function sign_(payload) {
+  return b64url_(Utilities.computeHmacSha256Signature(payload, 'session:' + PROPS.getProperty('SHARED_SECRET')))
+}
+
+/** Connexion : vérifie identifiant et mot de passe (5 essais ratés = 15 minutes de blocage), renvoie un jeton signé. */
+function login_(login, password) {
+  const l = String(login || '').trim().toLowerCase()
+  if (!l || !password) throw new Error('Saisissez votre identifiant et votre mot de passe.')
+  const cache = CacheService.getScriptCache()
+  const fails = Number(cache.get('echecs:' + l) || 0)
+  if (fails >= 5) throw new Error('Trop d\'essais : patientez 15 minutes avant de réessayer.')
+  const a = accounts_().filter(function (x) { return x.login === l })[0]
+  if (!a || a.password !== String(password)) {
+    cache.put('echecs:' + l, String(fails + 1), 900)
+    Utilities.sleep(800)
+    throw new Error('Identifiant ou mot de passe incorrect.')
+  }
+  if (!a.active) throw new Error('Ce compte est désactivé.')
+  cache.remove('echecs:' + l)
+  const payload = b64url_(JSON.stringify({ l: a.login, r: a.role, n: a.name, exp: Date.now() + SESSION_DAYS * 86400000 }))
+  return { token: payload + '.' + sign_(payload), role: a.role, name: a.name, login: a.login }
+}
+
+/** Jeton valide et compte toujours actif (désactiver la ligne dans la feuille coupe l'accès en 5 minutes au plus). */
+function checkToken_(token) {
+  if (!token || typeof token !== 'string' || token.indexOf('.') < 0) return null
+  const parts = token.split('.')
+  if (sign_(parts[0]) !== parts[1]) return null
+  let data
+  try { data = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0])).getDataAsString('UTF-8')) } catch (err) { return null }
+  if (!data || data.exp < Date.now()) return null
+  const a = publicAccounts_().filter(function (x) { return x.login === data.l })[0]
+  if (!a || !a.active) return null
+  return { login: a.login, role: a.role, name: a.name }
+}
+
+/** Dossier « Mon Montage – À valider » (créé au premier envoi). */
+function submitFolder_() {
+  const id = PROPS.getProperty('SUBMIT_FOLDER_ID')
+  if (id) { try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f } catch (err) { /* recréé plus bas */ } }
+  const folder = DriveApp.createFolder('Mon Montage – À valider')
+  PROPS.setProperty('SUBMIT_FOLDER_ID', folder.getId())
+  return folder
+}
+
+function driveApi_(url, options) {
+  const o = Object.assign({ muteHttpExceptions: true, followRedirects: false }, options || {})
+  o.headers = Object.assign({ Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, o.headers || {})
+  return UrlFetchApp.fetch(url, o)
+}
+
+/**
+ * Début d'un envoi : session d'envoi Drive (reprenable) créée avec le compte de l'owner, dans le dossier « À valider ».
+ * Le fichier (.monmontage) arrive ensuite par morceaux (submitChunk_).
+ */
+function submitStart_(who, req) {
+  const size = Number(req.size)
+  if (!size || size <= 0) throw new Error('Envoi vide.')
+  if (size > 4 * 1024 * 1024 * 1024) throw new Error('Projet trop volumineux pour un envoi (4 Go au plus).')
+  const title = String(req.title || 'Projet').slice(0, 80)
+  const day = Utilities.formatDate(new Date(), 'Europe/Paris', 'yyyy-MM-dd HH-mm')
+  const meta = {
+    name: title.replace(/[\\/:*?"<>|]+/g, '-') + ' – ' + who.name + ' – ' + day + '.monmontage',
+    parents: [submitFolder_().getId()],
+    mimeType: 'application/octet-stream',
+    description: 'Projet Mon Montage envoyé pour validation par ' + who.name,
+    appProperties: { monmontage: 'envoi', projectId: String(req.projectId || ''), reporter: who.login, reporterName: who.name.slice(0, 60), title: title.slice(0, 100), statut: 'a_valider', envoiLe: String(Date.now()) },
+  }
+  const res = driveApi_('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', {
+    method: 'post', contentType: 'application/json; charset=UTF-8', payload: JSON.stringify(meta),
+    headers: { 'X-Upload-Content-Type': 'application/octet-stream', 'X-Upload-Content-Length': String(size) },
+  })
+  const location = res.getHeaders()['Location'] || res.getHeaders()['location']
+  if (res.getResponseCode() !== 200 || !location) throw new Error('Google Drive refuse l\'envoi (' + res.getResponseCode() + ') : ' + res.getContentText().slice(0, 150))
+  const uploadId = Utilities.getUuid()
+  CacheService.getScriptCache().put('envoi:' + uploadId, JSON.stringify({ uri: location, size: size, login: who.login, projectId: String(req.projectId || '') }), 21600)
+  return { uploadId: uploadId, chunkSize: 4 * 1024 * 1024 }
+}
+
+/** Un morceau de l'envoi (base64). Au dernier : fichier terminé, anciens envois du même projet mis à la corbeille. */
+function submitChunk_(who, req) {
+  const raw = CacheService.getScriptCache().get('envoi:' + req.uploadId)
+  if (!raw) throw new Error('Envoi expiré : relancez l\'envoi.')
+  const up = JSON.parse(raw)
+  if (up.login !== who.login) throw new Error('Envoi d\'un autre compte.')
+  const bytes = Utilities.base64Decode(String(req.data || ''))
+  const start = Number(req.offset)
+  const end = start + bytes.length - 1
+  const res = UrlFetchApp.fetch(up.uri, {
+    method: 'put', payload: bytes, contentType: 'application/octet-stream', muteHttpExceptions: true, followRedirects: false,
+    headers: { 'Content-Range': 'bytes ' + start + '-' + end + '/' + up.size },
+  })
+  const code = res.getResponseCode()
+  if (code === 308) {
+    const range = res.getHeaders()['Range'] || res.getHeaders()['range'] || ''
+    const received = range ? Number(range.split('-')[1]) + 1 : 0
+    return { done: false, received: received }
+  }
+  if (code !== 200 && code !== 201) throw new Error('Envoi interrompu par Google Drive (' + code + ') : ' + res.getContentText().slice(0, 150))
+  const fileId = JSON.parse(res.getContentText()).id
+  CacheService.getScriptCache().remove('envoi:' + req.uploadId)
+  // Un nouvel envoi du même projet remplace le précédent (encore à valider) dans la liste de l'owner.
+  submissions_(who.login).forEach(function (s) {
+    if (s.fileId !== fileId && s.projectId === up.projectId && s.statut === 'a_valider') { try { DriveApp.getFileById(s.fileId).setTrashed(true) } catch (err) { /* déjà retiré */ } }
+  })
+  return { done: true, fileId: fileId }
+}
+
+/** Projets envoyés (login : ceux d'un reporter ; null : tous), du plus récent au plus ancien. */
+function submissions_(login) {
+  const folderId = PROPS.getProperty('SUBMIT_FOLDER_ID')
+  if (!folderId) return []
+  let q = "'" + folderId + "' in parents and trashed = false and appProperties has { key='monmontage' and value='envoi' }"
+  if (login) q += " and appProperties has { key='reporter' and value='" + login.replace(/'/g, "\\'") + "' }"
+  const res = driveApi_('https://www.googleapis.com/drive/v3/files?pageSize=200&orderBy=createdTime desc&fields=files(id,name,size,createdTime,appProperties)&q=' + encodeURIComponent(q))
+  if (res.getResponseCode() !== 200) throw new Error('Google Drive (' + res.getResponseCode() + ') : ' + res.getContentText().slice(0, 150))
+  return (JSON.parse(res.getContentText()).files || []).map(function (f) {
+    const p = f.appProperties || {}
+    return { fileId: f.id, name: f.name, size: Number(f.size || 0), projectId: p.projectId || '', reporter: p.reporter || '', reporterName: p.reporterName || '', title: p.title || f.name, statut: p.statut || 'a_valider', sentAt: Number(p.envoiLe || Date.parse(f.createdTime)), importedAt: Number(p.importeLe || 0) }
+  })
+}
+
+/** Morceau d'un projet envoyé, pour l'importer dans l'appli de l'owner (base64). */
+function downloadChunk_(fileId, offset, length) {
+  const start = Number(offset) || 0
+  const len = Math.min(Number(length) || 4194304, 8 * 1024 * 1024)
+  const res = driveApi_('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?alt=media', { headers: { Range: 'bytes=' + start + '-' + (start + len - 1) } })
+  const code = res.getResponseCode()
+  if (code === 416) return { data: '', length: 0 }
+  if (code !== 200 && code !== 206) throw new Error('Lecture du projet impossible (' + code + ').')
+  const bytes = res.getContent()
+  return { data: Utilities.base64Encode(bytes), length: bytes.length }
+}
+
+/** Statut d'un envoi : « importe » quand l'owner l'a importé, « publie » une fois publié. */
+function setSubmissionStatus_(fileId, statut) {
+  const props = { statut: String(statut || 'importe') }
+  if (props.statut === 'importe') props.importeLe = String(Date.now())
+  const res = driveApi_('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?fields=id', { method: 'patch', contentType: 'application/json', payload: JSON.stringify({ appProperties: props }) })
+  if (res.getResponseCode() !== 200) throw new Error('Google Drive (' + res.getResponseCode() + ').')
+  return { statut: props.statut }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Outils de mise en route (à lancer depuis l'éditeur Apps Script)
 // ---------------------------------------------------------------------------------------------
 
 /** Génère la clé partagée avec l'appli, l'enregistre et l'affiche dans le journal d'exécution. */
+/**
+ * Crée la feuille « Mon Montage – Comptes » dans votre Drive (une ligne par personne) et la relie au programme.
+ * À lancer une fois depuis l'éditeur ; son adresse s'affiche dans le journal d'exécution.
+ */
+function creerFeuilleComptes() {
+  const existing = PROPS.getProperty('ACCOUNTS_SHEET_ID')
+  if (existing) { try { console.log('Feuille déjà créée : ' + SpreadsheetApp.openById(existing).getUrl()); return } catch (err) { /* recréée */ } }
+  const ss = SpreadsheetApp.create('Mon Montage – Comptes')
+  const sh = ss.getSheets()[0]
+  sh.setName('Comptes')
+  sh.getRange(1, 1, 1, ACCOUNT_HEADERS.length).setValues([ACCOUNT_HEADERS]).setFontWeight('bold')
+  sh.getRange(2, 1, 2, 5).setValues([
+    ['owner', 'à-changer-' + Utilities.getUuid().slice(0, 8), 'Owner', 'PBP Médias', 'oui'],
+    ['reporter1', 'à-changer-' + Utilities.getUuid().slice(0, 8), 'Reporter', 'Prénom Nom', 'non'],
+  ])
+  sh.setFrozenRows(1)
+  sh.autoResizeColumns(1, 5)
+  PROPS.setProperty('ACCOUNTS_SHEET_ID', ss.getId())
+  console.log('Feuille des comptes créée : ' + ss.getUrl() + ' — remplissez une ligne par personne (identifiant, mot de passe, profil, nom, actif).')
+}
+
 function creerCleAppli() {
   const secret = Utilities.getUuid() + Utilities.getUuid().replace(/-/g, '')
   PROPS.setProperty('SHARED_SECRET', secret)
@@ -764,6 +979,12 @@ function testerConfiguration() {
     console.log('YouTube : ' + (ch.items && ch.items.length ? 'chaîne « ' + ch.items[0].snippet.title + ' »' : 'aucune chaîne sur ce compte Google'))
   } catch (err) {
     console.log('YouTube : service non disponible (' + err.message + ')')
+  }
+  try {
+    const acc = accounts_()
+    console.log('Comptes : ' + acc.filter(function (x) { return x.active }).length + ' actif(s) — ' + acc.map(function (x) { return x.login + ' (' + x.role + (x.active ? '' : ', désactivé') + ')' }).join(', '))
+  } catch (err) {
+    console.log('Comptes : ' + err.message)
   }
   if (PROPS.getProperty('WP_URL')) {
     const me = wp_('/users/me?context=edit')

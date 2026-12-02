@@ -14,6 +14,7 @@ import { MusicScreen, TransitionsScreen } from './screens/MusicTransitionsScreen
 import { ExportScreen, PreviewScreen } from './screens/RenderScreens'
 import { KitEditorScreen, SettingsScreen } from './screens/SettingsScreen'
 import { ArticleScreen } from './screens/ArticleScreen'
+import { LoginScreen } from './screens/LoginScreen'
 import { YouTubeConnectScreen, YouTubePublishScreen, YouTubeUploadScreen } from './screens/YouTubeScreens'
 
 type Screen =
@@ -99,6 +100,12 @@ export function App() {
   useEffect(() => {
     if (screen.name === 'projects' && history.state?.monMontage) { try { history.back() } catch { /* */ } }
   }, [screen])
+
+  // Pas encore connecté : écran de connexion (profil Owner ou Reporter).
+  const role = useApp(st => st.role)
+  const authReady = useApp(st => st.authReady)
+  if (!authReady) return null
+  if (!role) return <><LoginScreen /><Snackbar /></>
 
   const s = screen
   return (

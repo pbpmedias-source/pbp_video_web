@@ -184,6 +184,8 @@ export interface Project {
   kenBurns?: boolean
   lastExport: ExportInfo | null
   youtube: YouTubeInfo | null
+  /** Dernier envoi pour validation (profil Reporter) : date, taille, fichier reçu par l'owner. */
+  submission?: { sentAt: number; size: number; fileId: string } | null
   /** Fiche d'informations pour l'article du site (absente tant qu'elle n'a pas été ouverte). */
   article?: ArticleBrief | null
 }

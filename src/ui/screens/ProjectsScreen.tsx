@@ -4,13 +4,17 @@ import { brandingDefaultKit, formatShort } from '../../model/model'
 import type { ProjectSummary } from '../../store/app'
 import { store, useApp } from '../../store/app'
 import { BottomSheet, Dialog, DurationBadge, IconTile, MediaThumbnail, RenameDialog, SheetAction, TopBar, relative, useNow } from '../components/common'
-import { BackupPanel, RestoreButton } from '../components/backup'
+import { BackupPanel, RestoreButton, taille } from '../components/backup'
+import type { Submission } from '../../collab/submissions'
+import { downloadSubmission, importSubmission, pendingSubmissions } from '../../collab/submissions'
 import { IcAdd, IcDelete, IcDownload, IcEdit, IcGrid, IcLines, IcList, IcMore, IcSearch, IcSettings, IcTransition, IcWarning, IcYouTube } from '../icons'
 
 const RECENT_COUNT = 4
 
 export function ProjectsScreen({ onOpen, onSettings, onLibrary, onYouTube }: { onOpen: () => void; onSettings: () => void; onLibrary: () => void; onYouTube: () => void }) {
   const projects = useApp(s => s.projects)
+  const role = useApp(s => s.role)
+  const account = useApp(s => s.account)
   const branding = useApp(s => s.branding)
   const ready = useApp(s => s.ready)
   const [menuFor, setMenuFor] = useState<ProjectSummary | null>(null)
@@ -26,7 +30,9 @@ export function ProjectsScreen({ onOpen, onSettings, onLibrary, onYouTube }: { o
           <span className="body-sm muted">
             {projects.length === 0 ? "Aucun montage pour l'instant" : `${projects.length} montage(s) · enregistrés sur cet appareil`}
           </span>
+          {account && <span className="label-md muted">{account.name} · {role === 'owner' ? 'Owner' : 'Reporter'}</span>}
         </div>
+        {role === 'owner' && <PendingSubmissions onOpen={onOpen} />}
         <button className="btn lg block" onClick={() => { store.newProject(); onOpen() }} disabled={!ready}>
           <IcAdd /> Nouveau projet
         </button>
@@ -56,7 +62,7 @@ export function ProjectsScreen({ onOpen, onSettings, onLibrary, onYouTube }: { o
           <span className="label-lg link">Modifier</span>
         </button>
       </main>
-      <ProjectMenus menuFor={menuFor} onDismiss={() => setMenuFor(null)} onOpen={onOpen} onYouTube={onYouTube} />
+      <ProjectMenus menuFor={menuFor} onDismiss={() => setMenuFor(null)} onOpen={onOpen} onYouTube={role === 'owner' ? onYouTube : undefined} />
     </div>
   )
 }
@@ -198,6 +204,7 @@ function writePref(key: string, v: string) { try { sessionStorage.setItem(key, v
 /** Tous les projets : recherche, filtres, tri, grille ou liste. */
 export function LibraryScreen({ onBack, onOpen, onYouTube }: { onBack: () => void; onOpen: () => void; onYouTube: () => void }) {
   const projects = useApp(s => s.projects)
+  const role = useApp(s => s.role)
   const [query, setQuery] = useState<string>(() => readPref<string>('lib.q', ''))
   const [filter, setFilter] = useState<LibFilter>(() => readPref('lib.f', 'ALL'))
   const [sort, setSort] = useState<LibSort>(() => readPref('lib.s', 'UPDATED'))
@@ -256,7 +263,55 @@ export function LibraryScreen({ onBack, onOpen, onYouTube }: { onBack: () => voi
           </div>
         )}
       </main>
-      <ProjectMenus menuFor={menuFor} onDismiss={() => setMenuFor(null)} onOpen={onOpen} onYouTube={onYouTube} />
+      <ProjectMenus menuFor={menuFor} onDismiss={() => setMenuFor(null)} onOpen={onOpen} onYouTube={role === 'owner' ? onYouTube : undefined} />
+    </div>
+  )
+}
+
+// ---------- Projets envoyés par les reporters (owner) ----------
+
+function PendingSubmissions({ onOpen }: { onOpen: () => void }) {
+  const [list, setList] = useState<Submission[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<{ id: string; text: string } | null>(null)
+  const projects = useApp(s => s.projects)
+  const load = async () => {
+    setError(null)
+    try { setList((await pendingSubmissions()).filter(s => s.statut === 'a_valider')) }
+    catch (e) { const m = e instanceof Error ? e.message : String(e); if (!/Connexion au serveur absente/.test(m)) setError(m); setList([]) }
+  }
+  useEffect(() => { void load() }, [])
+  if (!list || (!list.length && !error)) return null
+  const open = async (s: Submission) => {
+    const existing = projects.find(p => p.id === s.projectId)
+    if (existing && !window.confirm(`Vous avez déjà « ${existing.name} » sur cet appareil : il sera remplacé par la version envoyée par ${s.reporterName} (vos modifications sur ce projet seront perdues). Importer ?`)) return
+    setBusy({ id: s.fileId, text: 'Téléchargement…' })
+    try {
+      const file = await downloadSubmission(s, (d, t) => setBusy({ id: s.fileId, text: `Téléchargement ${taille(d)} / ${taille(t)}…` }))
+      setBusy({ id: s.fileId, text: 'Import…' })
+      await importSubmission(s, file)
+      store.toast(`« ${s.title} » importé : relisez, corrigez puis publiez.`)
+      setList(l => (l ?? []).filter(x => x.fileId !== s.fileId))
+      if (s.projectId && await store.openProject(s.projectId)) onOpen()
+    } catch (e) { store.toast(e instanceof Error ? e.message : String(e)) }
+    finally { setBusy(null) }
+  }
+  return (
+    <div className="card column" style={{ gap: 10, borderColor: 'var(--accent)' }}>
+      <div className="row"><span className="body-lg semi grow">Projets à valider</span><button className="btn-text" onClick={() => void load()}>Actualiser</button></div>
+      {error && <div className="notice">{error}</div>}
+      {list.map(s => (
+        <div key={s.fileId} className="row" style={{ gap: 10, alignItems: 'center' }}>
+          <div className="col grow" style={{ gap: 2, minWidth: 0 }}>
+            <span className="body-md semi ellipsis">{s.title}</span>
+            <span className="body-sm muted">{s.reporterName} · {relative(s.sentAt)} · {taille(s.size)}</span>
+          </div>
+          <button className="btn" style={{ height: 40, borderRadius: 12, padding: '0 14px' }} disabled={!!busy} onClick={() => void open(s)}>
+            {busy?.id === s.fileId ? busy.text : 'Ouvrir'}
+          </button>
+        </div>
+      ))}
+      <span className="body-sm muted">« Ouvrir » importe le projet sur cet appareil (montage, photos, vidéos, fiche) ; vous le relisez, le corrigez puis lancez les publications.</span>
     </div>
   )
 }

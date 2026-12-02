@@ -4,7 +4,8 @@ import type { BrandKit, EndCard, TitleCard } from '../../model/model'
 import { defaultKit } from '../../model/model'
 import { store, useApp } from '../../store/app'
 import { putMedia, storageEstimate } from '../../store/db'
-import { getRedactionConfig, looksLikeScriptUrl, pingRedaction, setRedactionConfig } from '../../automation/redaction'
+import { getRedactionConfig, getServerUrl, hasAppSecret, looksLikeScriptUrl, pingRedaction, setRedactionConfig } from '../../automation/redaction'
+import { invitationLink } from '../../auth/session'
 import { dominantColors, drawCaptionPreview, drawEndCard, drawTitleCard, kitColors } from '../../render/painter'
 import { Dialog, FilePickButton, TopBar } from '../components/common'
 import { BackupPanel, RestoreButton } from '../components/backup'
@@ -23,11 +24,13 @@ function luminance(hex: string) {
 /** Réglages généraux : chartes graphiques (logo + couleurs), plusieurs configurations enregistrables. */
 export function SettingsScreen({ onBack, onEditKit, onYouTube }: { onBack: () => void; onEditKit: (id: string) => void; onYouTube: () => void }) {
   const branding = useApp(s => s.branding)
+  const role = useApp(s => s.role)
   const [deleteFor, setDeleteFor] = useState<BrandKit | null>(null)
   return (
     <div className="screen">
       <TopBar title="Réglages généraux" subtitle="Chartes graphiques : logo et couleurs" onBack={onBack} />
       <main className="content">
+        <AccountCard />
         <p className="body-sm muted" style={{ margin: 0 }}>La charte par défaut s'applique aux nouveaux projets. Chaque projet peut en choisir une autre dans son générique.</p>
         {branding.kits.map(k => (
           <KitCard key={k.id} kit={k} isDefault={k.id === branding.defaultKitId} canDelete={branding.kits.length > 1}
@@ -35,17 +38,17 @@ export function SettingsScreen({ onBack, onEditKit, onYouTube }: { onBack: () =>
         ))}
         <button className="btn lg block" onClick={() => onEditKit(store.newKit())}><IcAdd /> Nouvelle charte</button>
         <hr className="divider" style={{ margin: '12px 0 4px' }} />
-        <RedactionCard />
+        {role === 'owner' && <RedactionCard />}
         <BackupCard />
         <StorageCard />
-        <button className="card" onClick={onYouTube}>
+        {role === 'owner' && <button className="card" onClick={onYouTube}>
           <div className="icon-tile" style={{ width: 40, height: 40, background: '#2A3550', color: 'var(--link)' }}>▶</div>
           <div className="col grow" style={{ gap: 0 }}>
             <span className="body-lg semi">Compte YouTube</span>
             <span className="body-sm muted">ID client Google et connexion de la chaîne</span>
           </div>
           <span className="label-lg link">Ouvrir</span>
-        </button>
+        </button>}
       </main>
       {deleteFor && (
         <Dialog onDismiss={() => setDeleteFor(null)} title={`Supprimer la charte « ${deleteFor.name} » ?`}
@@ -208,6 +211,44 @@ function ColorRow({ label, usage, value, logoColors, onChange }: { label: string
 }
 
 /** Espace occupé par les projets dans le navigateur (médias copiés et vidéos exportées). */
+/** Compte connecté (profil Owner ou Reporter), déconnexion ; pour l'owner, lien d'invitation des reporters. */
+function AccountCard() {
+  const role = useApp(s => s.role)
+  const account = useApp(s => s.account)
+  const [server, setServer] = useState<string | null>(null)
+  const [viaKey, setViaKey] = useState(false)
+  useEffect(() => { void getServerUrl().then(setServer); void hasAppSecret().then(setViaKey) }, [])
+  const copyInvite = async () => {
+    if (!server) return
+    try { await navigator.clipboard.writeText(invitationLink(server)); store.toast("Lien d'invitation copié : envoyez-le au reporter avec son identifiant et son mot de passe.") }
+    catch { store.toast('Copie impossible dans ce navigateur.') }
+  }
+  return (
+    <div className="card column" style={{ gap: 8 }}>
+      <div className="row">
+        <div className="col grow" style={{ gap: 2 }}>
+          <span className="body-lg semi">{account?.name ?? 'Compte'}</span>
+          <span className="body-sm muted">Profil {role === 'owner' ? 'Owner : rédaction, publications, validation des projets des reporters' : 'Reporter : montage et fiche, envoi pour validation'}</span>
+        </div>
+        {!viaKey && <button className="btn-text" onClick={() => void store.logout()}>Se déconnecter</button>}
+      </div>
+      {role === 'owner' && (
+        <>
+          <hr className="divider" />
+          <span className="body-md semi">Reporters</span>
+          <span className="body-sm muted">
+            Les comptes sont dans la feuille Google « Mon Montage – Comptes » de votre Drive (une ligne par personne : identifiant, mot de passe, profil Owner ou Reporter,
+            nom, actif oui/non). Pour retirer un accès, mettez « non » dans la colonne Actif. Envoyez au reporter le lien d'invitation, son identifiant et son mot de passe.
+          </span>
+          <button className="btn-outline block" disabled={!server} onClick={() => void copyInvite()}>Copier le lien d'invitation des reporters</button>
+          {!server && <span className="body-sm muted">Reliez d'abord la rédaction automatique (adresse du programme) ci-dessous.</span>}
+        </>
+      )}
+      {viaKey && <span className="body-sm muted">Cet appareil est relié par la clé de l'appli : il garde les droits de l'owner.</span>}
+    </div>
+  )
+}
+
 /** Sauvegarde de tous les projets et chartes dans un fichier, et import (autre appareil, téléphone réinitialisé…). */
 function BackupCard() {
   return (
@@ -244,7 +285,7 @@ function RedactionCard() {
   const [secret, setSecret] = useState('')
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
-  useEffect(() => { void getRedactionConfig().then(c => { if (c) { setUrl(c.url); setSecret(c.secret) } }) }, [])
+  useEffect(() => { void getRedactionConfig().then(c => { if (c) { setUrl(c.url); setSecret(c.secret ?? "") } }) }, [])
   const test = async () => {
     setBusy(true); setStatus(null)
     try {

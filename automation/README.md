@@ -126,6 +126,35 @@ rubrique, titre, sous-titre, auteur, date, lieu et crédits des deux générique
 inventer. Aperçu des deux génériques, puis « Appliquer » (annulable). Sans rédaction automatique reliée, les textes sont
 simplement repris de la fiche.
 
+## Équipe : profils Owner et Reporter
+L'appli demande une connexion (identifiant + mot de passe). Les comptes sont dans une **feuille Google** de l'owner,
+lue uniquement par le programme (jamais par l'appli, qui est publique).
+
+* **Owner** : tout (montage, rédaction par Claude, YouTube, WordPress) et validation des projets des reporters.
+* **Reporter** : montage, fiche de l'article et galerie, puis **Envoyer pour validation**. Pas de rédaction ni de
+  publication : le programme les lui refuse. Il peut modifier son projet et le renvoyer (le nouvel envoi remplace
+  l'ancien).
+
+### Mise en place (une fois)
+1. Recollez `Code.gs` **et** `appsscript.json` (nouvel accès : Google Sheets), enregistrez.
+2. Exécutez **`creerFeuilleComptes`** : la feuille « Mon Montage – Comptes » est créée dans votre Drive (son adresse
+   s'affiche dans le journal). Google demande l'autorisation d'accéder aux feuilles : acceptez.
+3. Remplissez une ligne par personne : **Identifiant**, **Mot de passe**, **Profil** (`Owner` ou `Reporter`), **Nom affiché**,
+   **Actif** (`oui` / `non`). Changez les mots de passe proposés. Pour couper un accès : `non` dans Actif (effet en 5 minutes).
+4. Exécutez **`testerConfiguration`** : le journal liste les comptes actifs.
+5. **Déployer › Gérer les déploiements › ✏️ › Nouvelle version › Déployer**.
+6. Dans l'appli (owner) : **Réglages généraux › Copier le lien d'invitation des reporters**, et envoyez ce lien au reporter
+   avec son identifiant et son mot de passe. Le lien contient seulement l'adresse du programme (aucun secret).
+
+Votre appareil actuel reste relié par la clé de l'appli (pas de connexion à faire). Sur un autre appareil, connectez-vous
+avec la ligne `Owner` de la feuille.
+
+### Projets envoyés
+Les envois arrivent dans le dossier Drive **« Mon Montage – À valider »** (un fichier `.monmontage` par projet, au nom du
+projet et du reporter). Dans l'appli de l'owner, **Mes projets › Projets à valider › Ouvrir** importe le projet (montage,
+photos, vidéos, fiche) : relisez, corrigez, puis lancez la publication comme d'habitude. Un gros projet (vidéos) prend
+plusieurs minutes à envoyer et à importer : gardez la page ouverte.
+
 ## Modifier la ligne éditoriale
 Les instructions de rédaction sont en haut de `Code.gs` (`SYSTEM_PROMPT`) : ton, profils, structure, mention IA.
 Après une modification : **Déployer › Gérer les déploiements › ✏️ › Version : Nouvelle version › Déployer**

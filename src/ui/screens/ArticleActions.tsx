@@ -15,6 +15,7 @@ import { mediaPending, needsYouTube, NeedsAuth, restoreVersion, runPipeline, run
 import { briefSignature, contentSignature, ficheSignature, textSignature } from '../../article/signatures'
 import { BottomSheet, SheetAction } from '../components/common'
 import { IcCheck, IcCopy, IcEdit, IcLines } from '../icons'
+import { SubmitPanel } from '../components/submit'
 
 type Mode = 'publish' | 'republish'
 const when = (t: number) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
@@ -52,7 +53,19 @@ export function PublishedStatus({ brief: b }: { brief: ArticleBrief }) {
   )
 }
 
-export function ArticleActions({ brief: b, onInvalid }: { brief: ArticleBrief; onInvalid: () => void }) {
+/** Profil Reporter : pas de rédaction ni de publication, l'owner s'en charge après validation. */
+export function ArticleActions(props: { brief: ArticleBrief; onInvalid: () => void }) {
+  const role = useApp(s => s.role)
+  if (role === 'reporter') return (
+    <div className="col" style={{ gap: 8 }}>
+      <p className="body-sm muted" style={{ margin: 0 }}>Profil Reporter : complétez la fiche et le montage, puis envoyez le projet. L'owner relit, corrige, fait rédiger l'article et le publie.</p>
+      <SubmitPanel />
+    </div>
+  )
+  return <OwnerArticleActions {...props} />
+}
+
+function OwnerArticleActions({ brief: b, onInvalid }: { brief: ArticleBrief; onInvalid: () => void }) {
   const project = useApp(s => s.project)
   const [config, setConfig] = useState<RedactionConfig | null | undefined>(undefined)
   const [progress, setProgress] = useState<PipelineProgress | null>(null)

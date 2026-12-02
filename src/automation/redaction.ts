@@ -5,18 +5,28 @@
 
 import { getSetting, setSetting } from '../store/db'
 import type { ArticleText } from '../article/brief'
+import type { Role } from '../auth/session'
+import { AUTH_EXPIRED, loadSession } from '../auth/session'
 
 const URL_KEY = 'redactionUrl'
 const SECRET_KEY = 'redactionSecret'
 
-export interface RedactionConfig { url: string; secret: string }
+/** Accès au programme : la clé de l'appli (appareil de l'owner) ou le jeton de la session (owner ou reporter). */
+export interface RedactionConfig { url: string; secret?: string; token?: string }
 
 export async function getRedactionConfig(): Promise<RedactionConfig | null> {
-  const [url, secret] = await Promise.all([getSetting<string>(URL_KEY), getSetting<string>(SECRET_KEY)])
-  return url && secret ? { url, secret } : null
+  const [url, secret, session] = await Promise.all([getSetting<string>(URL_KEY), getSetting<string>(SECRET_KEY), loadSession()])
+  if (!url) return null
+  if (secret) return { url, secret }
+  return session ? { url, token: session.token } : null
 }
 
-export async function setRedactionConfig(c: RedactionConfig) {
+/** Adresse du programme (sans clé) : connue par le lien d'invitation ou saisie à la connexion. */
+export const getServerUrl = () => getSetting<string>(URL_KEY).then(u => u ?? null)
+export const setServerUrl = (url: string) => setSetting(URL_KEY, url.trim())
+export const hasAppSecret = () => getSetting<string>(SECRET_KEY).then(s => !!s)
+
+export async function setRedactionConfig(c: { url: string; secret: string }) {
   await setSetting(URL_KEY, c.url.trim())
   await setSetting(SECRET_KEY, c.secret.trim())
 }
@@ -40,16 +50,18 @@ export interface RedactionResult {
  * Appel du programme Apps Script. Corps envoyé en texte simple (sans en-tête personnalisé) :
  * le navigateur n'a alors pas besoin d'autorisation préalable (CORS) pour joindre script.google.com.
  */
-async function call<T>(c: RedactionConfig, body: object, timeoutMs: number): Promise<T> {
+export async function call<T>(c: RedactionConfig, body: object, timeoutMs: number): Promise<T> {
   const ac = new AbortController()
   const timer = setTimeout(() => ac.abort(), timeoutMs)
   try {
-    const r = await fetch(c.url, { method: 'POST', body: JSON.stringify({ ...body, secret: c.secret }), signal: ac.signal, redirect: 'follow' })
+    const r = await fetch(c.url, { method: 'POST', body: JSON.stringify({ ...body, secret: c.secret, token: c.token }), signal: ac.signal, redirect: 'follow' })
     const text = await r.text()
-    let data: { ok?: boolean; error?: string } & T
+    let data: { ok?: boolean; error?: string; auth?: boolean } & T
     try { data = JSON.parse(text) } catch {
       throw new Error("Réponse inattendue du programme de rédaction : vérifiez qu'il est déployé en « Application Web » accessible à « Tout le monde ».")
     }
+    // Jeton refusé (session expirée, compte désactivé) : retour à l'écran de connexion.
+    if (!data.ok && data.auth && c.token && !c.secret) window.dispatchEvent(new Event(AUTH_EXPIRED))
     if (!data.ok) throw new Error(data.error || 'Rédaction impossible.')
     return data
   } catch (e) {
@@ -128,3 +140,13 @@ export async function requestCardTexts(c: RedactionConfig, source: object): Prom
   if (!r.debut || !r.fin) throw new Error('Le programme de rédaction ne sait pas encore écrire les génériques : recollez la nouvelle version de Code.gs puis redéployez.')
   return { debut: r.debut, fin: r.fin }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Connexion (comptes de la feuille de l'owner)
+// ---------------------------------------------------------------------------------------------
+
+export interface LoginResult { token: string; role: Role; name: string; login: string }
+
+/** Vérifie identifiant et mot de passe auprès du programme ; renvoie le jeton de session. */
+export const requestLogin = (url: string, login: string, password: string) =>
+  call<LoginResult>({ url }, { action: 'connexion', login, password }, 45_000)

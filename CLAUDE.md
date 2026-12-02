@@ -62,5 +62,12 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   fichier `.monmontage` = en-tête + index JSON (projets, chartes,
   médias avec position) + contenu des médias ; restauration avec les mêmes identifiants (`putMediaWithId`), projets
   remplacés à l'identique, chartes ajoutées. Aucun secret inclus. `usedMediaIds` (db.ts) partagé avec le ménage.
+- Profils (`auth/session.ts`, `store.role`/`account`, `LoginScreen`) : comptes dans la feuille « Mon Montage – Comptes »
+  (`ACCOUNTS_SHEET_ID`, `creerFeuilleComptes`), lue seulement par Apps Script (`login_`, jeton HMAC 30 j `checkToken_`,
+  compte revérifié via cache 5 min, 5 échecs = 15 min). Clé de l'appli sur l'appareil = owner. Lien d'invitation `?serveur=`.
+  Reporter : pas de rédaction/YouTube/WordPress (refusé aussi côté programme), `SubmitPanel` → `collab/submissions.ts`
+  (`.monmontage` d'un projet envoyé par morceaux de 4 Mo base64 : `envoi_debut` = session Drive reprenable créée par le
+  programme, `envoi_morceau`), dossier « Mon Montage – À valider » (appProperties statut/projectId/reporter, renvoi = ancien
+  à la corbeille). Owner : `PendingSubmissions` (Mes projets) → `telecharger_morceau` → `restoreBackup` → `envoi_statut`.
 - YouTube : Google Identity Services (client OAuth « Application Web », ID collé dans l'appli), envoi reprenable 8 Mo.
 - Vérifier sur navigateur réel (Playwright) : Chromium Linux n'encode pas l'AAC (repli Opus attendu).

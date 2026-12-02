@@ -6,6 +6,7 @@ import { store, useApp } from '../../store/app'
 import { planTimeline } from '../../render/timeline'
 import { briefStatus } from '../../article/brief'
 import { pendingChanges } from './ArticleActions'
+import { SubmitPanel } from '../components/submit'
 import { BottomSheet, SheetAction, DurationBadge, IconTile, MediaThumbnail, Progress, RenameDialog, TopBar, TypeTag } from '../components/common'
 import { IcAdd, IcDelete, IcDown, IcDrag, IcImage, IcLines, IcMusic, IcTitle, IcTransition, IcUp, IcYouTube } from '../icons'
 import { useDragReorder } from '../components/dragReorder'
@@ -101,6 +102,7 @@ export function VideoScreen(p: {
  */
 export function HomeScreen(p: { onArticle: () => void; onVideo: () => void; onPublication: () => void; onBack: () => void }) {
   const project = useApp(s => s.project)
+  const role = useApp(s => s.role)
   const upload = useUploadState(project.id)
   const [renaming, setRenaming] = useState(false)
   const totalMs = useMemo(() => planTimeline(project).totalMs, [project])
@@ -122,8 +124,10 @@ export function HomeScreen(p: { onArticle: () => void; onVideo: () => void; onPu
           detail={a?.subject?.trim() || "Fiche, publication et corrections de l'article"} status={articleStatus} onClick={p.onArticle} highlight />
         <HubButton icon={<IcTitle size={24} />} tint="var(--link)" bg="var(--title-bg)" title="Gestion de la vidéo"
           detail={`${formatShort(totalMs)} · ${project.clips.length} élément(s) · ${musicLabel(project.music)}`} status="Génériques, séquences, cartons, musique, transitions" onClick={p.onVideo} />
-        <HubButton icon={<IcYouTube size={24} />} tint="#FF8A80" bg="#3A1A1A" title="Gestion de la publication"
-          detail="Aperçu, export MP4, YouTube, rédaction et brouillon WordPress" status={pub.join(' · ')} onClick={p.onPublication} />
+        {role === 'reporter' ? <SubmitPanel /> : (
+          <HubButton icon={<IcYouTube size={24} />} tint="#FF8A80" bg="#3A1A1A" title="Gestion de la publication"
+            detail="Aperçu, export MP4, YouTube, rédaction et brouillon WordPress" status={pub.join(' · ')} onClick={p.onPublication} />
+        )}
       </main>
       {renaming && <RenameDialog current={project.name} onDismiss={() => setRenaming(false)} onConfirm={n => { store.renameCurrent(n); setRenaming(false) }} />}
     </div>

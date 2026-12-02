@@ -185,6 +185,7 @@ export function ExportScreen({ onBack, onYouTube }: { onBack: () => void; onYouT
 }
 
 function ExportedBlock({ state, onBack, onYouTube }: { state: Extract<RenderState, { kind: 'exported' }>; onBack: () => void; onYouTube: () => void }) {
+  const role = useApp(st => st.role)
   const [playing, setPlaying] = useState(false)
   const share = async () => {
     try {
@@ -202,7 +203,7 @@ function ExportedBlock({ state, onBack, onYouTube }: { state: Extract<RenderStat
       <span className="body-sm muted center">MP4 · H.264 1920×1080 · AAC, prêt pour YouTube.</span>
       {playing && <video className="player" src={state.url} controls autoPlay playsInline style={{ maxWidth: 720 }} />}
       <div className="col" style={{ width: '100%', maxWidth: 520, gap: 12 }}>
-        <button className="btn lg block" onClick={onYouTube}><IcYouTube size={20} /> Publier sur YouTube</button>
+        {role === 'owner' && <button className="btn lg block" onClick={onYouTube}><IcYouTube size={20} /> Publier sur YouTube</button>}
         <a className="btn-outline block" href={state.url} download={state.fileName} style={{ textDecoration: 'none' }}><IcDownload size={18} /> Télécharger la vidéo</a>
         <button className="btn-outline block" onClick={() => void share()}>Partager…</button>
         {!playing && <button className="btn-outline block" onClick={() => setPlaying(true)}>Ouvrir la vidéo</button>}
