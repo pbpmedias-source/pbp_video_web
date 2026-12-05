@@ -52,7 +52,7 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="screen">
-      <TopBar wide title="Article" subtitle={r ? 'Publié · modifiez puis republiez' : "Fiche pour l'article du site, rédigé par Claude"} onBack={onBack} />
+      <TopBar wide title="Article" subtitle={r?.draft ? 'Rédigé · relisez, corrigez puis publiez' : r ? 'Publié · modifiez puis republiez' : "Fiche pour l'article du site, rédigé par Claude"} onBack={onBack} />
       <main className="content wide">
         <div className="split">
           <section className="col" style={{ gap: 12 }}>
@@ -152,7 +152,7 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
               helper="Ex. : ton chaleureux, mettre en avant l'association, finir par les horaires d'ouverture." />
 
             {!r && actions}
-            {r && <h3 className="title-sm" style={{ marginTop: 8 }}>Dernière publication</h3>}
+            {r && <h3 className="title-sm" style={{ marginTop: 8 }}>{r.draft ? "État de l'article" : 'Dernière publication'}</h3>}
             {r && <PublishedStatus brief={b} />}
           </section>
         </div>

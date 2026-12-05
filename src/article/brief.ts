@@ -115,6 +115,8 @@ export interface ArticleBrief {
     content?: { chapo: string; corps: string; extrait: string }
     /** Empreintes au moment de la dernière publication : fiche (pour Claude), contenu publié, médias. */
     ficheSig?: string; contentSig?: string
+    /** Article rédigé pour relecture, pas encore publié (ni YouTube, ni WordPress). */
+    draft?: boolean
     /** Date de la dernière republication après modification à la main. */
     manualAt?: number
     /** État gardé par le programme de rédaction (article WordPress, photos déjà envoyées…), remis dans la fiche à chaque envoi. */

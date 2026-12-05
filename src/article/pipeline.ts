@@ -15,7 +15,7 @@ import { startUpload, subscribeUploads, uploadState } from '../youtube/upload'
 import { hasDriveToken } from '../google/drive'
 import { sendBriefWithGallery } from './send'
 import type { RedactionConfig, RedactionResult } from '../automation/redaction'
-import { requestArticle, requestRepublish } from '../automation/redaction'
+import { requestArticle, requestDraft, requestRepublish } from '../automation/redaction'
 import { briefSignature, contentSignature, ficheSignature, mediaSignature, textSignature, videoSignature } from './signatures'
 import { htmlToText, textToHtml } from './textFormat'
 
@@ -193,8 +193,41 @@ export async function runPipeline(config: RedactionConfig, onProgress: (p: Pipel
   // complete : Claude part de l'article actuel (texte corrigé, champs communs, légendes) et le complète avec la fiche.
   const base = complete && brief.redaction?.content ? articleFromBrief(brief) : undefined
   const r = await requestArticle(config, brief.drive!.jsonId, brief.redaction?.state, oldVideoId, base)
-  store.setArticle(applyResult(store.get().project.article as ArticleBrief, r, true,
-    !brief.redaction?.content ? null : base ? 'Avant le complément par Claude' : 'Avant la réécriture par Claude'))
+  const next = applyResult(store.get().project.article as ArticleBrief, r, true,
+    !brief.redaction?.content ? null : base ? 'Avant le complément par Claude' : 'Avant la réécriture par Claude')
+  store.setArticle({ ...next, redaction: { ...next.redaction!, draft: false } })
+  return r
+}
+
+/**
+ * Première étape : rédaction par Claude pour relecture, sans rien publier. Seules la fiche et les photos partent dans
+ * Drive (Claude les lit) ; ni export, ni YouTube, ni WordPress. complete : Claude complète l'article actuel.
+ */
+export async function runDraft(config: RedactionConfig, onProgress: (p: PipelineProgress) => void, complete = false): Promise<RedactionResult> {
+  const brief = await pushBrief(onProgress)
+  onProgress({ step: 'writing', pct: null })
+  const base = complete && brief.redaction?.content ? articleFromBrief(brief) : undefined
+  const r = await requestDraft(config, brief.drive!.jsonId, brief.redaction?.state, base)
+  const next = applyResult(store.get().project.article as ArticleBrief, r, true,
+    !brief.redaction?.content ? null : base ? 'Avant le complément par Claude' : 'Avant la réécriture par Claude')
+  store.setArticle({ ...next, redaction: { ...next.redaction!, draft: true, docUrl: '', wpError: null, ytUpdated: false, ytError: null } })
+  return r
+}
+
+/**
+ * Seconde étape : publication de l'article relu et corrigé, tel qu'il est dans l'écran : vidéo exportée et envoyée sur
+ * YouTube si besoin, fiche et photos dans Drive, puis Google Doc, brouillon WordPress et titre de la vidéo (sans Claude,
+ * sauf légendes de photos ajoutées depuis).
+ */
+export async function runPublishDraft(config: RedactionConfig, onProgress: (p: PipelineProgress) => void): Promise<RedactionResult> {
+  let brief = store.get().project.article as ArticleBrief
+  if (!brief.redaction?.content) throw new Error("Rédigez d'abord l'article.")
+  const oldVideoId = await videoIfNeeded(onProgress)
+  brief = await pushBrief(onProgress)
+  onProgress({ step: 'writing', pct: null })
+  const r = await requestRepublish(config, brief.drive!.jsonId, articleFromBrief(brief), brief.redaction!.state, oldVideoId)
+  const next = applyResult(store.get().project.article as ArticleBrief, r, false, null)
+  store.setArticle({ ...next, redaction: { ...next.redaction!, draft: false, at: Date.now(), manualAt: undefined } })
   return r
 }
 

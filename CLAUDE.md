@@ -33,7 +33,9 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   .json schéma `monmontage.article/1` statut `a_rediger` + Google Doc). Rédaction auto : `automation/apps-script/Code.gs` (Apps Script : fiche → Claude Opus 5.5 en JSON imposé → Google Doc
   + brouillon WordPress REST, galerie (photos JPEG 2048 px dans Drive → médiathèque WP, légendes/alt par Claude vision,
   bloc wp:gallery en fin d'article, 1re = featured_media) ; secrets en propriétés du script) appelé par `src/automation/redaction.ts` (URL + clé partagée).
-- Écran Article unique (`ui/screens/ArticleScreen.tsx` + `ArticleActions.tsx`) : fiche → « Publier l'article » (`runPipeline`) ;
+- Écran Article unique (`ui/screens/ArticleScreen.tsx` + `ArticleActions.tsx`) : fiche → « Rédiger l'article (sans rien publier) »
+  (`runDraft` → action `rediger_seul`, `redaction.draft = true`, rien en ligne) → relecture → « Publier » (`runPublishDraft` : vidéo
+  YouTube si besoin, fiche Drive, `republier` avec le texte relu) ; « tout faire d'un coup » = `runPipeline` ;
   après publication, l'article est éditable dans le même écran. Champs **communs** fiche/article : subject↔titre,
   category, keywords↔etiquettes, author↔signature, `GalleryPhoto.caption/alt`↔légendes ; contenu propre :
   `redaction.content` {chapo, corps (texte simple, `article/textFormat.ts`), extrait}. `applyResult` (pipeline.ts) synchronise

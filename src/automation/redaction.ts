@@ -81,6 +81,10 @@ export const pingRedaction = (c: RedactionConfig) =>
 export const requestArticle = (c: RedactionConfig, jsonId: string, state?: Record<string, unknown> | null, oldVideoId?: string | null, base?: ArticleText) =>
   call<RedactionResult>(c, { action: 'rediger', jsonId, state: state ?? undefined, oldVideoId: oldVideoId ?? undefined, base }, 6 * 60_000)
 
+/** Rédaction seule pour relecture : l'article revient dans l'appli, rien n'est publié. base : article actuel à compléter. */
+export const requestDraft = (c: RedactionConfig, jsonId: string, state?: Record<string, unknown> | null, base?: ArticleText) =>
+  call<RedactionResult>(c, { action: 'rediger_seul', jsonId, state: state ?? undefined, base }, 6 * 60_000)
+
 /** Article modifié à la main : republication (WordPress sans changer le statut, Google Doc, vidéo YouTube), sans Claude. */
 export const requestRepublish = (c: RedactionConfig, jsonId: string, article: ArticleText, state?: Record<string, unknown> | null, oldVideoId?: string | null) =>
   call<RedactionResult & { oldVideoPrivate?: boolean }>(c, { action: 'republier', jsonId, article, state: state ?? undefined, oldVideoId: oldVideoId ?? undefined }, 4 * 60_000)

@@ -11,13 +11,14 @@ import { AuthError, connect, connectedEmail, describeAuthError, getAccessToken, 
 import type { RedactionConfig } from '../../automation/redaction'
 import { getRedactionConfig } from '../../automation/redaction'
 import type { PipelineProgress, PipelineStep } from '../../article/pipeline'
-import { mediaPending, needsYouTube, NeedsAuth, restoreVersion, runPipeline, runRepublish, videoOutdated } from '../../article/pipeline'
+import { mediaPending, needsYouTube, NeedsAuth, restoreVersion, runDraft, runPipeline, runPublishDraft, runRepublish, videoIncluded, videoOutdated } from '../../article/pipeline'
 import { briefSignature, contentSignature, ficheSignature, textSignature } from '../../article/signatures'
 import { BottomSheet, SheetAction } from '../components/common'
 import { IcCheck, IcCopy, IcEdit, IcLines } from '../icons'
 import { SubmitPanel } from '../components/submit'
 
-type Mode = 'publish' | 'republish'
+/** draft : rédaction seule (relecture) ; publishDraft : publication de l'article relu ; publish : tout d'un coup ou relance après publication. */
+type Mode = 'publish' | 'republish' | 'draft' | 'publishDraft'
 const when = (t: number) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 
 /** Ce qui a changé depuis la dernière publication. */
@@ -33,6 +34,13 @@ export function pendingChanges(b: ArticleBrief) {
 export function PublishedStatus({ brief: b }: { brief: ArticleBrief }) {
   const r = b.redaction
   if (!r) return null
+  if (r.draft) return (
+    <div className="notice info" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <span><b>Article rédigé</b> ({r.profile}) le {when(r.at)} · <b>pas encore publié</b></span>
+      <span>Rien n'est en ligne : relisez, corrigez, puis « Publier ».</span>
+      {r.missing.length > 0 && <span>{r.missing.length} information(s) manquante(s) signalée(s) par Claude : à compléter dans la section « À compléter ».</span>}
+    </div>
+  )
   return (
     <div className="notice ok" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       <span><b>Article publié</b> ({r.profile}) le {when(r.at)}{r.manualAt ? ` · modifié le ${when(r.manualAt)}` : ''}</span>
@@ -88,6 +96,7 @@ function OwnerArticleActions({ brief: b, onInvalid }: { brief: ArticleBrief; onI
 
   const busy = progress !== null || sending
   const published = !!b.redaction
+  const isDraft = !!b.redaction?.draft
   const ch = pendingChanges(b)
   const missing = missingFields(b)
   const videoStep = needsYouTube() || videoOutdated()
@@ -95,18 +104,25 @@ function OwnerArticleActions({ brief: b, onInvalid }: { brief: ArticleBrief; onI
   /** completeArticle : relance qui garde l'article actuel et le complète avec la fiche (au lieu de tout réécrire). */
   const run = async (which: Mode, authFirst?: 'youtube' | 'drive', completeArticle = complete) => {
     if (!config) return
-    if (which === 'publish' && missing.length) { onInvalid(); setError(`À compléter avant la rédaction : ${missing.join(' et ')}.`); return }
-    const needsDrive = which === 'publish' || ch.media
-    setMode(which); setComplete(completeArticle); setWithVideo(videoStep); setError(null); setAwaitingAuth(null)
-    setProgress({ step: videoStep ? (project.lastExport && !videoOutdated() ? 'youtube' : 'export') : needsDrive ? 'drive' : 'writing', pct: null })
+    if ((which === 'publish' || which === 'draft') && missing.length) { onInvalid(); setError(`À compléter avant la rédaction : ${missing.join(' et ')}.`); return }
+    const needsDrive = which !== 'republish' || ch.media
+    const video = which !== 'draft' && videoStep // la rédaction seule n'envoie pas la vidéo
+    setMode(which); setComplete(completeArticle); setWithVideo(video); setError(null); setAwaitingAuth(null)
+    setProgress({ step: video ? (project.lastExport && !videoOutdated() ? 'youtube' : 'export') : needsDrive ? 'drive' : 'writing', pct: null })
     try {
-      const first = authFirst ?? (videoStep && !hasYouTubeToken() ? 'youtube' : needsDrive && !hasDriveToken() ? 'drive' : null)
+      const first = authFirst ?? (video && !hasYouTubeToken() ? 'youtube' : needsDrive && !hasDriveToken() ? 'drive' : null)
       if (first === 'youtube') { if (connectedEmail()) await getAccessToken(true); else await connect() }
       if (first === 'drive') await driveToken()
-      const r = which === 'publish' ? await runPipeline(config, setProgress, completeArticle) : await runRepublish(config, setProgress)
-      store.toast(r.wpError ? 'Publié, avec une erreur WordPress (voir en bas de page).' : which === 'publish'
-        ? (!published ? 'Article publié en brouillon dans WordPress.' : completeArticle ? 'Article complété et mis à jour dans WordPress.' : 'Article réécrit et mis à jour dans WordPress.')
-        : 'Modifications republiées.')
+      const r = which === 'draft' ? await runDraft(config, setProgress, completeArticle)
+        : which === 'publishDraft' ? await runPublishDraft(config, setProgress)
+          : which === 'publish' ? await runPipeline(config, setProgress, completeArticle) : await runRepublish(config, setProgress)
+      // Après la rédaction : retour en haut de l'écran, où se trouvent l'article à relire et le bouton « Publier ».
+      if (which === 'draft') { document.querySelector('main')?.scrollTo({ top: 0, behavior: 'smooth' }); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+      store.toast(r.wpError ? 'Publié, avec une erreur WordPress (voir en bas de page).'
+        : which === 'draft' ? 'Article rédigé : relisez et corrigez-le, puis « Publier ». Rien n\'est encore en ligne.'
+          : which === 'publishDraft' ? 'Article publié en brouillon dans WordPress.'
+            : which === 'publish' ? (!published ? 'Article publié en brouillon dans WordPress.' : completeArticle ? 'Article complété et mis à jour dans WordPress.' : 'Article réécrit et mis à jour dans WordPress.')
+              : 'Modifications republiées.')
     } catch (e) {
       if (e instanceof NeedsAuth) setAwaitingAuth(e.service)
       else setError(e instanceof AuthError ? describeAuthError(e) : e instanceof Error ? e.message : String(e))
@@ -140,13 +156,38 @@ function OwnerArticleActions({ brief: b, onInvalid }: { brief: ArticleBrief; onI
         </div>
       ) : !published ? (
         <>
-          <button className="btn lg block" disabled={busy || !config} onClick={() => void run('publish')}>
-            {progress ? 'Publication en cours…' : needsYouTube() ? "Publier l'article (vidéo sur YouTube, rédaction, WordPress)" : "Publier l'article (rédaction et brouillon WordPress)"}
+          <button className="btn lg block" disabled={busy || !config} onClick={() => void run('draft')}>
+            {progress && mode === 'draft' ? 'Claude rédige l\'article…' : "Rédiger l'article (sans rien publier)"}
           </button>
           <span className="body-sm muted">
-            {needsYouTube() && `La vidéo sera ${project.lastExport ? '' : 'exportée puis '}envoyée sur YouTube en non répertoriée. `}
-            Claude rédige l'article d'après la fiche ; il arrive en brouillon dans WordPress, rien n'est mis en ligne sans vous.
+            Étape 1 : Claude rédige l'article d'après la fiche. Il revient ici pour relecture et corrections ; ni la vidéo ni l'article ne sont mis en ligne.
+            Étape 2 : « Publier ».
           </span>
+          <button className="btn-text" style={{ alignSelf: 'flex-start', paddingLeft: 0 }} disabled={busy || !config} onClick={() => void run('publish')}>
+            {progress && mode === 'publish' ? 'Publication en cours…' : 'Ou tout faire d\'un coup (rédiger et publier)'}
+          </button>
+        </>
+      ) : isDraft ? (
+        <>
+          <div className="notice info">
+            <b>Article rédigé, pas encore publié.</b> Relisez et corrigez le titre, le chapô, le texte et les légendes ci-dessous, puis publiez.
+          </div>
+          <button className="btn lg block" disabled={busy || !config} onClick={() => void run('publishDraft')}>
+            {progress && mode === 'publishDraft' ? 'Publication en cours…' : videoIncluded() ? 'Publier : vidéo sur YouTube et article dans WordPress' : "Publier l'article dans WordPress"}
+          </button>
+          <span className="body-sm muted">
+            {needsYouTube() && `La vidéo sera ${project.lastExport && !videoOutdated() ? '' : 'exportée puis '}envoyée sur YouTube en non répertoriée et intégrée à l'article. `}
+            L'article arrive en brouillon dans WordPress : il n'est mis en ligne sur le site que par vous.
+          </span>
+          {ch.fiche && <span className="body-sm muted">La fiche a changé depuis la rédaction : « Relancer la rédaction » pour que Claude en tienne compte.</span>}
+          <button className="btn-outline block" disabled={busy || !config} onClick={() => setChoosing(true)}>
+            {progress && mode === 'draft' ? (complete ? 'Claude complète l\'article…' : 'Rédaction en cours…') : 'Relancer la rédaction par Claude'}
+          </button>
+          {(b.history ?? []).length > 0 && (
+            <button className="btn-text" style={{ alignSelf: 'flex-start', paddingLeft: 0 }} disabled={busy} onClick={() => setVersions(true)}>
+              Revenir à une version précédente ({b.history!.length})
+            </button>
+          )}
         </>
       ) : (
         <>
@@ -198,14 +239,14 @@ function OwnerArticleActions({ brief: b, onInvalid }: { brief: ArticleBrief; onI
       {choosing && (
         <BottomSheet onDismiss={() => setChoosing(false)}>
           <h2 className="title-md" style={{ padding: '0 8px 4px' }}>Relancer la rédaction</h2>
-          <p className="body-sm muted" style={{ margin: '0 8px 8px' }}>Claude relit la fiche (faits, personnes, citations, consignes) et met à jour l'article dans WordPress.</p>
+          <p className="body-sm muted" style={{ margin: '0 8px 8px' }}>Claude relit la fiche (faits, personnes, citations, consignes){isDraft ? ' ; rien n\'est publié, vous relisez ensuite.' : " et met à jour l'article dans WordPress."}</p>
           <SheetAction icon={<IcEdit size={20} />} label="Compléter l'article actuel"
-            onClick={() => { setChoosing(false); void run('publish', undefined, true) }} />
+            onClick={() => { setChoosing(false); void run(isDraft ? 'draft' : 'publish', undefined, true) }} />
           <p className="body-sm muted" style={{ margin: '-4px 8px 10px 52px' }}>
             Garde votre texte, vos corrections et vos légendes{ch.content ? ' (y compris les modifications pas encore republiées)' : ''} ; Claude ajoute les informations de la fiche qu'il n'utilise pas encore et ne corrige que ce qui la contredit.
           </p>
           <SheetAction icon={<IcLines size={20} />} label="Tout réécrire à partir de la fiche"
-            onClick={() => { setChoosing(false); void run('publish', undefined, false) }} />
+            onClick={() => { setChoosing(false); void run(isDraft ? 'draft' : 'publish', undefined, false) }} />
           <p className="body-sm muted" style={{ margin: '-4px 8px 4px 52px' }}>Nouvel article : vos corrections à la main du texte sont remplacées.</p>
         </BottomSheet>
       )}
@@ -244,7 +285,9 @@ function PipelineSteps({ progress, mode, withVideo, withDrive }: { progress: Pip
                 ? <span style={{ width: 22, height: 22, borderRadius: 11, background: 'var(--success)', color: '#0B1F18', display: 'grid', placeItems: 'center', flex: 'none' }}><IcCheck size={14} /></span>
                 : <span style={{ width: 22, height: 22, borderRadius: 11, border: status === 1 ? '3px solid var(--accent)' : '2px solid var(--outline)', flex: 'none' }} />}
               <span className="body-md grow" style={{ color: status === 0 ? 'var(--muted)' : 'var(--ink)', fontWeight: status === 1 ? 600 : 400 }}>
-                {st === 'writing' && mode === 'republish' ? 'Mise à jour de l\'article (WordPress, Google Doc, YouTube)' : STEP_LABELS[st]}
+                {st === 'writing' && mode === 'republish' ? 'Mise à jour de l\'article (WordPress, Google Doc, YouTube)'
+                  : st === 'writing' && mode === 'draft' ? 'Rédaction par Claude (rien n\'est publié)'
+                    : st === 'writing' && mode === 'publishDraft' ? 'Publication : WordPress, Google Doc, titre de la vidéo' : STEP_LABELS[st]}
               </span>
               {status === 1 && progress.pct !== null && <span className="body-sm muted">{progress.pct} %</span>}
             </div>

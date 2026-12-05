@@ -140,6 +140,7 @@ function doPost(e) {
     if (!lock.tryLock(5000)) return json_({ ok: false, error: 'Une rédaction est déjà en cours, réessayez dans une minute.' })
     try {
       if (req.action === 'maj_video') return json_(Object.assign({ ok: true }, processVideoUpdate_(req.jsonId, req.oldVideoId, req.state)))
+      if (req.action === 'rediger_seul') return json_(Object.assign({ ok: true }, processDraft_(req.jsonId, req.state, req.base)))
       if (req.action === 'republier') return json_(Object.assign({ ok: true }, processManual_(req.jsonId, req.article, req.state, req.oldVideoId)))
       return json_(Object.assign({ ok: true }, processFiche_(req.jsonId, req.state, req.oldVideoId, req.base)))
     } finally {
@@ -180,12 +181,7 @@ function processFiche_(jsonId, state, oldVideoId, base) {
   const f = loadFiche_(jsonId, state)
   if (oldVideoId) f.oldVideoId = oldVideoId
   const photos = galleryPhotos_(f.fiche)
-  const article = writeArticle_(f.fiche, photos, base)
-  if (base) {
-    // Article complété : les légendes déjà saisies ou corrigées sont gardées, Claude ne remplit que les manquantes.
-    const kept = alignCaptions_(base.galerie || [], photos)
-    article.galerie = article.galerie.map(function (g, i) { return String(kept[i].legende || '').trim() ? kept[i] : g })
-  }
+  const article = composeArticle_(f.fiche, photos, base)
   const out = publishArticle_(f, article, photos, { date: new Date().toISOString(), modele: PROPS.getProperty('MODEL') || DEFAULT_MODEL })
   privatizeOldVideo_(out, oldVideoId, f.fiche)
   return out
@@ -197,6 +193,36 @@ function privatizeOldVideo_(out, oldVideoId, fiche) {
   if (!oldVideoId || oldVideoId === newVideoId) return
   try { YouTube.Videos.update({ id: oldVideoId, status: { privacyStatus: 'private' } }, 'status'); out.oldVideoPrivate = true }
   catch (err) { out.ytError = (out.ytError ? out.ytError + ' ; ' : '') + 'ancienne vidéo : ' + String(err.message || err) }
+}
+
+/** Article rédigé par Claude ; base : article actuel à compléter (les légendes déjà écrites sont gardées). */
+function composeArticle_(fiche, photos, base) {
+  const article = writeArticle_(fiche, photos, base)
+  if (base) {
+    const kept = alignCaptions_(base.galerie || [], photos)
+    article.galerie = article.galerie.map(function (g, i) { return String(kept[i].legende || '').trim() ? kept[i] : g })
+  }
+  return article
+}
+
+/**
+ * Rédaction seule, pour relecture dans l'appli : rien n'est publié (ni Google Doc, ni WordPress, ni YouTube).
+ * Le texte est gardé dans l'état de rédaction ; « Publier » (action republier) le mettra en ligne tel que corrigé.
+ */
+function processDraft_(jsonId, state, base) {
+  const f = loadFiche_(jsonId, state)
+  const article = composeArticle_(f.fiche, galleryPhotos_(f.fiche), base)
+  f.fiche.redaction = Object.assign({}, f.previous, {
+    date: new Date().toISOString(), modele: PROPS.getProperty('MODEL') || DEFAULT_MODEL,
+    profil: article.profil, titre: article.titre, chapo: article.chapo, article: article,
+  })
+  f.file.setContent(JSON.stringify(f.fiche, null, 2))
+  return {
+    title: article.titre, profile: article.profil, docUrl: '', docId: f.previous.doc_id || '',
+    wpPostId: f.previous.wp_post_id || null, wpEditUrl: f.previous.wp_edit_url || null, wpError: null,
+    missing: article.infos_manquantes || [], unused: article.infos_non_utilisees || [],
+    article: article, state: f.fiche.redaction,
+  }
 }
 
 /**

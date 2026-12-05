@@ -85,7 +85,7 @@ function VideoExportBlock({ hasClips, onPreview, onExport }: { hasClips: boolean
 /** Résumé de l'article : tout se gère dans l'écran Article. */
 function ArticleSummary({ brief: b, onArticle }: { brief: ArticleBrief; onArticle: () => void }) {
   const ch = pendingChanges(b)
-  const pending = [ch.content && 'texte', ch.media && 'photos ou vidéo', ch.fiche && 'informations pour Claude'].filter(Boolean)
+  const pending = b.redaction?.draft ? [] : [ch.content && 'texte', ch.media && 'photos ou vidéo', ch.fiche && 'informations pour Claude'].filter(Boolean)
   return (
     <>
       {b.redaction ? <PublishedStatus brief={b} /> : (
@@ -95,8 +95,8 @@ function ArticleSummary({ brief: b, onArticle }: { brief: ArticleBrief; onArticl
         </div>
       )}
       {pending.length > 0 && <div className="notice info">Modifications non publiées : {pending.join(', ')}.</div>}
-      <button className={b.redaction && !pending.length ? 'btn-outline block' : 'btn lg block'} onClick={onArticle}>
-        {b.redaction ? (pending.length ? "Ouvrir l'article et republier" : "Ouvrir l'article") : "Préparer et publier l'article"}
+      <button className={b.redaction && !b.redaction.draft && !pending.length ? 'btn-outline block' : 'btn lg block'} onClick={onArticle}>
+        {b.redaction?.draft ? "Relire et publier l'article" : b.redaction ? (pending.length ? "Ouvrir l'article et republier" : "Ouvrir l'article") : "Préparer et publier l'article"}
       </button>
     </>
   )

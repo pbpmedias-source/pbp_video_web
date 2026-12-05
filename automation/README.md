@@ -74,10 +74,16 @@ description de la vidéo après la rédaction (titre de l'article, chapô en tê
 ## Utilisation : l'écran Article
 Tout se passe dans **l'écran Article** du projet (accueil du projet › Gestion de l'article).
 
-**1. Première publication.** Complétez la fiche (au moins le sujet et les faits), la galerie et le choix de la vidéo,
-puis **Publier l'article** (en bas de l'écran). L'appli enchaîne : export et envoi de la vidéo sur YouTube en non
-répertoriée (s'il y a un montage) › fiche et photos dans Drive › rédaction par Claude › **brouillon WordPress** ›
-vidéo YouTube renommée avec le titre de l'article, chapô en tête de description.
+**1. Première publication, en deux temps.** Complétez la fiche (au moins le sujet et les faits), la galerie et le
+choix de la vidéo, puis :
+* **Rédiger l'article (sans rien publier)** : fiche et photos dans Drive, rédaction par Claude ; l'article revient dans
+  l'écran pour relecture et corrections (titre, chapô, texte, légendes…). Ni la vidéo ni l'article ne sont mis en ligne ;
+  « Relancer la rédaction » reste possible (compléter ou réécrire) ;
+* **Publier** : export et envoi de la vidéo sur YouTube en non répertoriée (s'il y a un montage) › **brouillon WordPress**
+  avec le texte relu (sans nouvel appel à Claude, sauf légendes de photos ajoutées) › Google Doc › vidéo YouTube renommée
+  avec le titre de l'article, chapô en tête de description.
+
+« Ou tout faire d'un coup » enchaîne les deux étapes sans relecture.
 Le navigateur n'ouvre qu'une fenêtre Google par appui : si une autorisation manque, l'appli s'arrête sur
 **« Autoriser … et continuer »** puis reprend. Gardez la page ouverte.
 
