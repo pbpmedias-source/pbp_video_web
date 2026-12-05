@@ -142,6 +142,92 @@ export async function downloadGalleryPhoto(id: string): Promise<{ name: string; 
   return { name: meta.name || 'photo.jpg', blob: blob.type ? blob : new Blob([blob], { type: 'image/jpeg' }) }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Rushes des projets : dossiers et envoi de gros fichiers (vidéos) par morceaux
+// ---------------------------------------------------------------------------------------------
+
+/** Le fichier (ou dossier) créé par l'appli existe-t-il encore (pas à la corbeille) ? */
+export async function driveFileAlive(id: string): Promise<boolean> {
+  try { const f = await call(`${API}/${id}?fields=id,trashed`); return !!f && !f.trashed } catch (e) {
+    if (e instanceof DriveError && e.status === 404) return false
+    throw e
+  }
+}
+
+/** Dossier créé par l'appli : celui déjà connu s'il existe encore, sinon un nouveau. */
+export async function ensureFolder(name: string, parentId: string | null, knownId?: string | null): Promise<string> {
+  if (knownId && await driveFileAlive(knownId)) return knownId
+  const meta: Record<string, unknown> = { name, mimeType: 'application/vnd.google-apps.folder' }
+  if (parentId) meta.parents = [parentId]
+  return (await call(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(meta) })).id
+}
+
+const RUSHES_KEY = 'driveRushesFolderId'
+/** Dossier racine « Mon Montage – Rushes » (un sous-dossier par projet). */
+export async function rushesRoot(): Promise<string> {
+  const id = await ensureFolder('Mon Montage – Rushes', null, await getSetting<string>(RUSHES_KEY))
+  await setSetting(RUSHES_KEY, id)
+  return id
+}
+
+/**
+ * Envoi d'un fichier, même très gros, par morceaux de 8 Mo (envoi reprenable de Google Drive) ; chaque morceau est
+ * réessayé en cas de coupure réseau. onBytes : octets déjà envoyés.
+ */
+export async function uploadLarge(blob: Blob, name: string, parentId: string, onBytes?: (sent: number) => void): Promise<string> {
+  const t = await driveToken()
+  const type = blob.type || 'application/octet-stream'
+  const start = await fetch(`${UPLOAD}?uploadType=resumable&fields=id`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(blob.size) },
+    body: JSON.stringify({ name, parents: [parentId], mimeType: type }),
+  })
+  if (start.status === 401) token = null
+  const session = start.headers.get('Location')
+  if (!start.ok || !session) throw new DriveError(start.status, `Google Drive refuse l'envoi de « ${name} » (${start.status}).`)
+  if (blob.size === 0) {
+    const r = await fetch(session, { method: 'PUT', body: blob })
+    return (await r.json()).id
+  }
+  const CHUNK = 8 * 1024 * 1024
+  let offset = 0
+  let failures = 0
+  while (offset < blob.size) {
+    const end = Math.min(blob.size, offset + CHUNK)
+    let res: Response
+    try {
+      res = await fetch(session, { method: 'PUT', headers: { 'Content-Range': `bytes ${offset}-${end - 1}/${blob.size}` }, body: blob.slice(offset, end) })
+      if (res.status >= 500) throw new Error('serveur')
+    } catch {
+      // Coupure réseau ou erreur passagère : on patiente, puis on demande à Drive où il en est.
+      if (++failures > 5) throw new Error(`Envoi de « ${name} » interrompu (réseau). Relancez l'archivage : les fichiers déjà envoyés sont gardés.`)
+      await new Promise(r => setTimeout(r, 1500 * failures))
+      try {
+        const q = await fetch(session, { method: 'PUT', headers: { 'Content-Range': `bytes */${blob.size}` } })
+        if (q.status === 200 || q.status === 201) { onBytes?.(blob.size); return (await q.json()).id }
+        if (q.status === 308) { const range = q.headers.get('Range'); offset = range ? Number(range.split('-')[1]) + 1 : 0 }
+      } catch { /* réseau toujours coupé : nouvel essai */ }
+      continue
+    }
+    failures = 0
+    if (res.status === 200 || res.status === 201) { onBytes?.(blob.size); return (await res.json()).id }
+    if (res.status !== 308) throw new DriveError(res.status, `Envoi de « ${name} » refusé par Google Drive (${res.status}).`)
+    const range = res.headers.get('Range')
+    offset = range ? Number(range.split('-')[1]) + 1 : end
+    onBytes?.(offset)
+  }
+  throw new Error(`Envoi de « ${name} » incomplet.`)
+}
+
+/** Contenu d'un fichier créé par l'appli (null s'il n'existe plus). */
+export async function downloadDriveFile(id: string): Promise<Blob | null> {
+  if (!(await driveFileAlive(id))) return null
+  const t = await driveToken()
+  const r = await fetch(`${API}/${id}?alt=media`, { headers: { Authorization: `Bearer ${t}` } })
+  if (!r.ok) throw new DriveError(r.status, `Fichier illisible dans Google Drive (${r.status}).`)
+  return r.blob()
+}
+
 export const folderUrl = (id: string) => `https://drive.google.com/drive/folders/${id}`
 export const docUrl = (id: string) => `https://docs.google.com/document/d/${id}/edit`
 

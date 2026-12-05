@@ -7,6 +7,7 @@ import { planTimeline } from '../../render/timeline'
 import { briefStatus } from '../../article/brief'
 import { pendingChanges } from './ArticleActions'
 import { SubmitPanel } from '../components/submit'
+import { RushesCard } from '../components/rushes'
 import { BottomSheet, SheetAction, DurationBadge, IconTile, MediaThumbnail, Progress, RenameDialog, TopBar, TypeTag } from '../components/common'
 import { IcAdd, IcDelete, IcDown, IcDrag, IcImage, IcLines, IcMusic, IcTitle, IcTransition, IcUp, IcYouTube } from '../icons'
 import { useDragReorder } from '../components/dragReorder'
@@ -22,6 +23,7 @@ export function VideoScreen(p: {
   onTransitions: () => void; onPreview: () => void; onBack: () => void
 }) {
   const project = useApp(s => s.project)
+  const role = useApp(s => s.role)
   const busy = useApp(s => s.busy)
   const picker = useRef<HTMLInputElement>(null)
   const filesPicker = useRef<HTMLInputElement>(null)
@@ -73,6 +75,7 @@ export function VideoScreen(p: {
             <TileCard icon={<IcTransition size={18} />} bg="#2A3550" tint="var(--link)" title="Transitions"
               subtitle={`${transitionLabel(project.transition.style)}${project.kenBurns ? ' · zoom lent' : ''}`} onClick={p.onTransitions} />
           </div>
+          {role === 'owner' && <RushesCard />}
         </section>
       </main>
       <button className="fab" onClick={() => (IS_ANDROID ? setSourceSheet(true) : picker.current?.click())}><IcAdd /> Ajouter des médias</button>

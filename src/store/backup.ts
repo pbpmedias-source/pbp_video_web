@@ -61,6 +61,18 @@ export async function createBackup(withExports: boolean, onProgress?: (done: num
   return { file, projects: c.projects.length, missing }
 }
 
+/**
+ * Fichier projet léger (montage, fiche, article, charte) sans les médias : il se range avec les rushes archivés dans
+ * Drive ; une fois importé, « Récupérer depuis Drive » retélécharge les médias.
+ */
+export async function createProjectFile(projectId: string): Promise<File> {
+  const c = await backupContents(false, [projectId])
+  const index: BackupIndex = { app: 'Mon Montage', version: 1, createdAt: Date.now(), projects: c.projects, branding: c.branding, media: [] }
+  const json = new TextEncoder().encode(JSON.stringify(index))
+  const head = MAGIC + String(json.byteLength).padStart(LEN_DIGITS, '0') + '\n'
+  return new File([head, json], 'projet.monmontage', { type: 'application/octet-stream' })
+}
+
 /** Lecture d'une tranche du fichier, réessayée (fichiers transmis par Android parfois lents à être disponibles). */
 async function readSlice(file: Blob, start: number, end: number): Promise<ArrayBuffer> {
   let last: unknown = null

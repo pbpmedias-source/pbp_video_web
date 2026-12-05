@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { ClipType } from '../../model/model'
 import { CLIP_TYPE_LABEL } from '../../model/model'
+import { useApp } from '../../store/app'
 import { getMedia } from '../../store/db'
 import { thumbnail } from '../../render/media'
 import { IcBack } from '../icons'
@@ -42,13 +43,14 @@ export const DurationBadge = ({ text }: { text: string }) => <span className="du
 export function MediaThumbnail({ mediaId, isVideo, width, height, children, radius = 10 }: { mediaId: string; isVideo: boolean; width: number | string; height: number | string; children?: ReactNode; radius?: number }) {
   const [src, setSrc] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
+  const epoch = useApp(s => s.mediaEpoch)
   useEffect(() => {
     let alive = true
     setSrc(null); setFailed(false)
     if (!mediaId) return
     thumbnail(mediaId, () => getMedia(mediaId), isVideo).then(s => { if (alive) { setSrc(s); setFailed(!s) } })
     return () => { alive = false }
-  }, [mediaId, isVideo])
+  }, [mediaId, isVideo, epoch])
   return (
     <div className="thumb" style={{ width, height, borderRadius: radius }}>
       {src ? <img src={src} alt="" /> : <span>{isVideo ? 'Vidéo' : 'Photo'}</span>}

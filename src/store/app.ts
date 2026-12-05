@@ -38,6 +38,8 @@ export interface AppState {
   /** Profil de l'utilisateur (null : pas encore connecté) ; account : nom affiché et identifiant. */
   role: Role | null
   account: { name: string; login: string } | null
+  /** Incrémenté quand des médias reviennent (récupération Drive) : les vignettes se rechargent. */
+  mediaEpoch: number
   /** Session vérifiée au démarrage (évite d'afficher l'écran de connexion un instant). */
   authReady: boolean
   /** Message bref en bas de l'écran, avec éventuellement un bouton (ex. « Annuler »). */
@@ -65,7 +67,7 @@ class AppStore {
   private state: AppState = {
     ready: false, projects: [], project: newProject(), branding: { kits: [], defaultKitId: '' }, busy: false,
     previewState: { kind: 'idle' }, exportState: { kind: 'idle' }, message: null,
-    role: null, account: null, authReady: false,
+    role: null, account: null, authReady: false, mediaEpoch: 0,
   }
   private listeners = new Set<Listener>()
   private editing = false
@@ -467,6 +469,14 @@ class AppStore {
     if (await hasAppSecret()) return
     this.set({ role: null, account: null })
     if (message) this.toast(message)
+  }
+
+  /** Médias revenus dans l'appli : les vignettes et aperçus se rechargent. */
+  mediaChanged() { this.set({ mediaEpoch: this.state.mediaEpoch + 1 }) }
+
+  /** Rushes archivés dans Drive (projet ouvert). */
+  setArchive(projectId: string, archive: NonNullable<Project['archive']>) {
+    if (this.state.project.id === projectId) this.updateProject(p => ({ ...p, archive }))
   }
 
   /** Après un envoi pour validation réussi : mémorisé dans le projet (ouvert ou non). */

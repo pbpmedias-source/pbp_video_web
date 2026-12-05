@@ -297,6 +297,8 @@ export function thumbnail(key: string, getBlob: () => Promise<Blob | null>, isVi
       } catch { return null }
     })()
     thumbCache.set(k, p)
+    // Échec (média absent ou illisible) : pas gardé, pour réessayer une fois le média revenu (récupération Drive).
+    void p.then(r => { if (!r && thumbCache.get(k) === p) thumbCache.delete(k) })
   }
   return p
 }
