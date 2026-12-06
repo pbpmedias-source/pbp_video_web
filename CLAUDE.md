@@ -88,9 +88,11 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   script protégé des optimiseurs (data-no-optimize, nowprocket, data-cfasync), défilement scroll-snap, clavier, retour du
   téléphone, visionneuse Elementor neutralisée) ; `reconstruireVillage` refait toutes les sections.
 - Reprise des anciens articles (Code.gs, `repriseParts_`/`repriseHtml_`, sans Claude) : `topBlocks_` (blocs Gutenberg ou paragraphes classiques),
-  bloc IA avec image retiré, 1re vidéo YouTube en tête, images → galerie `galleryBlock_` (mise en avant d'abord), chapô = 1er paragraphe,
-  signature « Par … », `AI_NOTICE` ; Elementor ignoré. `listerAnciensArticles` (à blanc), `testerRepriseArticle` (brouillon d'essai,
-  `REPRISE_ESSAI`), `reprendreAnciensArticles` (sauvegarde Drive « Mon Montage – Sauvegardes articles », `reprise:<n°>`), `annulerRepriseArticle`.
+  vidéos extraites de partout (embed, iframe youtube/nocookie, adresse seule, [embed], vidéo hébergée) et mises en tête ; toutes les images
+  de la médiathèque retirées du texte → galerie `galleryBlock_` (mise en avant d'abord) ; image/lien `ethique-ia` et bloc court sur l'IA retirés,
+  `REPRISE_IMAGES_EXCLUES` en plus ; chapô = 1er paragraphe, signature « Par … », `AI_NOTICE` ; Elementor ignoré. Toujours refait depuis
+  l'original sauvegardé (Drive « Mon Montage – Sauvegardes articles », propriété `reprise:<n°>` = `REPRISE_VERSION|fileId`, version ancienne
+  ⇒ refaite). `listerAnciensArticles` (à blanc), `testerRepriseArticle` (`REPRISE_ESSAI`), `reprendreAnciensArticles`, `annulerRepriseArticle`.
 - Suivi : action `statut_articles` (`articlesStatus_`) → `redaction.wp` {status, date, link, village} relu à l'ouverture de l'écran
   Article (`article/wpStatus.ts`), affiché dans l'état et l'accueil du projet. Alerte d'envoi reporter : e-mail (`notifySubmission_`,
   MailApp, `ALERTE_EMAIL` ou compte du programme, « non » = aucune) + pastille sur « Projets à valider ».

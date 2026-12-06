@@ -268,7 +268,10 @@ Après une modification : **Déployer › Gérer les déploiements › ✏️ �
 Les articles écrits sans l'appli peuvent être remis au même modèle que ceux de l'appli : chapô en gras, vidéo YouTube en tête,
 texte d'origine (jamais réécrit), galerie « En images » en fin d'article (image mise en avant en premier), signature
 (« Par … » en fin d'article), puis la phrase « Article rédigé avec l'aide de l'IA et relu par l'équipe de PBP Médias. ».
-L'ancien bloc qui parlait de l'IA (avec son image) est retiré. Fonctions à lancer dans Apps Script :
+Les vidéos (YouTube ou hébergées sur le site), où qu'elles soient dans l'article, sont placées en tête ; toutes les photos de la
+médiathèque passent dans la galerie. L'image liée à la page « Éthique IA » et l'ancien bloc qui parlait de l'IA sont retirés
+(autres images à retirer : propriété `REPRISE_IMAGES_EXCLUES`, n° ou nom de fichier). Un article déjà repris est refait à partir
+de son original sauvegardé. Fonctions à lancer dans Apps Script :
 
 1. **`listerAnciensArticles`** : ne modifie rien ; le journal indique pour chaque article ce qui sera fait (chapô, vidéo,
    photos, bloc IA retiré) ou pourquoi il est ignoré (article de l'appli, construit avec Elementor…).
