@@ -1583,7 +1583,7 @@ function importerAnciensArticlesVillage() {
 // ---------------------------------------------------------------------------------------------
 
 const REPRISE_FOLDER = 'Mon Montage – Sauvegardes articles'
-const REPRISE_VERSION = '2'
+const REPRISE_VERSION = '3'
 const YT_RE_ = /https?:\/\/(?:www\.|m\.)?(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^"'\s<]*&(?:amp;)?)?v=|embed\/|shorts\/|live\/|v\/)|youtu\.be\/)([\w-]{11})/i
 const AI_LINK_RE_ = /ethique-ia|ethique_ia|éthique-ia/i
 
@@ -1592,9 +1592,7 @@ function topBlocks_(raw) {
   const out = []
   const re = /<!--\s+(\/)?wp:([a-z0-9\/-]+)(?:\s[\s\S]*?)?\s*(\/)?-->/g
   let depth = 0, start = 0, last = 0, m
-  const classic = function (html) {
-    html.split(/\n\s*\n/).forEach(function (c) { if (c.trim()) out.push(c.trim()) })
-  }
+  const classic = function (html) { splitClassic_(html).forEach(function (c) { out.push(c) }) }
   while ((m = re.exec(raw))) {
     if (m[3]) { // bloc autonome
       if (depth === 0) { classic(raw.slice(last, m.index)); out.push(m[0]); last = re.lastIndex }
@@ -1609,6 +1607,66 @@ function topBlocks_(raw) {
   if (depth === 0) classic(raw.slice(last))
   else classic(raw.slice(start)) // bloc mal fermé : gardé tel quel
   return out
+}
+
+/**
+ * HTML hors blocs (éditeur classique, copie de secours d'Elementor) : un morceau par élément de premier niveau
+ * (paragraphe, titre, figure…) ; le texte nu est découpé par ligne (une adresse YouTube seule devient un morceau).
+ */
+function splitClassic_(html) {
+  const out = []
+  const pushText = function (t) {
+    t.split(/\n\s*\n/).forEach(function (para) {
+      // Ligne qui n'est qu'une adresse : morceau à part ; sinon le paragraphe reste entier.
+      const lines = para.split('\n').map(function (l) { return l.trim() }).filter(Boolean)
+      let buf = []
+      lines.forEach(function (l) {
+        if (/^https?:\/\/\S+$/.test(l)) { if (buf.length) out.push(buf.join('\n')); buf = []; out.push(l) } else buf.push(l)
+      })
+      if (buf.length) out.push(buf.join('\n'))
+    })
+  }
+  const open = /<(p|h[1-6]|figure|ul|ol|blockquote|div|table|iframe|pre|section|video|audio)\b[^>]*>/gi
+  let i = 0, m
+  while ((m = open.exec(html))) {
+    if (m.index < i) continue
+    pushText(html.slice(i, m.index))
+    const tag = m[1].toLowerCase()
+    const tagRe = new RegExp('<(/)?' + tag + '\\b[^>]*>', 'gi')
+    tagRe.lastIndex = m.index
+    let depth = 0, end = html.length, t
+    while ((t = tagRe.exec(html))) {
+      depth += t[1] ? -1 : 1
+      if (depth === 0) { end = tagRe.lastIndex; break }
+    }
+    out.push(html.slice(m.index, end).trim())
+    i = end
+    open.lastIndex = end
+  }
+  pushText(html.slice(i))
+  return out.filter(function (c) { return c.trim() })
+}
+
+/**
+ * N° de médiathèque d'une image du site désignée seulement par son adresse (ex. « voeux_PG_260001-150x150.jpg » :
+ * taille retirée, puis recherche dans la médiathèque). null si introuvable ou image d'un autre site.
+ */
+const mediaUrlCache_ = {}
+function mediaIdFromUrl_(src) {
+  if (!/\/wp-content\/uploads\//.test(src)) return null
+  const site = PROPS.getProperty('WP_URL').replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '')
+  if (/^https?:\/\//.test(src) && src.replace(/^https?:\/\//, '').replace(/^www\./, '').indexOf(site) !== 0) return null
+  const base = function (u) { return decodeURIComponent(String(u).split('?')[0].split('/').pop()).replace(/\.[a-z0-9]+$/i, '').replace(/-\d+x\d+$/, '').replace(/-scaled$/, '').toLowerCase() }
+  const name = base(src)
+  if (name in mediaUrlCache_) return mediaUrlCache_[name]
+  let id = null
+  try {
+    const found = wp_('/media?search=' + encodeURIComponent(name) + '&per_page=30&_fields=id,source_url')
+    const hit = found.filter(function (f) { return base(f.source_url) === name })[0]
+    id = hit ? hit.id : null
+  } catch (err) { id = null }
+  mediaUrlCache_[name] = id
+  return id
 }
 
 function plainText_(html) {
@@ -1671,6 +1729,11 @@ function repriseParts_(post, raw) {
     const takeImage = function (m) {
       const ids = imageIds_(m)
       if (dropImages || imageExcluded_(m, ids, exclusions)) { parts.removed.push('image ' + (ids.length ? 'n° ' + ids.join(', ') : (m.match(/src="([^"]+)"/) || ['', '?'])[1].split('/').pop())); return '' }
+      if (!ids.length) {
+        const src = (m.match(/<img\b[^>]*\ssrc="([^"]+)"/i) || [])[1]
+        const found = src ? mediaIdFromUrl_(src) : null
+        if (found) ids.push(found)
+      }
       if (!ids.length) { parts.warnings.push('image hors médiathèque gardée dans le texte'); return m }
       ids.forEach(addId)
       return ''
@@ -1701,6 +1764,7 @@ function repriseParts_(post, raw) {
       parts.removed.push(plainText_(b).slice(0, 140) || '(image seule)')
       return
     }
+    if (/^(<!-- wp:heading[^>]*-->\s*)?<h[1-6]\b[^>]*>\s*En images\s*<\/h[1-6]>/i.test(b)) return // reprise précédente
     const c = extract(b)
     const rest = c.replace(/<!--[\s\S]*?-->/g, '')
     if (!plainText_(rest) && !/<img\b|<iframe\b|<video\b|<table\b|<hr\b/i.test(rest)) return // vide après extraction
@@ -1709,8 +1773,10 @@ function repriseParts_(post, raw) {
   // Chapô : premier paragraphe de texte ; signature : dernier paragraphe court du type « Par … ».
   const isPara = function (b) { return /^(<!-- wp:paragraph[^>]*-->\s*)?<p\b/i.test(b) }
   const inner = function (b) { return b.replace(/<!--[\s\S]*?-->/g, '').trim().replace(/^<p\b[^>]*>|<\/p>$/gi, '').trim() }
-  if (parts.body.length && isPara(parts.body[0]) && plainText_(parts.body[0]).length >= 40) {
-    parts.chapo = '<p><strong>' + inner(parts.body.shift()).replace(/<\/?(strong|b)\b[^>]*>/gi, '') + '</strong></p>'
+  // Chapô : premier paragraphe (un titre placé avant lui reste en tête du texte).
+  const first = parts.body.length && isPara(parts.body[0]) ? 0 : parts.body.length > 1 && /^(<!-- wp:heading[^>]*-->\s*)?<h[1-6]\b/i.test(parts.body[0]) && isPara(parts.body[1]) ? 1 : -1
+  if (first >= 0 && plainText_(parts.body[first]).length >= 40) {
+    parts.chapo = '<p><strong>' + inner(parts.body.splice(first, 1)[0]).replace(/<\/?(strong|b)\b[^>]*>/gi, '') + '</strong></p>'
   }
   const lastB = parts.body[parts.body.length - 1]
   if (lastB && isPara(lastB) && plainText_(lastB).length < 140 && /^(par |texte|photos?\b|reportage|[—–-]\s)/i.test(plainText_(lastB))) {
