@@ -8,6 +8,7 @@ import { BackupPanel, RestoreButton, taille } from '../components/backup'
 import type { Submission } from '../../collab/submissions'
 import { downloadSubmission, importSubmission, pendingSubmissions } from '../../collab/submissions'
 import { IcAdd, IcDelete, IcDownload, IcEdit, IcGrid, IcLines, IcList, IcMore, IcSearch, IcSettings, IcTransition, IcWarning, IcYouTube } from '../icons'
+import { useKeepAwake } from '../components/keepAwake'
 
 const RECENT_COUNT = 4
 
@@ -274,6 +275,7 @@ function PendingSubmissions({ onOpen }: { onOpen: () => void }) {
   const [list, setList] = useState<Submission[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<{ id: string; text: string } | null>(null)
+  useKeepAwake(!!busy)
   const projects = useApp(s => s.projects)
   const load = async () => {
     setError(null)

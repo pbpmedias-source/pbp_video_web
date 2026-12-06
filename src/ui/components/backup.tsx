@@ -6,6 +6,7 @@ import { describeDriveError, driveToken, folderUrl, projectsRoot, subFolder, upl
 import { driveFolderFor } from '../../archive/projectFolder'
 import { backupContents, createBackup, readBackupIndex, restoreBackup } from '../../store/backup'
 import { FilePickButton, Switch } from './common'
+import { useKeepAwake } from './keepAwake'
 
 export const taille = (n: number) => (n >= 1e9 ? `${(n / 1e9).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Go` : `${Math.max(1, Math.round(n / 1e6))} Mo`)
 
@@ -18,6 +19,7 @@ export function BackupPanel({ projectIds }: { projectIds?: string[] }) {
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
   const [driveBusy, setDriveBusy] = useState<string | null>(null)
   const role = useApp(s => s.role)
+  useKeepAwake(!!busy || !!driveBusy)
   const key = projectIds?.join(',')
   useEffect(() => {
     let alive = true
@@ -91,6 +93,7 @@ export function BackupPanel({ projectIds }: { projectIds?: string[] }) {
 /** Import d'une sauvegarde (un projet ou plusieurs) ; un projet déjà présent est remplacé après confirmation. */
 export function RestoreButton({ className, children }: { className: string; children: ReactNode }) {
   const [busy, setBusy] = useState<string | null>(null)
+  useKeepAwake(!!busy)
   const restore = async (files: File[]) => {
     const f = files[0]
     if (!f) return

@@ -29,14 +29,25 @@ function toBase64(blob: Blob): Promise<string> {
   })
 }
 
-/** Appel réessayé (réseau mobile instable) : 3 essais espacés. */
+/** Attend le retour du réseau (au plus `ms`). */
+export function waitOnline(ms: number): Promise<void> {
+  if (navigator.onLine) return Promise.resolve()
+  return new Promise(resolve => {
+    const done = () => { window.removeEventListener('online', done); clearTimeout(t); resolve() }
+    const t = setTimeout(done, ms)
+    window.addEventListener('online', done)
+  })
+}
+
+/** Appel réessayé (réseau mobile instable, réveil du téléphone) : 6 essais espacés, après le retour du réseau. */
 async function retry<T>(fn: () => Promise<T>): Promise<T> {
   let last: unknown
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 6; i++) {
     try { return await fn() } catch (e) {
       last = e
       if (e instanceof Error && /expirée|désactivé|réservée|refusée/i.test(e.message)) throw e
-      await new Promise(r => setTimeout(r, 1500 * (i + 1)))
+      await waitOnline(60_000)
+      await new Promise(r => setTimeout(r, 2000 * (i + 1)))
     }
   }
   throw last

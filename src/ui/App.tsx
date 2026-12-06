@@ -16,6 +16,8 @@ import { KitEditorScreen, SettingsScreen } from './screens/SettingsScreen'
 import { ArticleScreen } from './screens/ArticleScreen'
 import { LoginScreen } from './screens/LoginScreen'
 import { YouTubeConnectScreen, YouTubePublishScreen, YouTubeUploadScreen } from './screens/YouTubeScreens'
+import { useKeepAwake } from './components/keepAwake'
+import { useUploadState } from '../youtube/upload'
 
 type Screen =
   | { name: 'projects' } | { name: 'library' } | { name: 'settings' } | { name: 'kitEditor'; kitId: string }
@@ -34,6 +36,11 @@ export function App() {
   const [screen, setScreenState] = useState<Screen>(PROJECTS)
   const screenRef = useRef(screen)
   const exportWorking = useApp(s => s.exportState.kind === 'working')
+  // Écran gardé allumé pendant un export, un aperçu ou un envoi YouTube (la veille mettrait la page en pause).
+  const previewWorking = useApp(s => s.previewState.kind === 'working')
+  const openProjectId = useApp(s => s.project.id)
+  const upload = useUploadState(openProjectId)
+  useKeepAwake(exportWorking || previewWorking || upload.kind === 'running' || upload.kind === 'waitingNetwork')
   const exportWorkingRef = useRef(exportWorking); exportWorkingRef.current = exportWorking
 
   const setScreen = useCallback((s: Screen) => {

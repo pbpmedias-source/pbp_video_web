@@ -78,5 +78,8 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   (anciennes archives : « Mon Montage – Rushes / <projet> » gardé) (drive.file), originaux de `projectMedia` (clips, galerie, musique, fond) envoyés par `uploadLarge`
   (reprenable 8 Mo), `Project.archive` {folderId, files mediaId→fileId, projectFileId} ; fichier projet léger sans médias
   (`createProjectFile`). `recoverRushes` → `putMediaWithId` (mêmes identifiants) + `store.mediaChanged()` (vignettes).
+- Opérations longues : pas d'arrière-plan possible pour une page web → écran gardé allumé (`ui/components/keepAwake.ts`,
+  Screen Wake Lock, `useKeepAwake(actif)` : export/aperçu/YouTube dans App, envois Drive, rushes, envoi reporter, import,
+  publication) ; reprises réseau (`waitOnline`, 6 à 8 essais) dans `collab/submissions.ts` et `uploadLarge`.
 - YouTube : Google Identity Services (client OAuth « Application Web », ID collé dans l'appli), envoi reprenable 8 Mo.
 - Vérifier sur navigateur réel (Playwright) : Chromium Linux n'encode pas l'AAC (repli Opus attendu).

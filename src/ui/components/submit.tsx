@@ -6,6 +6,7 @@ import { sendForValidation } from '../../collab/submissions'
 import { missingFields } from '../../article/brief'
 import { taille } from './backup'
 import { IcCheck } from '../icons'
+import { awakeHint, useKeepAwake } from './keepAwake'
 
 const when = (t: number) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 
@@ -13,6 +14,7 @@ export function SubmitPanel() {
   const project = useApp(s => s.project)
   const [progress, setProgress] = useState<{ step: SendStep; done: number; total: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  useKeepAwake(!!progress)
   // Fermer la page interromprait l'envoi : le navigateur demande confirmation.
   useEffect(() => {
     if (!progress) return
@@ -53,7 +55,7 @@ export function SubmitPanel() {
         <div className="col" style={{ gap: 6 }}>
           <span className="body-sm">{progress.step === 'prepare' ? `Préparation du projet${progress.total ? ` (${progress.done + 1}/${progress.total})` : ''}…` : `Envoi : ${taille(progress.done)} / ${taille(progress.total)}`}</span>
           <div className={`progress${pct === null ? ' indeterminate' : ''}`}><div style={{ width: `${pct ?? 0}%` }} /></div>
-          <span className="body-sm muted">Gardez cette page ouverte jusqu'à la fin de l'envoi.</span>
+          <span className="body-sm muted">{awakeHint} Gardez cette page ouverte jusqu'à la fin de l'envoi.</span>
         </div>
       )}
       <button className="btn lg block" disabled={!!progress || empty} onClick={() => void send()}>

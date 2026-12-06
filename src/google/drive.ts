@@ -244,8 +244,10 @@ export async function uploadLarge(blob: Blob, name: string, parentId: string, on
       if (res.status >= 500) throw new Error('serveur')
     } catch {
       // Coupure réseau ou erreur passagère : on patiente, puis on demande à Drive où il en est.
-      if (++failures > 5) throw new Error(`Envoi de « ${name} » interrompu (réseau). Relancez l'archivage : les fichiers déjà envoyés sont gardés.`)
-      await new Promise(r => setTimeout(r, 1500 * failures))
+      if (++failures > 8) throw new Error(`Envoi de « ${name} » interrompu (réseau). Relancez l'envoi : les fichiers déjà envoyés sont gardés.`)
+      // Réseau coupé (veille, changement Wi-Fi / 4G) : on attend son retour avant de réessayer.
+      if (!navigator.onLine) await new Promise<void>(res => { const f = () => { window.removeEventListener('online', f); res() }; window.addEventListener('online', f); setTimeout(f, 60_000) })
+      await new Promise(r => setTimeout(r, 2000 * failures))
       try {
         const q = await fetch(session, { method: 'PUT', headers: { 'Content-Range': `bytes */${blob.size}` } })
         if (q.status === 200 || q.status === 201) { onBytes?.(blob.size); return (await q.json()).id }

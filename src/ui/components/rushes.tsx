@@ -5,6 +5,7 @@ import type { ArchiveProgress, ProjectMedia } from '../../archive/rushes'
 import { archiveRushes, missingMedia, recoverRushes, rushesToArchive } from '../../archive/rushes'
 import { describeDriveError, driveToken, folderUrl } from '../../google/drive'
 import { taille } from './backup'
+import { awakeHint, useKeepAwake } from './keepAwake'
 
 const when = (t: number) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 
@@ -15,6 +16,7 @@ export function RushesCard() {
   const [progress, setProgress] = useState<ArchiveProgress | null>(null)
   const [recovering, setRecovering] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  useKeepAwake(!!progress || !!recovering)
   const archive = project.archive
   const key = JSON.stringify([project.clips.map(c => c.mediaId), (project.article?.gallery ?? []).map(g => g.mediaId), project.music.customMediaId, project.cardBackgroundMediaId, archive?.files])
   useEffect(() => {
@@ -81,7 +83,7 @@ export function RushesCard() {
         <div className="col" style={{ gap: 4 }}>
           <span className="body-sm">{progress.files ? `Fichier ${progress.file}/${progress.files} : ${progress.name} (${taille(progress.sent)} / ${taille(progress.size)})` : 'Préparation…'}</span>
           <div className={`progress${pct === null ? ' indeterminate' : ''}`}><div style={{ width: `${pct ?? 0}%` }} /></div>
-          <span className="body-sm muted">Gardez cette page ouverte. Les fichiers déjà envoyés sont gardés si l'envoi est coupé.</span>
+          <span className="body-sm muted">{awakeHint} Gardez cette page ouverte. Les fichiers déjà envoyés sont gardés si l'envoi est coupé.</span>
         </div>
       )}
       <button className={archive && !todo?.length ? 'btn-outline block' : 'btn block'} disabled={busy} onClick={() => void archiveNow()}>

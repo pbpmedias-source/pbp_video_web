@@ -16,6 +16,7 @@ import { briefSignature, contentSignature, ficheSignature, textSignature } from 
 import { BottomSheet, SheetAction } from '../components/common'
 import { IcCheck, IcCopy, IcEdit, IcLines } from '../icons'
 import { SubmitPanel } from '../components/submit'
+import { awakeHint, useKeepAwake } from '../components/keepAwake'
 
 /** draft : rédaction seule (relecture) ; publishDraft : publication de l'article relu ; publish : tout d'un coup ou relance après publication. */
 type Mode = 'publish' | 'republish' | 'draft' | 'publishDraft'
@@ -86,6 +87,7 @@ function OwnerArticleActions({ brief: b, onInvalid }: { brief: ArticleBrief; onI
   const [choosing, setChoosing] = useState(false)
   const [versions, setVersions] = useState(false)
   useEffect(() => { void getRedactionConfig().then(setConfig) }, [])
+  useKeepAwake(progress !== null || sending)
   // Fermer la page interromprait l'export, l'envoi YouTube ou la publication : le navigateur demande confirmation.
   useEffect(() => {
     if (!progress) return
@@ -295,7 +297,7 @@ function PipelineSteps({ progress, mode, withVideo, withDrive }: { progress: Pip
           </div>
         )
       })}
-      <span className="body-sm muted" style={{ padding: '4px 0 8px' }}>Gardez cette page ouverte.</span>
+      <span className="body-sm muted" style={{ padding: '4px 0 8px' }}>{awakeHint} Gardez cette page ouverte.</span>
     </div>
   )
 }
