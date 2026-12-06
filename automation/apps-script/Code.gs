@@ -1583,7 +1583,7 @@ function importerAnciensArticlesVillage() {
 // ---------------------------------------------------------------------------------------------
 
 const REPRISE_FOLDER = 'Mon Montage – Sauvegardes articles'
-const REPRISE_VERSION = '3'
+const REPRISE_VERSION = '4'
 const YT_RE_ = /https?:\/\/(?:www\.|m\.)?(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^"'\s<]*&(?:amp;)?)?v=|embed\/|shorts\/|live\/|v\/)|youtu\.be\/)([\w-]{11})/i
 const AI_LINK_RE_ = /ethique-ia|ethique_ia|éthique-ia/i
 
@@ -1722,6 +1722,9 @@ function repriseParts_(post, raw) {
     c = c.replace(/\[embed[^\]]*\][\s\S]*?\[\/embed\]/gi, takeVideo)
     c = c.replace(/(^|<p[^>]*>|\n)\s*(?:<a[^>]*>)?\s*(https?:\/\/(?:www\.|m\.)?(?:youtube\.com|youtu\.be)\/[^\s<"]+)\s*(?:<\/a>)?\s*(?=<\/p>|\n|$)/gi,
       function (m, pre, url) { const yt = url.match(YT_RE_); if (yt) { addYt(yt[1]); return pre } return m })
+    // Adresse YouTube restée dans le texte (collée après une image, dans une copie Elementor…) : hors attributs.
+    c = c.replace(/(^|>|\s)(https?:\/\/(?:www\.|m\.)?(?:youtube\.com|youtu\.be)\/[^\s<"']+)(?=<|\s|$)/gi,
+      function (m, pre, url) { const yt = url.match(YT_RE_); if (yt) { addYt(yt[1]); return pre } return m })
     // Vidéos hébergées sur le site : gardées telles quelles, en tête.
     c = c.replace(/<!-- wp:video\b[\s\S]*?<!-- \/wp:video -->|<video\b[\s\S]*?<\/video>|\[video\b[^\]]*\](?:[\s\S]*?\[\/video\])?/gi,
       function (m) { parts.videos.push(m); return '' })
@@ -1760,8 +1763,8 @@ function repriseParts_(post, raw) {
     if ((AI_LINK_RE_.test(b) || /\bia\b|intelligence artificielle/.test(t)) && t.length < 500 &&
         (AI_LINK_RE_.test(b) || /<img\b|wp:image|wp:(group|columns|media-text|cover)/.test(b) || withoutAiNotice_(b) !== b)) {
       // Une vidéo éventuellement présente dans ce bloc est quand même reprise ; son image (celle de l'IA) est retirée.
-      extract(b, true)
-      parts.removed.push(plainText_(b).slice(0, 140) || '(image seule)')
+      const left = extract(b, true)
+      parts.removed.push(plainText_(left).slice(0, 140) || '(image seule)')
       return
     }
     if (/^(<!-- wp:heading[^>]*-->\s*)?<h[1-6]\b[^>]*>\s*En images\s*<\/h[1-6]>/i.test(b)) return // reprise précédente
@@ -1828,9 +1831,16 @@ function repriseSkip_(post, appPosts) {
   if (b && b.indexOf(REPRISE_VERSION + '|') === 0) return 'déjà repris'
   const raw = (post.content && post.content.raw) || ''
   if (!b && raw.indexOf(AI_NOTICE) >= 0 && /<h2>En images<\/h2>/.test(raw)) return 'déjà au modèle'
-  if (/class="elementor[\s"]/.test((post.content && post.content.rendered) || '')) return 'construit avec Elementor (non modifiable par le programme)'
+  if (isElementor_(post) && !(post.meta && '_elementor_edit_mode' in post.meta)) {
+    return 'construit avec Elementor : ajoutez le code « automation/wordpress/reprise-elementor.php » (Code Snippets) pour pouvoir le reprendre'
+  }
   if (!raw.trim() && !b) return 'contenu vide'
   return null
+}
+
+/** Article affiché par Elementor (son contenu WordPress n'est alors qu'une copie de secours). */
+function isElementor_(post) {
+  return (post.meta && post.meta._elementor_edit_mode === 'builder') || /class="elementor[\s"]/.test((post.content && post.content.rendered) || '')
 }
 
 /** Contenu d'origine de l'article : sauvegarde Drive s'il a déjà été repris, sinon contenu actuel. */
@@ -1848,7 +1858,7 @@ function appPostIds_() {
 
 function getPostForReprise_(id) {
   try {
-    return wp_('/posts/' + id + '?context=edit&_fields=id,date,link,status,title,content,featured_media')
+    return wp_('/posts/' + id + '?context=edit&_fields=id,date,link,status,title,content,featured_media,meta')
   } catch (err) {
     if (err.httpCode !== 404 || !err.wpCode) throw err
     let page = null
@@ -1875,6 +1885,7 @@ function testerRepriseArticle(id) {
   const post = getPostForReprise_(id)
   const skip = repriseSkip_(post, appPostIds_())
   if (skip && skip !== 'déjà repris') console.log('Remarque : ' + skip + '.')
+  else if (isElementor_(post)) console.log('Article Elementor : à la reprise, son affichage Elementor sera coupé (rétabli par annulerRepriseArticle).')
   const parts = repriseParts_(post, originalContent_(post))
   const draft = wp_('/posts', 'post', { title: '[Essai reprise] ' + termName_(post.title.raw || ''), status: 'draft', content: repriseHtml_(parts),
     featured_media: post.featured_media || 0 })
@@ -1885,7 +1896,7 @@ function testerRepriseArticle(id) {
 
 function eachOldPost_(fn) {
   for (let pageNo = 1; pageNo < 100; pageNo++) {
-    const list = wp_('/posts?status=publish,private,future&per_page=50&page=' + pageNo + '&orderby=date&order=asc&context=edit&_fields=id,date,link,status,title,content,featured_media')
+    const list = wp_('/posts?status=publish,private,future&per_page=50&page=' + pageNo + '&orderby=date&order=asc&context=edit&_fields=id,date,link,status,title,content,featured_media,meta')
     list.forEach(fn)
     if (list.length < 50) break
   }
@@ -1919,7 +1930,10 @@ function reprendreArticle_(post) {
   const fileId = prev && prev.content !== null ? prev.fileId : repriseFolder_().createFile('article-' + post.id + '.json', JSON.stringify({
     id: post.id, link: post.link, title: post.title.raw, date: post.date, content: post.content.raw, savedAt: new Date().toISOString(),
   }), 'application/json').getId()
-  wp_('/posts/' + post.id, 'post', { content: html })
+  // Article Elementor : affichage Elementor coupé (ses données restent, annulerRepriseArticle le rétablit).
+  const body = { content: html }
+  if (isElementor_(post)) { body.meta = { _elementor_edit_mode: '' }; PROPS.setProperty('reprise-elementor:' + post.id, '1') }
+  wp_('/posts/' + post.id, 'post', body)
   PROPS.setProperty('reprise:' + post.id, REPRISE_VERSION + '|' + fileId)
   return parts
 }
@@ -1944,8 +1958,11 @@ function annulerRepriseArticle(id) {
   id = id || Number(PROPS.getProperty('REPRISE_ESSAI') || 0)
   const b = repriseBackup_(id)
   if (!b || b.content === null) throw new Error('Aucune sauvegarde pour l\'article n° ' + id + '.')
-  wp_('/posts/' + id, 'post', { content: b.content })
+  const body = { content: b.content }
+  if (PROPS.getProperty('reprise-elementor:' + id)) body.meta = { _elementor_edit_mode: 'builder' } // affichage Elementor rétabli
+  wp_('/posts/' + id, 'post', body)
   PROPS.deleteProperty('reprise:' + id)
+  PROPS.deleteProperty('reprise-elementor:' + id)
   console.log('Article n° ' + id + ' remis comme avant la reprise.')
 }
 

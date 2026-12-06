@@ -273,6 +273,10 @@ médiathèque passent dans la galerie. L'image liée à la page « Éthique IA �
 (autres images à retirer : propriété `REPRISE_IMAGES_EXCLUES`, n° ou nom de fichier). Un article déjà repris est refait à partir
 de son original sauvegardé. Fonctions à lancer dans Apps Script :
 
+0. **Articles faits avec Elementor** (cas du site) : ajoutez d'abord dans **Snippets › Ajouter** le code de
+   [`wordpress/reprise-elementor.php`](wordpress/reprise-elementor.php) (sans la ligne `<?php`, « Exécuter le code partout »).
+   À la reprise, l'affichage Elementor de l'article est coupé pour que le nouveau contenu s'affiche ; ses données Elementor
+   restent, et `annulerRepriseArticle` le rétablit.
 1. **`listerAnciensArticles`** : ne modifie rien ; le journal indique pour chaque article ce qui sera fait (chapô, vidéo,
    photos, bloc IA retiré) ou pourquoi il est ignoré (article de l'appli, construit avec Elementor…).
 2. **`testerRepriseArticle`** : propriété `REPRISE_ESSAI` = n° d'un article (visible dans l'adresse de modification,
