@@ -3,7 +3,7 @@
 // mixé à part (voix des interviews + musique avec sa courbe de volume) puis encodé en AAC.
 
 import { ArrayBufferTarget, FileSystemWritableFileStreamTarget, Muxer } from 'mp4-muxer'
-import type { Branding, Project } from '../model/model'
+import type { Branding, Clip, Project } from '../model/model'
 import { clipFraming, clipSourceVolume, framedRect, hasMedia as clipHasMedia, kitFor } from '../model/model'
 import { timeStretch } from './timeStretch'
 import * as db from '../store/db'
@@ -16,9 +16,11 @@ import type { TimelineItem } from './timeline'
 import { audioGain, EdgeShape, MusicEnvelope, planTimeline } from './timeline'
 
 /** Paramètres de sortie : 16:9, 30 images/s. */
-export interface OutputSpec { width: number; height: number; videoBitrate: number; fps: number }
+export interface OutputSpec { width: number; height: number; videoBitrate: number; fps: number; /** 9:16 pour les réseaux sociaux */ vertical?: boolean }
 export const EXPORT_SPEC: OutputSpec = { width: 1920, height: 1080, videoBitrate: 12_000_000, fps: 30 } // recommandation YouTube 1080p30 + marge
 export const PREVIEW_SPEC: OutputSpec = { width: 854, height: 480, videoBitrate: 2_500_000, fps: 30 }
+/** Vertical 9:16 (Reels, Shorts, TikTok). */
+export const VERTICAL_SPEC: OutputSpec = { width: 1080, height: 1920, videoBitrate: 10_000_000, fps: 30, vertical: true }
 
 const SAMPLE_RATE = 48000
 const AUDIO_BITRATE = 192_000
@@ -129,17 +131,21 @@ export async function renderProject(project: Project, branding: Branding, spec: 
     if (b) { try { background = await decodeImage(b, W * 2, H * 2) } catch { background = null } }
   }
   const still = new Map<string, Canvas>()
+  // Vertical : génériques et cartons dessinés en 16:9 à la largeur de l'image, posés au centre sur un fond flouté.
+  const vertical = !!spec.vertical
+  const CW = W, CH = vertical ? Math.round(W * 9 / 16) : H
+  const place = (c: Canvas) => (vertical ? portraitCard(c, W, H) : c)
   if (project.titleCard.enabled) {
-    const c = makeCanvas(W, H); drawTitleCard(ctx2d(c), W, H, project.cardStyle, project.titleCard, logo, background, colors); still.set('title', c)
+    const c = makeCanvas(CW, CH); drawTitleCard(ctx2d(c), CW, CH, project.cardStyle, project.titleCard, logo, background, colors); still.set('title', place(c))
   }
   if (project.endCard.enabled) {
-    const c = makeCanvas(W, H); drawEndCard(ctx2d(c), W, H, project.cardStyle, project.endCard, logo, background, colors); still.set('end', c)
+    const c = makeCanvas(CW, CH); drawEndCard(ctx2d(c), CW, CH, project.cardStyle, project.endCard, logo, background, colors); still.set('end', place(c))
   }
   background?.close()
   for (const clip of project.clips) {
     if (clip.type !== 'CARTON') continue
-    const c = makeCanvas(W, H); drawCarton(ctx2d(c), W, H, project.cardStyle, clip.cartonText, clip.cartonAuthor, clip.cartonQuote, colors)
-    still.set(`carton-${clip.id}`, c)
+    const c = makeCanvas(CW, CH); drawCarton(ctx2d(c), CW, CH, project.cardStyle, clip.cartonText, clip.cartonAuthor, clip.cartonQuote, colors)
+    still.set(`carton-${clip.id}`, place(c))
   }
   let watermark: Canvas | null = null
   if (logo && project.clips.some(c => c.showLogo)) { watermark = makeCanvas(W, H); drawWatermark(ctx2d(watermark), W, H, logo) }
@@ -269,7 +275,7 @@ export async function renderProject(project: Project, branding: Branding, spec: 
             fctx.translate(W / 2, H / 2); fctx.scale(s, s); fctx.translate(-W / 2, -H / 2)
           }
           if (item.kind === 'photo' && project.kenBurns) kenBurns(fctx, local / item.durationMs, photoRank.get(item.clip.id) ?? 0, W, H)
-          await drawBase(fctx, item, still, photo, video, local, W, H)
+          await drawBase(fctx, item, still, photo, video, local, W, H, vertical)
           fctx.restore()
 
           if (item.kind === 'photo' || item.kind === 'video') {
@@ -357,15 +363,36 @@ function kenBurns(ctx: Ctx, progress: number, rank: number, W: number, H: number
   ctx.translate(W / 2 + drift, H / 2); ctx.scale(s, s); ctx.translate(-W / 2, -H / 2)
 }
 
-async function drawBase(ctx: Ctx, item: TimelineItem, still: Map<string, Canvas>, photo: ImageBitmap | null, video: FrameSource | null, local: number, W: number, H: number) {
+/** Carte 16:9 au centre d'une image verticale, sur un fond tiré d'elle-même (agrandi, flouté, assombri). */
+function portraitCard(card: Canvas, W: number, H: number): Canvas {
+  const out = makeCanvas(W, H)
+  const c = ctx2d(out)
+  const cw = card.width, ch = card.height
+  const s = Math.max(W / cw, H / ch)
+  c.fillStyle = '#000'; c.fillRect(0, 0, W, H)
+  c.save()
+  c.filter = 'blur(48px) brightness(0.55)'
+  c.drawImage(card, (W - cw * s) / 2, (H - ch * s) / 2, cw * s, ch * s)
+  c.restore()
+  c.drawImage(card, 0, Math.round((H - ch) / 2), W, Math.round(ch * W / cw))
+  return out
+}
+
+/** Cadrage d'un média : en vertical, toujours plein cadre (recadré), centré sur le point choisi dans son cadrage. */
+const frameFor = (clip: Clip, vertical: boolean) => {
+  const f = clipFraming(clip)
+  return vertical ? { ...f, mode: 'fill' as const } : f
+}
+
+async function drawBase(ctx: Ctx, item: TimelineItem, still: Map<string, Canvas>, photo: ImageBitmap | null, video: FrameSource | null, local: number, W: number, H: number, vertical = false) {
   switch (item.kind) {
     case 'title': ctx.drawImage(still.get('title')!, 0, 0); break
     case 'end': ctx.drawImage(still.get('end')!, 0, 0); break
     case 'carton': ctx.drawImage(still.get(`carton-${item.clip.id}`)!, 0, 0); break
     // Cadrage du média : image entière ou plein cadre, zoom et position (comme Presentation SCALE_TO_FIT par défaut).
-    case 'photo': if (photo) { const r = framedRect(photo.width, photo.height, W, H, clipFraming(item.clip)); ctx.drawImage(photo, r.dx, r.dy, r.dw, r.dh) } break
+    case 'photo': if (photo) { const r = framedRect(photo.width, photo.height, W, H, frameFor(item.clip, vertical)); ctx.drawImage(photo, r.dx, r.dy, r.dw, r.dh) } break
     case 'video': if (video) {
-      const r = framedRect(video.width || W, video.height || H, W, H, clipFraming(item.clip))
+      const r = framedRect(video.width || W, video.height || H, W, H, frameFor(item.clip, vertical))
       await video.draw(ctx, item.segment.startMs + local * item.speed, r.dx, r.dy, r.dw, r.dh)
     } break
   }

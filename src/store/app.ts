@@ -12,7 +12,7 @@ import { planTimeline } from '../render/timeline'
 import { videoSignature } from '../article/signatures'
 import { identifyMedia, MediaImportError, stableCopy, probeMedia, probeVideoFile, usableImage } from '../render/media'
 import type { OutputSpec } from '../render/renderer'
-import { EXPORT_SPEC, PREVIEW_SPEC, renderProject, describeError } from '../render/renderer'
+import { EXPORT_SPEC, PREVIEW_SPEC, VERTICAL_SPEC, renderProject, describeError } from '../render/renderer'
 
 export interface ProjectSummary {
   id: string; name: string; createdAt: number; updatedAt: number; durationMs: number; clipCount: number
@@ -38,6 +38,8 @@ export interface AppState {
   /** Profil de l'utilisateur (null : pas encore connecté) ; account : nom affiché et identifiant. */
   role: Role | null
   account: { name: string; login: string } | null
+  /** Export en cours ou terminé au format vertical 9:16. */
+  exportVertical: boolean
   /** Incrémenté quand des médias reviennent (récupération Drive) : les vignettes se rechargent. */
   mediaEpoch: number
   /** Session vérifiée au démarrage (évite d'afficher l'écran de connexion un instant). */
@@ -67,7 +69,7 @@ class AppStore {
   private state: AppState = {
     ready: false, projects: [], project: newProject(), branding: { kits: [], defaultKitId: '' }, busy: false,
     previewState: { kind: 'idle' }, exportState: { kind: 'idle' }, message: null,
-    role: null, account: null, authReady: false, mediaEpoch: 0,
+    role: null, account: null, authReady: false, mediaEpoch: 0, exportVertical: false,
   }
   private listeners = new Set<Listener>()
   private editing = false
@@ -194,7 +196,7 @@ class AppStore {
     if (src) {
       const now = Date.now()
       await db.saveProject({
-        ...src, id: uuid(), name: `${src.name} (copie)`, createdAt: now, updatedAt: now, lastExport: null, youtube: null,
+        ...src, id: uuid(), name: `${src.name} (copie)`, createdAt: now, updatedAt: now, lastExport: null, verticalExport: null, youtube: null,
         article: src.article ? { ...src.article, drive: null } : null,
         clips: src.clips.map(c => ({ ...c, id: nextId(), captions: c.captions.map(k => ({ ...k, id: nextId() })) })),
       })
@@ -391,17 +393,20 @@ class AppStore {
     })
   }
 
-  startExport() {
+  /** vertical : export 9:16 pour les réseaux sociaux (gardé à part : la vidéo YouTube reste l'export 16:9). */
+  startExport(vertical = false) {
     // Empreinte du montage exporté : sert à repérer les corrections faites après l'export.
     const signature = videoSignature(this.state.project, this.state.branding)
-    this.launchRender(EXPORT_SPEC, 'exportState', false, async blob => {
+    this.set({ exportVertical: vertical })
+    this.launchRender(vertical ? VERTICAL_SPEC : EXPORT_SPEC, 'exportState', false, async blob => {
       const d = new Date(), pad = (n: number) => String(n).padStart(2, '0')
-      const name = `Montage_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.mp4`
-      const old = this.state.project.lastExport
+      const name = `Montage${vertical ? '_vertical' : ''}_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.mp4`
+      const old = vertical ? this.state.project.verticalExport : this.state.project.lastExport
       const mediaId = await db.putMedia(new File([blob], name, { type: 'video/mp4' }), name)
       const total = planTimeline(this.state.project).totalMs
-      this.updateProject(p => ({ ...p, lastExport: { exportMediaId: mediaId, fileName: name, exportedAt: Date.now(), durationMs: total, signature } }))
-      if (old) void db.deleteMedia(old.exportMediaId) // on ne garde que le dernier export du projet
+      const info = { exportMediaId: mediaId, fileName: name, exportedAt: Date.now(), durationMs: total, signature }
+      this.updateProject(p => (vertical ? { ...p, verticalExport: info } : { ...p, lastExport: info }))
+      if (old) void db.deleteMedia(old.exportMediaId) // on ne garde que le dernier export du projet (de chaque format)
       return { kind: 'exported', mediaId, fileName: name, url: URL.createObjectURL(blob) }
     })
   }

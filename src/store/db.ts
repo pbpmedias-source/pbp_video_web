@@ -154,6 +154,7 @@ export function usedMediaIds(projects: Project[], branding: Branding, withExport
     if (p.music.customMediaId) used.add(p.music.customMediaId)
     if (p.cardBackgroundMediaId) used.add(p.cardBackgroundMediaId)
     if (withExports && p.lastExport) used.add(p.lastExport.exportMediaId)
+    if (withExports && p.verticalExport) used.add(p.verticalExport.exportMediaId)
     p.article?.gallery?.forEach(g => g.mediaId && used.add(g.mediaId)) // photos de la galerie (dont « Autres photos »)
   }
   branding.kits.forEach(k => k.logoMediaId && used.add(k.logoMediaId))

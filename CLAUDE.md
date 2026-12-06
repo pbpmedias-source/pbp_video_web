@@ -29,6 +29,9 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   en plus des flèches ↑↓ ; `store.moveClip(id, delta)`.
 - Zoom lent « Ken Burns » (`Project.kenBurns`, écran Transitions) : `kenBurns()` dans renderer.ts, 8 % sur la durée de la photo,
   sens alterné par photo + léger glissement ; photo décodée à 110 % ; compris dans `videoSignature`.
+- Export vertical 9:16 (`VERTICAL_SPEC` 1080×1920, `store.startExport(true)`, `Project.verticalExport` à part de `lastExport`,
+  compris dans `usedMediaIds`) : médias en plein cadre (`frameFor`, point de cadrage gardé), génériques/cartons dessinés en 16:9 à la
+  largeur puis posés sur leur fond flouté (`portraitCard`), légendes et logo adaptés en portrait dans painter.ts (h > w).
 - Son d'ambiance des illustrations (`Clip.ambience`, absent = 15 %, `clipSourceVolume`) mixé sous la musique.
 - Génériques/cartons/légendes : `render/painter.ts` (port fidèle de Painter.kt, maquette 960×540 × s).
 - Fiche article (`article/brief.ts`, `ui/screens/ArticleScreen.tsx`) : infos pour l'article WordPress rédigé par IA,

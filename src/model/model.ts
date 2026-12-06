@@ -192,6 +192,8 @@ export interface Project {
   youtube: YouTubeInfo | null
   /** Dernier envoi pour validation (profil Reporter) : date, taille, fichier reçu par l'owner. */
   submission?: { sentAt: number; size: number; fileId: string } | null
+  /** Dernier export vertical 9:16 (Reels, Shorts, TikTok). */
+  verticalExport?: ExportInfo | null
   /** Dossier Google Drive du projet (fiche, article, photos, Rushes, Sauvegardes). */
   driveFolderId?: string | null
   /** Rushes archivés dans Google Drive : dossier du projet, fichier Drive de chaque média, fichier projet léger. */

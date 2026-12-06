@@ -31,7 +31,7 @@ export async function backupContents(withExports: boolean, projectIds?: string[]
   const used = db.usedMediaIds(projects, branding, withExports)
   const media = metas.filter(m => used.has(m.id))
   // Exports non inclus : retirés des projets sauvegardés (ils se refont en un appui).
-  const saved = withExports ? projects : projects.map(p => ({ ...p, lastExport: null }))
+  const saved = withExports ? projects : projects.map(p => ({ ...p, lastExport: null, verticalExport: null }))
   return { projects: saved, branding, media, size: media.reduce((n, m) => n + m.size, 0) }
 }
 

@@ -681,8 +681,10 @@ function quoteBlock(
 
 /** Bandeau de légende façon JT, aux couleurs de la charte (s = hauteur / 1080). */
 function captionBand(c: Ctx2D, w: number, h: number, name: string, role: string, k: KitColors) {
-  const s = h / 1080
-  const left = 96 * s
+  // Vertical (9:16) : taille d'après la largeur, bandeau plus haut (hors des boutons des applications de réseaux sociaux).
+  const portrait = h > w
+  const s = portrait ? w / 1000 : h / 1080
+  const left = (portrait ? 48 : 96) * s
   const maxTextW = w - 2 * left - 56 * s
   const namePaint = paint('sans', 700, 54 * s, k.onPrimary)
   const rolePaint = paint('sans', 400, 38 * s, k.primaryOnWhite)
@@ -691,7 +693,7 @@ function captionBand(c: Ctx2D, w: number, h: number, name: string, role: string,
   const padX = 28 * s
   const nameH = 84 * s
   const roleH = blank(roleText) ? 0 : 60 * s
-  const top = h * 0.72
+  const top = h * (portrait ? 0.62 : 0.72)
   const nameW = measure(c, namePaint, nameText) + 2 * padX
   const roleW = roleH > 0 ? measure(c, rolePaint, roleText) + 2 * padX : 0
   fillRect(c, left - 14 * s, top, left, top + nameH + roleH, k.accent)
@@ -721,11 +723,14 @@ export function drawWatermark(ctx: Ctx2D, w: number, h: number, logo: CanvasImag
   frame(ctx, w, h, () => {
     const sz = imageSize(logo)
     if (sz.w <= 0 || sz.h <= 0) return
-    const boxH = h * 0.07
+    const portrait = h > w
+    const boxH = portrait ? w * 0.1 : h * 0.07
     const boxW = boxH * sz.w / sz.h
-    const margin = h * 0.03
+    const margin = portrait ? w * 0.05 : h * 0.03
     ctx.globalAlpha = 230 / 255
-    ctx.drawImage(logo, w - margin - boxW, h - margin - boxH, boxW, boxH)
+    // Vertical : en haut à droite (le bas et la droite sont couverts par les boutons des applications).
+    if (portrait) ctx.drawImage(logo, w - margin - boxW, h * 0.07, boxW, boxH)
+    else ctx.drawImage(logo, w - margin - boxW, h - margin - boxH, boxW, boxH)
   })
 }
 

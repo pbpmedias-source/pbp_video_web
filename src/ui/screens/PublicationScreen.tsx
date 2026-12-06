@@ -14,7 +14,7 @@ import { ThumbnailLine } from '../components/thumbnailLine'
 import { pendingChanges, PublishedStatus } from './ArticleActions'
 import { IcDownload, IcPlay, IcShare } from '../icons'
 
-export function PublicationScreen(p: { onBack: () => void; onPreview: () => void; onExport: () => void; onYouTube: () => void; onUploadProgress: () => void; onArticle: () => void }) {
+export function PublicationScreen(p: { onBack: () => void; onPreview: () => void; onExport: () => void; onYouTube: () => void; onUploadProgress: () => void; onArticle: () => void; onExportVertical: () => void }) {
   const project = useApp(s => s.project)
   const hasClips = project.clips.length > 0
   // La fiche existe toujours (pré-remplie) : la publication peut s'en servir même si l'article n'a pas été ouvert.
@@ -36,6 +36,8 @@ export function PublicationScreen(p: { onBack: () => void; onPreview: () => void
           <section className="col" style={{ gap: 12 }}>
             <h2 className="title-md">Vidéo</h2>
             <VideoExportBlock hasClips={hasClips} onPreview={p.onPreview} onExport={p.onExport} />
+            <h2 className="title-md" style={{ marginTop: 8 }}>Vidéo verticale 9:16</h2>
+            <VerticalExportBlock hasClips={hasClips} onExport={p.onExportVertical} />
             <h2 className="title-md" style={{ marginTop: 8 }}>YouTube</h2>
             <YouTubeCard hasClips={hasClips} onPublish={p.onYouTube} onExport={p.onExport} onProgress={p.onUploadProgress} />
             <ThumbnailLine />
@@ -43,6 +45,41 @@ export function PublicationScreen(p: { onBack: () => void; onPreview: () => void
           </section>
         </div>
       </main>
+    </div>
+  )
+}
+
+/** Export vertical 9:16 pour Reels, Shorts et TikTok : à télécharger ou partager vers l'application. */
+function VerticalExportBlock({ hasClips, onExport }: { hasClips: boolean; onExport: () => void }) {
+  const project = useApp(s => s.project)
+  const branding = useApp(st => st.branding)
+  const exp = project.verticalExport
+  const outdated = !!exp?.signature && exp.signature !== videoSignature(project, branding)
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => { let alive = true; if (exp) void mediaUrl(exp.exportMediaId).then(u => { if (alive) setUrl(u) }); return () => { alive = false } }, [exp])
+  const share = async () => {
+    try {
+      if (!url || !exp) return
+      const blob = await (await fetch(url)).blob()
+      const file = new File([blob], exp.fileName, { type: 'video/mp4' })
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: exp.fileName })
+      else store.toast("Le partage de fichiers n'est pas disponible ici : téléchargez la vidéo.")
+    } catch (e) { if ((e as DOMException)?.name !== 'AbortError') store.toast('Partage impossible.') }
+  }
+  return (
+    <div className="card column" style={{ gap: 10 }}>
+      <span className="body-sm muted">
+        Pour Reels (Instagram, Facebook), Shorts et TikTok : images recadrées plein écran, génériques et cartons au centre, légendes et logo replacés.
+        {exp ? ` Dernier export ${relative(exp.exportedAt)} · ${formatShort(exp.durationMs)}.` : ''}
+      </span>
+      {outdated && <div className="notice">Le montage a été modifié depuis cet export : exportez à nouveau.</div>}
+      <button className={exp ? 'btn-outline block' : 'btn block'} disabled={!hasClips} onClick={onExport}>{exp ? 'Exporter à nouveau en vertical' : 'Exporter en vertical 9:16'}</button>
+      {exp && url && (
+        <div className="grid-2">
+          <a className="btn-outline" href={url} download={exp.fileName} style={{ textDecoration: 'none' }}><IcDownload size={18} /> Télécharger</a>
+          <button className="btn-outline" onClick={() => void share()}><IcShare size={18} /> Partager</button>
+        </div>
+      )}
     </div>
   )
 }

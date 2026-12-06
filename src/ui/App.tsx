@@ -57,6 +57,7 @@ export function App() {
   const goVideo = () => setScreen(VIDEO)
   const goPublication = () => setScreen(PUBLICATION)
   const startExport = () => { store.startExport(); setScreen({ name: 'export' }) }
+  const startVerticalExport = () => { store.startExport(true); setScreen({ name: 'export' }) }
   const goProjects = () => { void store.closeProject(); setScreen(PROJECTS) }
   const goYouTube = () => setScreen(connectedEmail() ? { name: 'youtubePublish' } : { name: 'youtubeConnect' })
   /** Depuis la liste des projets : projet ouvert, puis publication (export d'abord s'il n'y en a pas). */
@@ -135,7 +136,7 @@ export function App() {
       )}
       {s.name === 'publication' && (
         <PublicationScreen onBack={goHome} onArticle={() => setScreen({ name: 'article' })} onPreview={() => setScreen({ name: 'preview', from: PUBLICATION })}
-          onExport={startExport} onYouTube={goYouTube} onUploadProgress={() => setScreen({ name: 'youtubeUpload' })} />
+          onExport={startExport} onExportVertical={startVerticalExport} onYouTube={goYouTube} onUploadProgress={() => setScreen({ name: 'youtubeUpload' })} />
       )}
       {s.name === 'editClip' && <ClipEditScreen clipId={s.clipId} onBack={goVideo} />}
       {s.name === 'titleCard' && <CardEditorScreen isTitle onBack={() => setScreen(s.from)} />}
