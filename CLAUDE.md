@@ -91,7 +91,8 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   HTML hors blocs (copie de secours Elementor) découpé par élément (`splitClassic_`) ; images sans n° retrouvées par leur adresse
   (`mediaIdFromUrl_`, taille -150x150 retirée, recherche médiathèque) ; vidéos extraites de partout (embed, iframe youtube/nocookie, adresse seule, [embed], vidéo hébergée) et mises en tête ; toutes les images
   de la médiathèque retirées du texte → galerie `galleryBlock_` (mise en avant d'abord) ; image/lien `ethique-ia` et bloc court sur l'IA retirés,
-  `REPRISE_IMAGES_EXCLUES` en plus ; chapô = 1er paragraphe, signature « Par … », `AI_NOTICE`. Article Elementor (`isElementor_`) :
+  `REPRISE_IMAGES_EXCLUES` en plus ; chapô = 1er paragraphe, signature « Par … », `AI_NOTICE` ; `cleanArticleHtml_` (police du thème :
+  style/classes/font/span/réglages de blocs retirés ; émoticônes retirées du texte et du titre, `stripEmoji_`). Article Elementor (`isElementor_`) :
   méta `_elementor_edit_mode` exposée par `automation/wordpress/reprise-elementor.php` (Code Snippets), mise à '' à la reprise
   (`reprise-elementor:<n°>`), 'builder' à l'annulation ; sans ce code, ignoré. Toujours refait depuis
   l'original sauvegardé (Drive « Mon Montage – Sauvegardes articles », propriété `reprise:<n°>` = `REPRISE_VERSION|fileId`, version ancienne

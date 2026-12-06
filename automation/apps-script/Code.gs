@@ -1583,7 +1583,7 @@ function importerAnciensArticlesVillage() {
 // ---------------------------------------------------------------------------------------------
 
 const REPRISE_FOLDER = 'Mon Montage – Sauvegardes articles'
-const REPRISE_VERSION = '4'
+const REPRISE_VERSION = '5'
 const YT_RE_ = /https?:\/\/(?:www\.|m\.)?(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^"'\s<]*&(?:amp;)?)?v=|embed\/|shorts\/|live\/|v\/)|youtu\.be\/)([\w-]{11})/i
 const AI_LINK_RE_ = /ethique-ia|ethique_ia|éthique-ia/i
 
@@ -1671,6 +1671,32 @@ function mediaIdFromUrl_(src) {
 
 function plainText_(html) {
   return termName_(String(html || '').replace(/<!--[\s\S]*?-->/g, ' ').replace(/\[\/?[a-z_]+[^\]]*\]/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ')).replace(/\s+/g, ' ').trim()
+}
+
+/** Émoticônes (symboles pictographiques, drapeaux, variantes) ; ©, ® et ™ sont gardés. */
+const EMOJI_RE_ = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\uFE0F\u200D\u20E3]/gu
+function stripEmoji_(text) {
+  return String(text || '').replace(EMOJI_RE_, function (c) { return /[©®™]/.test(c) ? c : '' })
+}
+
+/**
+ * Texte d'un ancien article remis à la présentation des nouveaux : police, tailles et couleurs du thème (attributs style,
+ * classes de mise en forme, <font>, <span>, réglages de typographie des blocs retirés), émoticônes supprimées.
+ * Liens, gras, italique, titres et listes sont gardés.
+ */
+function cleanArticleHtml_(html) {
+  let c = String(html || '')
+  c = c.replace(/<!--\s*\/?wp:[\s\S]*?-->\s*/g, '') // réglages des blocs (police, taille, couleur)
+  c = c.replace(/<\/?(font|span)\b[^>]*>/gi, '')
+  c = c.replace(/\s(style|data-[\w-]+|face|color|size|align|dir|lang|id)="[^"]*"/gi, '')
+  c = c.replace(/\sclass="([^"]*)"/gi, function (m, cls) {
+    const keep = cls.split(/\s+/).filter(function (k) { return /^wp-block-|^wp-image-/.test(k) })
+    return keep.length ? ' class="' + keep.join(' ') + '"' : ''
+  })
+  // Émoticônes : seulement dans le texte (pas dans les adresses ni les attributs), espaces en trop retirés.
+  c = c.replace(/(^|>)([^<]+)/g, function (m, a, t) { return a + stripEmoji_(t).replace(/[ \t\u00a0]{2,}/g, ' ').replace(/ ([.,])/g, '$1') })
+  c = c.replace(/(<(?:p|li|h[1-6]|strong|em|b|i|blockquote)\b[^>]*>)[ \t\u00a0]+/gi, '$1').replace(/[ \t\u00a0]+(<\/(?:p|li|h[1-6])>)/gi, '$1')
+  return c.trim()
 }
 
 /** Images à ne jamais reprendre (propriété REPRISE_IMAGES_EXCLUES) : n° de médiathèque ou morceaux de nom de fichier. */
@@ -1785,6 +1811,10 @@ function repriseParts_(post, raw) {
   if (lastB && isPara(lastB) && plainText_(lastB).length < 140 && /^(par |texte|photos?\b|reportage|[—–-]\s)/i.test(plainText_(lastB))) {
     parts.signature = '<p><em>' + inner(parts.body.pop()).replace(/<\/?(em|i)\b[^>]*>/gi, '') + '</em></p>'
   }
+  // Même présentation que les nouveaux articles : police du thème, sans émoticônes.
+  parts.chapo = parts.chapo && cleanArticleHtml_(parts.chapo)
+  parts.signature = parts.signature && cleanArticleHtml_(parts.signature)
+  parts.body = parts.body.map(cleanArticleHtml_).filter(function (b) { return plainText_(b) || /<(img|iframe|video|table|hr)\b/i.test(b) })
   // Image mise en avant en tête de galerie (comme les articles de l'appli), sauf image exclue.
   const fm = Number(post.featured_media || 0)
   if (fm && !imageExcluded_('', [fm], exclusions)) { const i = parts.mediaIds.indexOf(fm); if (i >= 0) parts.mediaIds.splice(i, 1); parts.mediaIds.unshift(fm) }
@@ -1820,8 +1850,9 @@ function repriseBackup_(id) {
   const version = sep > 0 ? v.slice(0, sep) : '1'
   const fileId = sep > 0 ? v.slice(sep + 1) : v
   let content = null
-  try { content = JSON.parse(DriveApp.getFileById(fileId).getBlob().getDataAsString('UTF-8')).content } catch (err) { content = null }
-  return { fileId: fileId, version: version, content: content }
+  let title = null
+  try { const j = JSON.parse(DriveApp.getFileById(fileId).getBlob().getDataAsString('UTF-8')); content = j.content; title = j.title || null } catch (err) { content = null }
+  return { fileId: fileId, version: version, content: content, title: title }
 }
 
 /** Article à ignorer : raison, sinon null. Un article repris avec d'anciennes règles est refait (depuis l'original). */
@@ -1887,7 +1918,7 @@ function testerRepriseArticle(id) {
   if (skip && skip !== 'déjà repris') console.log('Remarque : ' + skip + '.')
   else if (isElementor_(post)) console.log('Article Elementor : à la reprise, son affichage Elementor sera coupé (rétabli par annulerRepriseArticle).')
   const parts = repriseParts_(post, originalContent_(post))
-  const draft = wp_('/posts', 'post', { title: '[Essai reprise] ' + termName_(post.title.raw || ''), status: 'draft', content: repriseHtml_(parts),
+  const draft = wp_('/posts', 'post', { title: '[Essai reprise] ' + stripEmoji_(termName_(post.title.raw || '')).replace(/\s{2,}/g, ' ').trim(), status: 'draft', content: repriseHtml_(parts),
     featured_media: post.featured_media || 0 })
   const base = PROPS.getProperty('WP_URL').replace(/\/+$/, '')
   console.log('« ' + termName_(post.title.raw || '') + ' » : ' + repriseSummary_(parts) + '.')
@@ -1932,6 +1963,8 @@ function reprendreArticle_(post) {
   }), 'application/json').getId()
   // Article Elementor : affichage Elementor coupé (ses données restent, annulerRepriseArticle le rétablit).
   const body = { content: html }
+  const title = stripEmoji_(post.title.raw || '').replace(/\s{2,}/g, ' ').trim()
+  if (title && title !== post.title.raw) body.title = title // titre sans émoticônes
   if (isElementor_(post)) { body.meta = { _elementor_edit_mode: '' }; PROPS.setProperty('reprise-elementor:' + post.id, '1') }
   wp_('/posts/' + post.id, 'post', body)
   PROPS.setProperty('reprise:' + post.id, REPRISE_VERSION + '|' + fileId)
@@ -1959,6 +1992,7 @@ function annulerRepriseArticle(id) {
   const b = repriseBackup_(id)
   if (!b || b.content === null) throw new Error('Aucune sauvegarde pour l\'article n° ' + id + '.')
   const body = { content: b.content }
+  if (b.title) body.title = b.title
   if (PROPS.getProperty('reprise-elementor:' + id)) body.meta = { _elementor_edit_mode: 'builder' } // affichage Elementor rétabli
   wp_('/posts/' + id, 'post', body)
   PROPS.deleteProperty('reprise:' + id)
