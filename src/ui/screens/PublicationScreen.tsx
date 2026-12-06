@@ -10,6 +10,7 @@ import { prepareAuth } from '../../youtube/auth'
 import { videoSignature } from '../../article/signatures'
 import { relative, TopBar } from '../components/common'
 import { YouTubeCard } from './HomeScreen'
+import { ThumbnailLine } from '../components/thumbnailLine'
 import { pendingChanges, PublishedStatus } from './ArticleActions'
 import { IcDownload, IcPlay, IcShare } from '../icons'
 
@@ -37,6 +38,7 @@ export function PublicationScreen(p: { onBack: () => void; onPreview: () => void
             <VideoExportBlock hasClips={hasClips} onPreview={p.onPreview} onExport={p.onExport} />
             <h2 className="title-md" style={{ marginTop: 8 }}>YouTube</h2>
             <YouTubeCard hasClips={hasClips} onPublish={p.onYouTube} onExport={p.onExport} onProgress={p.onUploadProgress} />
+            <ThumbnailLine />
             <p className="body-sm muted" style={{ margin: 0 }}>Toujours en non répertoriée. La rédaction de l'article publie aussi la vidéo si elle n'est pas encore sur YouTube.</p>
           </section>
         </div>

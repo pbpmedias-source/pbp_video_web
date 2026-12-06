@@ -165,7 +165,11 @@ export interface TransitionSettings { style: TransitionStyle; durationMs: number
 /** signature : empreinte du montage au moment de l'export (pour savoir s'il a été modifié depuis). */
 export interface ExportInfo { exportMediaId: string; fileName: string; exportedAt: number; durationMs: number; signature?: string }
 /** signature : empreinte du montage de la vidéo envoyée sur YouTube. */
-export interface YouTubeInfo { videoId: string; privacy: string; publishedAt: number; signature?: string }
+export interface YouTubeInfo {
+  videoId: string; privacy: string; publishedAt: number; signature?: string
+  /** Miniature tirée du générique : envoyée (ok) ou refusée (message, ex. chaîne non vérifiée). */
+  thumbnail?: { ok: boolean; message?: string; at: number }
+}
 
 export interface Project {
   id: string

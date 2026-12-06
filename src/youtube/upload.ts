@@ -12,6 +12,7 @@ import { useSyncExternalStore } from 'react'
 import * as db from '../store/db'
 import { store } from '../store/app'
 import { AuthError, describeAuthError, getAccessToken, invalidateToken } from './auth'
+import { applyThumbnail } from './thumbnail'
 
 export interface UploadMetadata {
   title: string
@@ -408,6 +409,8 @@ function run(record: UploadRecord, blob: Blob, afterReload: boolean) {
       try {
         await store.setYouTubeInfo(projectId, { videoId: id, privacy: record.meta.privacy, publishedAt: Date.now() })
       } catch (e) { console.error('Enregistrement de la vidéo YouTube dans le projet impossible', e) }
+      // Miniature tirée du générique (sans bloquer : une chaîne non vérifiée la refuse, c'est noté dans le projet).
+      void applyThumbnail(projectId, id).catch(() => undefined)
       store.toast('Vidéo envoyée sur YouTube !')
     } catch (e) {
       if (ac.signal.aborted || e instanceof Cancelled) return

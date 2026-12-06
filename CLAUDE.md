@@ -100,5 +100,7 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
 - Opérations longues : pas d'arrière-plan possible pour une page web → écran gardé allumé (`ui/components/keepAwake.ts`,
   Screen Wake Lock, `useKeepAwake(actif)` : export/aperçu/YouTube dans App, envois Drive, rushes, envoi reporter, import,
   publication) ; reprises réseau (`waitOnline`, 6 à 8 essais) dans `collab/submissions.ts` et `uploadLarge`.
+- Miniature YouTube (`youtube/thumbnail.ts`) : générique de début dessiné en 1280×720 JPEG, `thumbnails.set` après chaque envoi
+  (upload.ts) ; résultat dans `YouTubeInfo.thumbnail` (403 = chaîne non vérifiée), `ThumbnailLine` dans Gestion de la publication.
 - YouTube : Google Identity Services (client OAuth « Application Web », ID collé dans l'appli), envoi reprenable 8 Mo.
 - Vérifier sur navigateur réel (Playwright) : Chromium Linux n'encode pas l'AAC (repli Opus attendu).

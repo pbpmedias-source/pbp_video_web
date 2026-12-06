@@ -504,12 +504,21 @@ class AppStore {
     await this.refreshProjects()
   }
 
+  /** Résultat de l'envoi de la miniature YouTube (projet ouvert ou non). */
+  async setYouTubeThumbnail(projectId: string, thumbnail: NonNullable<YouTubeInfo['thumbnail']>) {
+    if (this.editing && this.state.project.id === projectId) { this.updateProject(p => (p.youtube ? { ...p, youtube: { ...p.youtube, thumbnail } } : p)); return }
+    const p = await db.loadProject(projectId)
+    if (p?.youtube) await db.saveProject({ ...p, youtube: { ...p.youtube, thumbnail } })
+  }
+
   async setYouTubeInfo(projectId: string, info: YouTubeInfo) {
     // La vidéo envoyée est le dernier export : on reprend son empreinte.
-    if (this.editing && this.state.project.id === projectId) this.updateProject(p => ({ ...p, youtube: { ...info, signature: info.signature ?? p.lastExport?.signature } }))
+    // La miniature déjà envoyée pour cette même vidéo est gardée.
+    const keep = (p: Project) => (info.thumbnail ?? (p.youtube?.videoId === info.videoId ? p.youtube?.thumbnail : undefined))
+    if (this.editing && this.state.project.id === projectId) this.updateProject(p => ({ ...p, youtube: { ...info, signature: info.signature ?? p.lastExport?.signature, thumbnail: keep(p) } }))
     else {
       const p = await db.loadProject(projectId)
-      if (p) await db.saveProject({ ...p, youtube: { ...info, signature: info.signature ?? p.lastExport?.signature } })
+      if (p) await db.saveProject({ ...p, youtube: { ...info, signature: info.signature ?? p.lastExport?.signature, thumbnail: keep(p) } })
     }
     await this.refreshProjects()
   }
