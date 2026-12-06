@@ -356,6 +356,11 @@ function publishArticle_(f, article, photos, extra) {
   })
   file.setContent(JSON.stringify(fiche, null, 2))
 
+  // Page « Village en images » : section du projet ajoutée ou mise à jour si l'article est en ligne.
+  if (wp && PROPS.getProperty('WP_URL')) {
+    try { updateVillage_([{ jsonId: file.getId(), fiche: fiche }], true) } catch (err) { wpError = (wpError ? wpError + ' ; ' : '') + 'Village en images : ' + String(err.message || err) }
+  }
+
   return {
     title: article.titre,
     profile: article.profil,
@@ -969,6 +974,183 @@ function setSubmissionStatus_(fileId, statut) {
   const res = driveApi_('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?fields=id', { method: 'patch', contentType: 'application/json', payload: JSON.stringify({ appProperties: props }) })
   if (res.getResponseCode() !== 200) throw new Error('Google Drive (' + res.getResponseCode() + ').')
   return { statut: props.statut }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Page « Village en images » : une section par projet (titre de l'article, 6 photos au plus), rangée sous le titre de
+// son mois. Le reste de la page n'est jamais modifié ; chaque section est repérée par un bloc Groupe dont la classe
+// porte l'identifiant du projet (monmontage-projet-…). Ajoutée quand l'article est en ligne, retirée sinon.
+// ---------------------------------------------------------------------------------------------
+
+const VILLAGE_MAX_PHOTOS = 6
+const MONTHS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
+
+function norm_(s) {
+  return String(s || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').toLowerCase()
+    .normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim()
+}
+/** Numéro de mois (année × 12 + mois) d'un titre du type « Décembre 2026 », sinon null. */
+function monthKey_(text) {
+  const t = norm_(text)
+  for (let i = 0; i < 12; i++) {
+    const m = t.match(new RegExp('^' + norm_(MONTHS_FR[i]) + ' (\\d{4})$'))
+    if (m) return Number(m[1]) * 12 + i
+  }
+  return null
+}
+function monthLabel_(key) {
+  const m = MONTHS_FR[key % 12]
+  return m.charAt(0).toUpperCase() + m.slice(1) + ' ' + Math.floor(key / 12)
+}
+
+/** Page « Village en images » (propriété VILLAGE_PAGE_ID, sinon recherchée par son adresse « village-en-images »). */
+function villagePage_() {
+  let id = PROPS.getProperty('VILLAGE_PAGE_ID')
+  if (!id) {
+    const slug = PROPS.getProperty('VILLAGE_PAGE_SLUG') || 'village-en-images'
+    const found = wp_('/pages?slug=' + encodeURIComponent(slug) + '&status=publish,private,draft&context=edit&_fields=id')
+    if (!found.length) throw new Error('page « ' + slug + ' » introuvable dans WordPress (propriété VILLAGE_PAGE_ID ou VILLAGE_PAGE_SLUG).')
+    id = String(found[0].id)
+    PROPS.setProperty('VILLAGE_PAGE_ID', id)
+  }
+  const page = wp_('/pages/' + id + '?context=edit&_fields=id,content')
+  return { id: id, content: (page.content && page.content.raw) || '' }
+}
+
+/** Titres de mois présents dans la page (position, niveau, mois), dans l'ordre de la page. */
+function monthHeadings_(content) {
+  const out = []
+  const re = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi
+  let m
+  while ((m = re.exec(content))) {
+    const key = monthKey_(m[2])
+    if (key === null) continue
+    let start = m.index
+    let end = m.index + m[0].length
+    const before = content.slice(0, start).match(/<!-- wp:heading[^>]*-->\s*$/)
+    if (before) start -= before[0].length
+    const after = content.slice(end).match(/^\s*<!-- \/wp:heading -->/)
+    if (after) end += after[0].length
+    out.push({ start: start, end: end, level: Number(m[1]), key: key })
+  }
+  return out
+}
+
+const sectionRe_ = function (projectId) {
+  return new RegExp('\\n*<!-- wp:group \\{"className":"monmontage-projet-' + projectId.replace(/[^\w-]/g, '') + '"[\\s\\S]*?<!-- \\/wp:group -->\\n*')
+}
+
+/** Retire les titres de mois créés par l'appli qui n'ont plus rien en dessous (avant le mois suivant ou la fin). */
+function removeEmptyMonths_(content) {
+  let c = content
+  const heads = monthHeadings_(c)
+  for (let i = heads.length - 1; i >= 0; i--) {
+    const h = heads[i]
+    if (c.slice(h.start, h.end).indexOf('monmontage-mois') < 0) continue
+    const nextStart = i + 1 < heads.length ? heads[i + 1].start : c.length
+    if (c.slice(h.end, nextStart).trim() === '') c = c.slice(0, h.start) + c.slice(h.end)
+  }
+  return c
+}
+
+/** Contenu de la page avec la section du projet retirée, puis remise (section null : seulement retirée). */
+function placeSection_(content, projectId, monthKey, section) {
+  let c = removeEmptyMonths_(content.replace(sectionRe_(projectId), '\n\n'))
+  if (!section) return c
+  const heads = monthHeadings_(c)
+  const same = heads.filter(function (h) { return h.key === monthKey })[0]
+  if (same) return c.slice(0, same.end) + '\n\n' + section + '\n\n' + c.slice(same.end)
+  // Nouveau mois : titre créé à sa place, en respectant l'ordre de la page (récent en haut par défaut).
+  const level = heads.length ? heads[0].level : 2
+  // Titre marqué « monmontage-mois » : l'appli pourra le retirer s'il redevient vide (jamais les titres d'origine).
+  const heading = '<!-- wp:heading {' + (level !== 2 ? '"level":' + level + ',' : '') + '"className":"monmontage-mois"} -->\n<h' + level + ' class="wp-block-heading monmontage-mois">' +
+    monthLabel_(monthKey) + '</h' + level + '>\n<!-- /wp:heading -->'
+  const ascending = heads.length >= 2 && heads[0].key < heads[1].key
+  const next = heads.filter(function (h) { return ascending ? h.key > monthKey : h.key < monthKey })[0]
+  const block = heading + '\n\n' + section + '\n\n'
+  if (next) return c.slice(0, next.start) + block + c.slice(next.start)
+  if (!heads.length) return block + c.replace(/^\s+/, '')
+  return c.replace(/\s*$/, '') + '\n\n' + block
+}
+
+/** Section d'un projet : titre de l'article (lien) et galerie (photos de la médiathèque, légendes). */
+function villageSection_(projectId, post, mediaIds) {
+  const attr = function (s) { return esc_(s).replace(/"/g, '&quot;') }
+  const images = mediaIds.map(function (id) {
+    const m = wp_('/media/' + id + '?context=edit&_fields=id,source_url,alt_text,caption,media_details')
+    const sizes = (m.media_details && m.media_details.sizes) || {}
+    const large = (sizes.large && sizes.large.source_url) || m.source_url
+    const caption = String((m.caption && (m.caption.raw || m.caption.rendered)) || '').replace(/<[^>]+>/g, '').trim()
+    return '<!-- wp:image {"id":' + m.id + ',"sizeSlug":"large","linkDestination":"media"} -->\n' +
+      '<figure class="wp-block-image size-large"><a href="' + attr(m.source_url) + '"><img src="' + attr(large) + '" alt="' + attr(m.alt_text || '') + '" class="wp-image-' + m.id + '"/></a>' +
+      (caption ? '<figcaption class="wp-element-caption">' + esc_(caption) + '</figcaption>' : '') + '</figure>\n<!-- /wp:image -->'
+  }).join('\n\n')
+  const cls = 'monmontage-projet-' + projectId.replace(/[^\w-]/g, '')
+  return '<!-- wp:group {"className":"' + cls + '","layout":{"type":"constrained"}} -->\n<div class="wp-block-group ' + cls + '">' +
+    '<!-- wp:heading {"level":3} -->\n<h3 class="wp-block-heading"><a href="' + attr(post.link) + '">' + esc_(termName_((post.title && (post.title.raw || post.title.rendered)) || '')) + '</a></h3>\n<!-- /wp:heading -->\n\n' +
+    '<!-- wp:gallery {"columns":3,"linkTo":"media"} -->\n<figure class="wp-block-gallery has-nested-images columns-3 is-cropped">\n' + images + '\n</figure>\n<!-- /wp:gallery --></div>\n<!-- /wp:group -->'
+}
+
+/**
+ * Met à jour la page pour les fiches données ({ jsonId, fiche }) : section présente si l'article est en ligne, que le
+ * projet n'est pas exclu et qu'il a des photos ; retirée sinon. Une seule modification de la page pour l'ensemble.
+ * force : section reconstruite même si rien n'a changé (légendes modifiées par une republication).
+ */
+function updateVillage_(items, force) {
+  let page = null
+  let content = null
+  let changed = false
+  items.forEach(function (it) {
+    const r = it.fiche.redaction || {}
+    const projectId = String((it.fiche.projet && it.fiche.projet.id) || it.jsonId)
+    PROPS.setProperty('village:' + it.jsonId, PROPS.getProperty('village:' + it.jsonId) || '-') // fiche suivie
+    if (!r.wp_post_id) return
+    let post
+    try { post = wp_('/posts/' + r.wp_post_id + '?context=edit&_fields=id,status,date,link,title') } catch (err) { post = null }
+    const media = r.wp_media || {}
+    const mediaIds = (it.fiche.galerie || []).map(function (g) { return media[g.fichier_id] }).filter(Boolean).slice(0, VILLAGE_MAX_PHOTOS)
+    const shown = !!post && post.status === 'publish' && it.fiche.village_en_images !== false && mediaIds.length > 0
+    const monthKey = post ? new Date(post.date).getFullYear() * 12 + new Date(post.date).getMonth() : 0
+    const key = shown ? JSON.stringify([monthKey, post.link, post.title && post.title.raw, mediaIds]) : '-'
+    const stored = PROPS.getProperty('village:' + it.jsonId)
+    if (!force && key === stored) return
+    if (!shown && stored === '-') return
+    if (!page) { page = villagePage_(); content = page.content }
+    const next = placeSection_(content, projectId, monthKey, shown ? villageSection_(projectId, post, mediaIds) : null)
+    if (next !== content) { content = next; changed = true }
+    PROPS.setProperty('village:' + it.jsonId, key)
+  })
+  if (changed) wp_('/pages/' + page.id, 'post', { content: content.replace(/\n{3,}/g, '\n\n') })
+  return { changed: changed }
+}
+
+/**
+ * Passage régulier (déclencheur horaire, voir installerMiseAJourVillage) : un article mis en ligne directement dans
+ * WordPress apparaît sur la page dans l'heure ; un article dépublié en est retiré.
+ */
+function majVillageEnImages() {
+  const lock = LockService.getScriptLock()
+  if (!lock.tryLock(30000)) return
+  try {
+    const items = []
+    Object.keys(PROPS.getProperties()).filter(function (k) { return k.indexOf('village:') === 0 }).forEach(function (k) {
+      const jsonId = k.slice(8)
+      try { items.push({ jsonId: jsonId, fiche: JSON.parse(DriveApp.getFileById(jsonId).getBlob().getDataAsString('UTF-8')) }) }
+      catch (err) { PROPS.deleteProperty(k) } // fiche supprimée
+    })
+    const r = updateVillage_(items, false)
+    console.log('Village en images : ' + items.length + ' projet(s) suivi(s)' + (r.changed ? ', page mise à jour.' : ', rien à changer.'))
+  } finally {
+    lock.releaseLock()
+  }
+}
+
+/** À lancer une fois : vérification de la page « Village en images » toutes les heures. */
+function installerMiseAJourVillage() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'majVillageEnImages') ScriptApp.deleteTrigger(t) })
+  ScriptApp.newTrigger('majVillageEnImages').timeBased().everyHours(1).create()
+  const page = villagePage_()
+  console.log('Mise à jour horaire installée pour la page ' + page.id + ' (' + monthHeadings_(page.content).length + ' titre(s) de mois trouvé(s)).')
 }
 
 // ---------------------------------------------------------------------------------------------

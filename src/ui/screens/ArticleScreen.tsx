@@ -84,6 +84,13 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
             <TextInput label="Étiquettes (séparées par des virgules)" value={b.keywords} onChange={v => set({ keywords: v })} />
             <SiteTags value={b.keywords} onChange={v => set({ keywords: v })} />
             <GallerySection brief={b} onChange={set} />
+            <div className="toggle-row">
+              <div className="col grow" style={{ gap: 0 }}>
+                <span className="body-md">Afficher dans « Village en images »</span>
+                <span className="body-sm muted">Titre de l'article et 6 photos au plus, sous le mois de publication, une fois l'article en ligne sur le site.</span>
+              </div>
+              <Switch label="Afficher dans Village en images" checked={b.village !== false} onChange={v => set({ village: v })} />
+            </div>
             <VideoChoice brief={b} onChange={set} />
           </section>
 

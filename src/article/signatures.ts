@@ -63,5 +63,6 @@ export function textSignature(b: ArticleBrief): string {
 
 /** Médias de l'article (galerie, crédit photo, vidéo intégrée ou non) : mis à jour sans réécrire le texte. */
 export function mediaSignature(b: ArticleBrief, videoIncluded: boolean): string {
-  return hash(JSON.stringify({ g: (b.gallery ?? []).map(x => x.mediaId), pc: (b.photoCredit ?? '').trim(), v: videoIncluded, u: b.withVideo === false ? '' : b.videoUrl.trim() }))
+  // « Village en images » : compté seulement s'il est désactivé (les empreintes existantes restent valables).
+  return hash(JSON.stringify({ g: (b.gallery ?? []).map(x => x.mediaId), pc: (b.photoCredit ?? '').trim(), v: videoIncluded, u: b.withVideo === false ? '' : b.videoUrl.trim(), ...(b.village === false ? { vi: false } : {}) }))
 }

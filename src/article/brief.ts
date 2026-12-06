@@ -96,6 +96,8 @@ export interface ArticleBrief {
   withVideo?: boolean
   /** Profil de rédaction voulu (absent ou 'auto' : choisi par l'IA d'après le format). */
   writer?: WriterProfile
+  /** false : projet absent de la page « Village en images » du site (absent = présent quand l'article est en ligne). */
+  village?: boolean
   /** Réponses aux informations manquantes signalées par Claude (transmises dans la fiche). */
   complements?: { question: string; answer: string }[]
   /** Versions précédentes de l'article (5 au plus, la plus récente en premier). */
@@ -216,6 +218,7 @@ export function briefJson(b: ArticleBrief, p: Project) {
     // Galerie en fin d'article (photos réduites, envoyées dans le dossier Drive de la fiche), première = image à la une.
     galerie: (b.gallery ?? []).filter(g => g.driveId).map((g, i) => ({ fichier_id: g.driveId!, nom: g.name, ordre: i + 1 })),
     credit_photo: (b.photoCredit ?? '').trim(),
+    village_en_images: b.village !== false,
     // Réponses de la rédaction aux informations que Claude avait signalées comme manquantes.
     informations_complementaires: (b.complements ?? []).filter(c => c.answer.trim()).map(c => ({ question: c.question, reponse: c.answer.trim() })),
     // État de la dernière rédaction (renvoyé par le programme) : sans lui, l'article WordPress serait recréé.

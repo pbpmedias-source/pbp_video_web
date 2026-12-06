@@ -59,6 +59,11 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
 - Génériques depuis l'article : bouton de `CardEditorScreen` → action Apps Script `generique` (`cardTexts_`, `CARD_PROMPT`,
   effort low, n'invente rien) avec `cardSource` (article publié sinon fiche) ; sans rédaction reliée, `localCardTexts`.
   Aperçu des deux génériques avant `applyTitle`/`applyEnd` (longueurs coupées 24/60/80/40/30), annulation possible.
+- Page « Village en images » (Code.gs `updateVillage_`, `majVillageEnImages` horaire via `installerMiseAJourVillage`, appel aussi
+  en fin de `publishArticle_`) : section = bloc Groupe `monmontage-projet-<id>` (titre + galerie ≤ 6 photos `wp_media`) sous le
+  titre de mois de la date de l'article (`monthHeadings_`, ordre de la page respecté ; titres créés `monmontage-mois`, retirés
+  si vides). Seulement si l'article est `publish`, a des photos et `village_en_images` ≠ false (`brief.village`). Empreinte
+  par fiche en propriété `village:<jsonId>`. Page : `VILLAGE_PAGE_ID` ou slug `village-en-images`.
 - Sauvegarde (`store/backup.ts`, composants `ui/components/backup.tsx`) : par projet (menu ⋮ › Sauvegarder ce projet ;
   `projectIds`, charte du projet seule, fichier au nom du projet), ou tous (Réglages généraux) ; « Importer un projet » sur Mes projets.
   fichier `.monmontage` = en-tête + index JSON (projets, chartes,

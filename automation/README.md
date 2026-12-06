@@ -135,6 +135,24 @@ Chaque projet a son dossier : **Mon Montage – Projets › <nom du projet> (dat
 Les fichiers envoyés avant ce rangement (dossier « Mon Montage – Articles ») rejoignent le dossier de leur projet au
 prochain envoi de la fiche ; l'article Google Doc y est déplacé à la publication suivante.
 
+## Page « Village en images »
+Quand un article est **en ligne** sur le site, sa section est ajoutée à la page « Village en images » : titre de
+l'article (lien) et **6 photos au plus** de sa galerie (déjà dans la médiathèque), rangée **sous le titre de son mois de
+publication** (« Décembre 2026 »). Un titre de mois absent est créé à sa place, dans l'ordre déjà utilisé par la page.
+Le contenu existant de la page n'est jamais modifié ; un article sans photo n'a pas de section ; un article repassé en
+brouillon, ou exclu (écran Article › « Afficher dans Village en images »), est retiré de la page.
+La section est mise à jour à chaque publication depuis l'appli, et **toutes les heures** pour les articles mis en ligne
+directement dans WordPress.
+
+Mise en place (une fois) :
+1. Recollez `Code.gs` **et** `appsscript.json` (nouvel accès : déclencheurs automatiques), enregistrez.
+2. Exécutez **`installerMiseAJourVillage`** et acceptez l'autorisation demandée. Le journal indique la page trouvée et le
+   nombre de titres de mois reconnus. Si la page n'a pas l'adresse `…/village-en-images/`, ajoutez la propriété du script
+   `VILLAGE_PAGE_SLUG` (son adresse courte) ou `VILLAGE_PAGE_ID` (son numéro).
+3. **Déployer › Gérer les déploiements › ✏️ › Nouvelle version › Déployer**.
+
+Le compte WordPress du programme doit pouvoir modifier les pages (rôle Éditeur).
+
 ## Génériques de la vidéo
 Dans Gestion de la vidéo › Générique de début (ou de fin) › **Proposer les textes à partir de l'article** : Claude écrit
 rubrique, titre, sous-titre, auteur, date, lieu et crédits des deux génériques d'après l'article (ou la fiche), sans rien
