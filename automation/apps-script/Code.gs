@@ -626,7 +626,17 @@ function wp_(path, method, body) {
     e.httpCode = code
     throw e
   }
-  if (code === 404) throw new Error('API WordPress introuvable : vérifiez WP_URL (et que l\'API REST n\'est pas désactivée).')
+  if (code === 404) {
+    // 404 avec un code WordPress (ex. rest_post_invalid_id) : l'élément demandé n'existe pas ; sinon l'API elle-même est introuvable.
+    let wpCode = ''
+    try { wpCode = JSON.parse(text).code || '' } catch (err) { wpCode = '' }
+    const e = new Error(wpCode
+      ? 'WordPress : élément introuvable (' + wpCode + ') sur ' + path.split('?')[0] + '.'
+      : 'API WordPress introuvable : vérifiez WP_URL (et que l\'API REST n\'est pas désactivée).')
+    e.httpCode = 404
+    e.wpCode = wpCode
+    throw e
+  }
   if (code >= 300) throw new Error('WordPress (' + code + ') : ' + text.slice(0, 200))
   return JSON.parse(text)
 }
@@ -1689,7 +1699,16 @@ function appPostIds_() {
 }
 
 function getPostForReprise_(id) {
-  return wp_('/posts/' + id + '?context=edit&_fields=id,date,link,status,title,content,featured_media')
+  try {
+    return wp_('/posts/' + id + '?context=edit&_fields=id,date,link,status,title,content,featured_media')
+  } catch (err) {
+    if (err.httpCode !== 404 || !err.wpCode) throw err
+    let page = null
+    try { page = wp_('/pages/' + id + '?_fields=id,title') } catch (e2) { page = null }
+    throw new Error(page
+      ? 'Le n° ' + id + ' est une page (« ' + termName_(page.title.rendered) + ' »), pas un article : la reprise ne concerne que les articles.'
+      : 'Aucun article n° ' + id + ' dans WordPress : vérifiez le numéro (adresse de modification « post.php?post=… »), sans espace ni autre caractère.')
+  }
 }
 
 function repriseSummary_(parts) {
