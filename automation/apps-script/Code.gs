@@ -1235,17 +1235,81 @@ function majVillageEnImages() {
   const lock = LockService.getScriptLock()
   if (!lock.tryLock(30000)) return
   try {
-    const items = []
-    Object.keys(PROPS.getProperties()).filter(function (k) { return k.indexOf('village:') === 0 }).forEach(function (k) {
-      const jsonId = k.slice(8)
-      try { items.push({ jsonId: jsonId, fiche: JSON.parse(DriveApp.getFileById(jsonId).getBlob().getDataAsString('UTF-8')) }) }
-      catch (err) { PROPS.deleteProperty(k) } // fiche supprimée
-    })
+    // Fiches publiées avant la mise en place (ou par une ancienne version) : retrouvées dans le Drive toutes les 6 heures.
+    if (Date.now() - Number(PROPS.getProperty('VILLAGE_SCAN_AT') || 0) > 6 * 3600000) discoverFiches_()
+    const items = trackedFiches_()
     const r = updateVillage_(items, false)
     console.log('Village en images : ' + items.length + ' projet(s) suivi(s)' + (r.changed ? ', page mise à jour.' : ', rien à changer.'))
   } finally {
     lock.releaseLock()
   }
+}
+
+/** Fiches suivies pour la page (propriétés « village:<id> »), relues dans le Drive. */
+function trackedFiches_() {
+  const items = []
+  Object.keys(PROPS.getProperties()).filter(function (k) { return k.indexOf('village:') === 0 }).forEach(function (k) {
+    const jsonId = k.slice(8)
+    try { items.push({ jsonId: jsonId, fiche: JSON.parse(DriveApp.getFileById(jsonId).getBlob().getDataAsString('UTF-8')) }) }
+    catch (err) { PROPS.deleteProperty(k) } // fiche supprimée
+  })
+  return items
+}
+
+/** Retrouve dans le Drive toutes les fiches Mon Montage déjà envoyées dans WordPress, et les ajoute au suivi. */
+function discoverFiches_() {
+  let found = 0
+  const it = DriveApp.searchFiles("mimeType = 'application/json' and trashed = false and title contains '.json'")
+  while (it.hasNext()) {
+    const f = it.next()
+    if (f.getSize() > 2000000) continue
+    try {
+      const fiche = JSON.parse(f.getBlob().getDataAsString('UTF-8'))
+      if (fiche.schema !== 'monmontage.article/1' || !(fiche.redaction && fiche.redaction.wp_post_id)) continue
+      if (PROPS.getProperty('village:' + f.getId()) === null) PROPS.setProperty('village:' + f.getId(), '-')
+      found++
+    } catch (err) { /* autre fichier JSON */ }
+  }
+  PROPS.setProperty('VILLAGE_SCAN_AT', String(Date.now()))
+  return found
+}
+
+/**
+ * Diagnostic de la page « Village en images » (à lancer depuis l'éditeur) : page trouvée, titres de mois reconnus,
+ * déclencheur horaire, et pour chaque article : statut, photos, raison s'il n'est pas affiché. Puis mise à jour forcée.
+ */
+function diagnostiquerVillage() {
+  const triggers = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'majVillageEnImages' })
+  console.log('Mise à jour horaire : ' + (triggers.length ? 'installée.' : 'NON INSTALLÉE — exécutez installerMiseAJourVillage.'))
+  let page
+  try { page = villagePage_() } catch (err) { console.log('Page : ' + err.message); return }
+  const view = wp_('/pages/' + page.id + '?_fields=id,link,title,content')
+  const rendered = (view.content && view.content.rendered) || ''
+  const heads = monthHeadings_(page.content)
+  console.log('Page n° ' + page.id + ' (' + view.link + ') : ' + heads.length + ' titre(s) de mois reconnu(s) dans son contenu' +
+    (heads.length ? ' (' + heads.slice(0, 4).map(function (h) { return monthLabel_(h.key) }).join(', ') + (heads.length > 4 ? '…' : '') + ').' : '.'))
+  if (!page.content.trim() || (!heads.length && monthHeadings_(rendered).length)) {
+    console.log('ATTENTION : le contenu modifiable de la page est vide ou différent de ce qui s\'affiche : la page est sans doute construite avec un ' +
+      'constructeur de pages (Elementor, Divi…). Le programme ne peut modifier que le contenu standard de WordPress (éditeur de blocs).')
+  }
+  console.log('Fiches retrouvées dans le Drive : ' + discoverFiches_() + '.')
+  const items = trackedFiches_()
+  items.forEach(function (it) {
+    const r = it.fiche.redaction || {}
+    let post = null
+    try { post = wp_('/posts/' + r.wp_post_id + '?context=edit&_fields=id,status,date,title') } catch (err) { post = null }
+    const media = r.wp_media || {}
+    const photos = (it.fiche.galerie || []).filter(function (g) { return media[g.fichier_id] }).length
+    const title = post ? termName_((post.title && post.title.raw) || '') : (r.titre || it.jsonId)
+    const why = !post ? 'article introuvable dans WordPress' : post.status !== 'publish' ? 'pas en ligne (statut : ' + post.status + ')'
+      : it.fiche.village_en_images === false ? 'exclu dans l\'appli' : !photos ? 'aucune photo dans la galerie de l\'article' : null
+    console.log('« ' + title + ' » : ' + (why ? 'non affiché — ' + why : photos + ' photo(s), à afficher') + '.')
+  })
+  const res = updateVillage_(items, true)
+  const after = (wp_('/pages/' + page.id + '?_fields=content').content || {}).rendered || ''
+  const shown = (after.match(/class="[^"]*\bmonmontage-projet-/g) || []).length
+  console.log('Mise à jour : ' + (res.changed ? 'page modifiée' : 'aucun changement') + ' ; sections de projets visibles sur la page : ' + shown + '.')
+  if (res.changed && !shown) console.log('ATTENTION : la page a été modifiée mais les sections ne s\'affichent pas : constructeur de pages probable (voir ci-dessus).')
 }
 
 /** À lancer une fois : vérification de la page « Village en images » toutes les heures. */

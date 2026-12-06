@@ -154,6 +154,13 @@ Mise en place (une fois) :
 
 Le compte WordPress du programme doit pouvoir modifier les pages (rôle Éditeur).
 
+**Si la page ne se met pas à jour**, exécutez **`diagnostiquerVillage`** dans l'éditeur Apps Script. Le journal indique :
+la mise à jour horaire (installée ou non), la page trouvée et ses titres de mois, puis pour chaque article s'il doit être
+affiché ou pourquoi il ne l'est pas (pas en ligne, sans photo, exclu), et enfin si les sections apparaissent bien sur la page.
+Si le journal signale un **constructeur de pages** (Elementor, Divi…), le programme ne peut pas modifier ce qui s'affiche :
+il faut une page faite avec l'éditeur standard de WordPress. Les articles publiés avant la mise en place sont retrouvés
+automatiquement dans le Drive.
+
 ## Suivi, alertes et réseaux sociaux
 * **Statut sur le site** : l'écran Article indique si l'article est en brouillon (à valider dans WordPress), programmé ou
   en ligne (avec lien), et s'il est affiché sur « Village en images ».

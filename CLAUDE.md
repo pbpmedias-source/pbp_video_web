@@ -76,6 +76,8 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   titre de mois de la date de l'article (`monthHeadings_`, ordre de la page respecté ; titres créés `monmontage-mois`, retirés
   si vides). Seulement si l'article est `publish`, a des photos et `village_en_images` ≠ false (`brief.village`). Empreinte
   par fiche en propriété `village:<jsonId>`. Page : `VILLAGE_PAGE_ID` ou slug `village-en-images`.
+  Fiches anciennes retrouvées dans le Drive (`discoverFiches_`, toutes les 6 h). `diagnostiquerVillage` : journal complet + mise à jour forcée,
+  détection d'un constructeur de pages (contenu brut ≠ affiché).
 - Suivi : action `statut_articles` (`articlesStatus_`) → `redaction.wp` {status, date, link, village} relu à l'ouverture de l'écran
   Article (`article/wpStatus.ts`), affiché dans l'état et l'accueil du projet. Alerte d'envoi reporter : e-mail (`notifySubmission_`,
   MailApp, `ALERTE_EMAIL` ou compte du programme, « non » = aucune) + pastille sur « Projets à valider ».
