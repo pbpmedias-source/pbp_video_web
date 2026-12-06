@@ -1,6 +1,6 @@
 // Statut WordPress de l'article d'un projet (lu par le programme) : brouillon à valider, programmé, en ligne…
 import type { ArticleBrief } from './brief'
-import { getRedactionConfig, requestStatuses } from '../automation/redaction'
+import { getRedactionConfig, requestStatusChange, requestStatuses } from '../automation/redaction'
 import { store } from '../store/app'
 
 const when = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -31,4 +31,26 @@ export async function refreshWpStatus(): Promise<void> {
   const latest = store.get().project.article
   if (!latest?.redaction) return
   store.setArticle({ ...latest, redaction: { ...latest.redaction, wp: { status: s.status, date: s.date, link: s.link, village: s.village, checkedAt: Date.now() } } })
+}
+
+/** Article WordPress du projet ouvert (numéro), s'il a été publié depuis l'appli. */
+export const wpPostIdOf = (b: ArticleBrief | null | undefined) =>
+  Number((b?.redaction?.state as { wp_post_id?: number } | null | undefined)?.wp_post_id) || 0
+
+/**
+ * Valide l'article depuis l'appli : en ligne maintenant, programmé à une date, ou repassé en brouillon.
+ * Renvoie un message à afficher si « Village en images » n'a pas pu être mis à jour.
+ */
+export async function changeWpStatus(status: 'publish' | 'future' | 'draft', date?: Date): Promise<string | null> {
+  const b = store.get().project.article
+  const wpPostId = wpPostIdOf(b)
+  if (!b || !wpPostId) throw new Error("L'article n'est pas encore dans WordPress : publiez-le d'abord depuis l'écran Article.")
+  const c = await getRedactionConfig()
+  if (!c) throw new Error('Rédaction automatique non reliée (Réglages généraux).')
+  const r = await requestStatusChange(c, { wpPostId, jsonId: b.drive?.jsonId, status, date: date?.toISOString() })
+  const latest = store.get().project.article
+  if (latest?.redaction && r.article) {
+    store.setArticle({ ...latest, redaction: { ...latest.redaction, wp: { status: r.article.status, date: r.article.date, link: r.article.link, village: r.article.village, checkedAt: Date.now() } } })
+  }
+  return r.villageError
 }

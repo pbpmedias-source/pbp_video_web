@@ -160,6 +160,7 @@ function doPost(e) {
     if (who.role !== 'owner') return json_({ ok: false, error: 'Action réservée au profil Owner.' })
     if (req.action === 'a_valider') return json_({ ok: true, envois: submissions_(null) })
     if (req.action === 'statut_articles') return json_({ ok: true, articles: articlesStatus_(req.articles || []) })
+    if (req.action === 'changer_statut') return json_(Object.assign({ ok: true }, changeArticleStatus_(req)))
     if (req.action === 'reseaux') return json_(Object.assign({ ok: true }, socialTexts_(req.source || {})))
     if (req.action === 'telecharger_morceau') return json_(Object.assign({ ok: true }, downloadChunk_(req.fileId, req.offset, req.length)))
     if (req.action === 'envoi_statut') return json_(Object.assign({ ok: true }, setSubmissionStatus_(req.fileId, req.statut)))
@@ -1277,6 +1278,31 @@ function articlesStatus_(list) {
       village: !!village && village !== '-',
     }
   })
+}
+
+/**
+ * Validation depuis l'appli : article mis en ligne (publish), programmé à une date (future) ou repassé en brouillon (draft).
+ * La page « Village en images » est mise à jour aussitôt.
+ */
+function changeArticleStatus_(req) {
+  const id = Number(req.wpPostId)
+  const status = String(req.status || '')
+  if (!id || ['publish', 'future', 'draft'].indexOf(status) < 0) throw new Error('Demande de statut invalide.')
+  const body = { status: status }
+  if (status === 'future') {
+    const when = new Date(req.date)
+    if (!(when.getTime() > Date.now() + 60000)) throw new Error('Choisissez une date de mise en ligne dans le futur.')
+    body.date = Utilities.formatDate(when, 'Europe/Paris', "yyyy-MM-dd'T'HH:mm:ss")
+  }
+  if (status === 'publish') body.date = Utilities.formatDate(new Date(), 'Europe/Paris', "yyyy-MM-dd'T'HH:mm:ss") // mis en ligne maintenant
+  wp_('/posts/' + id, 'post', body)
+  let villageError = null
+  if (req.jsonId) {
+    try { updateVillage_([{ jsonId: req.jsonId, fiche: JSON.parse(DriveApp.getFileById(req.jsonId).getBlob().getDataAsString('UTF-8')) }], true) }
+    catch (err) { villageError = String(err.message || err) }
+  }
+  const st = articlesStatus_([{ wpPostId: id, jsonId: req.jsonId }])[0] || null
+  return { article: st, villageError: villageError }
 }
 
 /**

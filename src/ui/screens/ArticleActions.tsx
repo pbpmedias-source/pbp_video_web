@@ -35,7 +35,7 @@ export function pendingChanges(b: ArticleBrief) {
 }
 
 /** État de l'article publié : liens, erreurs, informations manquantes. */
-export function PublishedStatus({ brief: b }: { brief: ArticleBrief }) {
+export function PublishedStatus({ brief: b, site = false }: { brief: ArticleBrief; site?: boolean }) {
   const r = b.redaction
   if (!r) return null
   if (r.draft) return (
@@ -47,13 +47,13 @@ export function PublishedStatus({ brief: b }: { brief: ArticleBrief }) {
   )
   return (
     <div className="notice ok" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <span><b>Article publié</b> ({r.profile}) le {when(r.at)}{r.manualAt ? ` · modifié le ${when(r.manualAt)}` : ''}</span>
+      <span><b>Article envoyé dans WordPress</b> ({r.profile}) le {when(r.at)}{r.manualAt ? ` · modifié le ${when(r.manualAt)}` : ''}</span>
       <span>
         {r.wpEditUrl && <><a href={r.wpEditUrl} target="_blank" rel="noopener">Ouvrir dans WordPress</a> · </>}
         <a href={r.docUrl} target="_blank" rel="noopener">Google Doc</a>
         {b.drive && <> · <a href={folderUrl(b.drive.folderId)} target="_blank" rel="noopener">Dossier Drive</a></>}
       </span>
-      {r.wp && (
+      {site && r.wp && (
         <span>
           <b>Sur le site : </b>{wpStatusLabel(r.wp)}
           {r.wp.status === 'publish' && r.wp.link && <> · <a href={r.wp.link} target="_blank" rel="noopener">Voir l'article</a></>}

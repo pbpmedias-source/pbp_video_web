@@ -79,6 +79,9 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
 - Suivi : action `statut_articles` (`articlesStatus_`) → `redaction.wp` {status, date, link, village} relu à l'ouverture de l'écran
   Article (`article/wpStatus.ts`), affiché dans l'état et l'accueil du projet. Alerte d'envoi reporter : e-mail (`notifySubmission_`,
   MailApp, `ALERTE_EMAIL` ou compte du programme, « non » = aucune) + pastille sur « Projets à valider ».
+- Validation (Gestion de la publication, `ui/components/validation.tsx`) : statut sur le site (relu à l'ouverture), « Valider et mettre en
+  ligne », programmer (date), retirer du site ; action Apps Script `changer_statut` (`changeArticleStatus_`, met à jour Village en images),
+  `article/wpStatus.ts` (`changeWpStatus`) ; aperçu et liens WordPress. La ligne « Sur le site » n'est affichée que là (`PublishedStatus site`).
 - Aperçu de l'article (`ui/components/articlePreview.tsx`, HTML nettoyé, présentation proche du site). Réseaux sociaux : action
   `reseaux` (`socialTexts_`, plume de l'article, Facebook + Instagram + mots-clés) → `brief.social`, `SocialTexts` (owner).
 - Sauvegarde (`store/backup.ts`, composants `ui/components/backup.tsx`) : par projet (menu ⋮ › Sauvegarder ce projet ;

@@ -168,3 +168,7 @@ export const requestStatuses = async (c: RedactionConfig, articles: { wpPostId: 
 export interface SocialTexts { facebook: string; instagram: string; hashtags: string[] }
 /** Textes Facebook et Instagram rédigés par Claude, dans le style de la plume de l'article. */
 export const requestSocial = (c: RedactionConfig, source: object) => call<SocialTexts>(c, { action: 'reseaux', source }, 2 * 60_000)
+
+/** Validation : mise en ligne, programmation (date ISO) ou retour en brouillon de l'article dans WordPress. */
+export const requestStatusChange = (c: RedactionConfig, req: { wpPostId: number; jsonId?: string; status: 'publish' | 'future' | 'draft'; date?: string }) =>
+  call<{ article: WpStatus | null; villageError: string | null }>(c, { action: 'changer_statut', ...req }, 2 * 60_000)

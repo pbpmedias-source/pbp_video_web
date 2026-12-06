@@ -160,6 +160,9 @@ Le compte WordPress du programme doit pouvoir modifier les pages (rôle Éditeur
 * **Alerte d'envoi** : quand un reporter envoie un projet, un e-mail part vers le compte Google du programme (ou vers
   l'adresse de la propriété `ALERTE_EMAIL` ; `ALERTE_EMAIL` = `non` pour ne plus en recevoir). Une pastille indique aussi le
   nombre de projets dans « Projets à valider ».
+* **Validation** (Gestion de la publication) : statut de l'article sur le site, **Valider et mettre en ligne**, **Programmer la
+  mise en ligne** à une date, **Retirer du site** (retour en brouillon), aperçu et liens vers WordPress. La page « Village en
+  images » est mise à jour aussitôt. Le compte du programme doit pouvoir publier les articles des plumes (rôle Éditeur).
 * **Aperçu** de l'article tel qu'il apparaîtra sur le site, depuis l'écran Article.
 * **Réseaux sociaux** : textes Facebook et Instagram (avec mots-clés) rédigés par la plume de l'article, modifiables, à copier.
 
