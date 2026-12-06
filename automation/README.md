@@ -167,7 +167,7 @@ Le compte WordPress du programme doit pouvoir modifier les pages (rôle Éditeur
    est active, videz son cache.)
 
 **Présentation** : chaque galerie s'affiche en petites vignettes ; un appui ouvre la photo en grand et toute la galerie
-défile (glisser du doigt, flèches, Échap pour fermer). Après une mise à jour du code court ou du script, exécutez
+défile, d'un article à l'autre (glisser du doigt, flèches, ▶ pour le diaporama automatique, Échap pour fermer). Après une mise à jour du code court ou du script, exécutez
 **`reconstruireVillage`** pour refaire toutes les sections (vignettes légères).
 
 **Anciens articles et articles publiés sans l'appli** : exécutez une fois **`importerAnciensArticlesVillage`**. Tous les articles

@@ -8,8 +8,8 @@
  *
  * Le code affiche le contenu de la page privée « village-en-images-contenu-mon-montage », tenue à jour par le programme
  * Mon Montage : une section par article en ligne (titre et 6 photos au plus), sous le titre de son mois.
- * Les photos sont de petites vignettes ; un appui ouvre la photo en grand, et toute la galerie défile
- * (glisser du doigt, flèches à l'écran ou du clavier ; Échap ou × pour fermer).
+ * Les photos sont de petites vignettes ; un appui ouvre la photo en grand, et toutes les photos de la page défilent
+ * (glisser du doigt, flèches à l'écran ou du clavier, ▶ = diaporama automatique ; Échap ou × pour fermer).
  */
 add_shortcode('village_mon_montage', function () {
 	$page = get_page_by_path('village-en-images-contenu-mon-montage', OBJECT, 'page');
@@ -40,6 +40,8 @@ add_shortcode('village_mon_montage', function () {
 .mmv-slide p{color:#eee;font-size:14px;line-height:1.4;margin:10px 0 0;text-align:center;max-width:800px}
 .mmv-lb button{position:absolute;background:rgba(0,0,0,.45);color:#fff;border:0;border-radius:50%;width:44px;height:44px;font-size:26px;line-height:44px;padding:0;cursor:pointer}
 .mmv-close{top:8px;right:8px}
+.mmv-play{top:8px;left:8px;font-size:18px!important}
+.mmv-slide h4{color:#fff;font-size:15px;margin:0 0 8px;text-align:center;font-weight:600}
 .mmv-prev{left:8px;top:50%;transform:translateY(-50%)}
 .mmv-next{right:8px;top:50%;transform:translateY(-50%)}
 .mmv-count{position:absolute;top:18px;left:0;right:0;text-align:center;color:#ccc;font-size:14px;pointer-events:none}
@@ -48,21 +50,23 @@ add_shortcode('village_mon_montage', function () {
 CSS;
 
 	$js = <<<'JS'
-<script>
+<script data-no-optimize="1" data-no-defer="1" data-cfasync="false" nowprocket>
 (function () {
   if (window.mmvVillage) return; window.mmvVillage = true;
-  var lb, track, count, prev, next, opened = false;
+  var lb, track, count, prev, next, play, timer = null, opened = false;
   function build() {
     lb = document.createElement('div'); lb.className = 'mmv-lb'; lb.hidden = true;
     lb.setAttribute('role', 'dialog'); lb.setAttribute('aria-modal', 'true'); lb.setAttribute('aria-label', 'Photos');
     lb.innerHTML = '<div class="mmv-track"></div><div class="mmv-count"></div>' +
       '<button type="button" class="mmv-prev" aria-label="Photo précédente">‹</button>' +
       '<button type="button" class="mmv-next" aria-label="Photo suivante">›</button>' +
-      '<button type="button" class="mmv-close" aria-label="Fermer">×</button>';
+      '<button type="button" class="mmv-close" aria-label="Fermer">×</button>' +
+      '<button type="button" class="mmv-play" aria-label="Lancer le diaporama">▶</button>';
     document.body.appendChild(lb);
     track = lb.querySelector('.mmv-track'); count = lb.querySelector('.mmv-count');
     prev = lb.querySelector('.mmv-prev'); next = lb.querySelector('.mmv-next');
-    prev.onclick = function () { go(-1) }; next.onclick = function () { go(1) };
+    prev.onclick = function () { stop(); go(-1) }; next.onclick = function () { stop(); go(1) };
+    play = lb.querySelector('.mmv-play'); play.onclick = function () { timer ? stop() : start() };
     lb.querySelector('.mmv-close').onclick = function () { close(true) };
     track.addEventListener('scroll', update, { passive: true });
     // Appui à côté de la photo : fermeture.
@@ -70,8 +74,9 @@ CSS;
     document.addEventListener('keydown', function (e) {
       if (!opened) return;
       if (e.key === 'Escape') close(true);
-      else if (e.key === 'ArrowLeft') go(-1);
-      else if (e.key === 'ArrowRight') go(1);
+      else if (e.key === 'ArrowLeft') { stop(); go(-1) }
+      else if (e.key === 'ArrowRight') { stop(); go(1) }
+      else if (e.key === ' ') { e.preventDefault(); timer ? stop() : start() }
     });
     // Bouton « retour » du téléphone : ferme la visionneuse au lieu de quitter la page.
     window.addEventListener('popstate', function () { if (opened) close(false) });
@@ -82,6 +87,7 @@ CSS;
     count.textContent = n > 1 ? (i + 1) + ' / ' + n : '';
     prev.style.visibility = i > 0 ? 'visible' : 'hidden';
     next.style.visibility = i < n - 1 ? 'visible' : 'hidden';
+    play.style.visibility = n > 1 ? 'visible' : 'hidden';
   }
   function go(d) { track.scrollTo({ left: (index() + d) * track.clientWidth, behavior: 'smooth' }) }
   function open(links, start) {
@@ -90,6 +96,8 @@ CSS;
     links.forEach(function (a) {
       var fig = a.closest('figure'), cap = fig && fig.querySelector('figcaption'), img = a.querySelector('img');
       var s = document.createElement('div'); s.className = 'mmv-slide';
+      var group = a.closest('.wp-block-group'), h = group && group.querySelector('h3');
+      if (h && h.textContent.trim()) { var t = document.createElement('h4'); t.textContent = h.textContent.trim(); s.appendChild(t) }
       var big = document.createElement('img'); big.src = a.getAttribute('href'); big.alt = img ? img.alt : '';
       big.loading = 'lazy'; s.appendChild(big);
       if (cap && cap.textContent.trim()) { var p = document.createElement('p'); p.textContent = cap.textContent.trim(); s.appendChild(p) }
@@ -102,8 +110,21 @@ CSS;
     try { history.pushState({ mmv: 1 }, '') } catch (e) {}
     lb.querySelector('.mmv-close').focus();
   }
+  // Diaporama automatique : photo suivante toutes les 4 s, retour au début après la dernière.
+  function start() {
+    play.textContent = '❚❚'; play.setAttribute('aria-label', 'Arrêter le diaporama');
+    timer = setInterval(function () {
+      var n = track.children.length;
+      if (index() >= n - 1) track.scrollTo({ left: 0, behavior: 'smooth' }); else go(1);
+    }, 4000);
+  }
+  function stop() {
+    if (timer) clearInterval(timer); timer = null;
+    if (play) { play.textContent = '▶'; play.setAttribute('aria-label', 'Lancer le diaporama') }
+  }
   function close(back) {
     if (!opened) return;
+    stop();
     opened = false; lb.hidden = true; track.innerHTML = '';
     document.documentElement.style.overflow = '';
     if (back) { try { if (history.state && history.state.mmv) history.back() } catch (e) {} }
@@ -113,7 +134,8 @@ CSS;
     var a = e.target.closest && e.target.closest('.village-mon-montage .wp-block-gallery a');
     if (!a) return;
     e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation();
-    var links = Array.prototype.slice.call(a.closest('.wp-block-gallery').querySelectorAll('a'));
+    // Toutes les photos de la page, dans l'ordre : le diaporama passe d'un article à l'autre.
+    var links = Array.prototype.slice.call(document.querySelectorAll('.village-mon-montage .wp-block-gallery a'));
     open(links, Math.max(0, links.indexOf(a)));
   }, true);
 })();
