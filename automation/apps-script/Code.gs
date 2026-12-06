@@ -612,7 +612,17 @@ function wp_(path, method, body) {
   })
   const code = res.getResponseCode()
   const text = res.getContentText()
-  if (code === 401 || code === 403) throw new Error('WordPress a refusé l\'accès (' + code + ') : vérifiez WP_USER et le mot de passe d\'application.')
+  if (code === 401 || code === 403) {
+    // Code précis renvoyé par WordPress (ex. rest_forbidden, rest_cannot_edit_others, incorrect_password) : un 401 vient en
+    // général des identifiants, un 403 plutôt d'un droit manquant ou d'une extension de sécurité qui bloque cette adresse.
+    let wpCode = ''
+    try { const j = JSON.parse(text); wpCode = j.code ? ' [' + j.code + (j.message ? ' : ' + String(j.message).replace(/<[^>]+>/g, '').slice(0, 120) : '') + ']' : '' } catch (err) { wpCode = '' }
+    const e = new Error(code === 401
+      ? 'WordPress a refusé l\'accès (401)' + wpCode + ' : vérifiez WP_USER et le mot de passe d\'application.'
+      : 'WordPress a refusé l\'accès (403)' + wpCode + ' sur ' + path.split('?')[0] + ' : droit insuffisant du compte du programme, ou adresse bloquée par une extension de sécurité.')
+    e.httpCode = code
+    throw e
+  }
   if (code === 404) throw new Error('API WordPress introuvable : vérifiez WP_URL (et que l\'API REST n\'est pas désactivée).')
   if (code >= 300) throw new Error('WordPress (' + code + ') : ' + text.slice(0, 200))
   return JSON.parse(text)
@@ -1252,17 +1262,37 @@ function installerMiseAJourVillage() {
  * un article à un autre auteur. À lancer depuis l'éditeur ; aucun secret n'est affiché.
  */
 function verifierPlumes() {
-  const me = wp_('/users/me?context=edit&_fields=id,name,roles')
-  const canAssign = (me.roles || []).some(function (r) { return r === 'administrator' || r === 'editor' })
-  console.log('Compte du programme : ' + me.name + ' (rôles : ' + (me.roles || []).join(', ') + ') — ' +
-    (canAssign ? 'peut attribuer les articles aux plumes.' : 'NE PEUT PAS attribuer les articles à un autre auteur : donnez-lui le rôle Éditeur.'))
+  // 1. Connexion : lecture d'un brouillon (prouve que l'identifiant et le mot de passe d'application fonctionnent).
+  try { wp_('/posts?per_page=1&status=draft&context=edit&_fields=id'); console.log('Connexion WordPress : OK.') }
+  catch (err) { console.log('Connexion WordPress : ÉCHEC — ' + err.message); return }
+  // 2. Compte du programme et son rôle (lecture parfois bloquée par une extension de sécurité).
+  let canAssign = null
+  try {
+    const me = wp_('/users/me?context=edit&_fields=id,name,roles')
+    canAssign = (me.roles || []).some(function (r) { return r === 'administrator' || r === 'editor' })
+    console.log('Compte du programme : ' + me.name + ' (rôles : ' + (me.roles || []).join(', ') + ') — ' +
+      (canAssign ? 'peut attribuer les articles aux plumes.' : 'NE PEUT PAS attribuer les articles à un autre auteur : donnez-lui le rôle Éditeur.'))
+  } catch (err) {
+    console.log('Compte du programme : rôle illisible — ' + err.message + ' Vérifiez dans WordPress (Comptes) qu\'il est Éditeur ou Administrateur.')
+  }
+  // 3. Comptes des plumes : numéro gardé (ou saisi à la main), sinon recherché.
+  const missing = []
   Object.keys(PLUME_COMPTES).forEach(function (plume) {
-    PROPS.deleteProperty('auteur:' + PLUME_COMPTES[plume]) // relu à neuf
-    const id = plumeAuthorId_(plume)
+    const login = PLUME_COMPTES[plume]
+    const manual = PROPS.getProperty('auteur:' + login)
+    let id = manual ? Number(manual) : null
+    if (!id) { try { id = plumeAuthorId_(plume) } catch (err) { id = null } }
     let name = ''
     if (id) { try { name = wp_('/users/' + id + '?context=edit&_fields=name').name } catch (err) { name = '' } }
-    console.log(plume + ' → ' + PLUME_COMPTES[plume] + ' : ' + (id ? 'compte n° ' + id + (name ? ' (« ' + name + ' »)' : '') : 'INTROUVABLE (à créer dans WordPress, ou ce compte n\'a encore rien publié)'))
+    if (!id) missing.push(login)
+    console.log(plume + ' → ' + login + ' : ' + (id ? 'compte n° ' + id + (name ? ' (« ' + name + ' »)' : '') + (manual ? ' [numéro enregistré]' : '') : 'INTROUVABLE'))
   })
+  if (missing.length) {
+    console.log('Comptes introuvables : ' + missing.join(', ') + '. S\'ils existent dans WordPress (la liste des comptes est sans doute bloquée par une ' +
+      'extension de sécurité), indiquez leur numéro à la main : WordPress › Comptes › survolez le compte › Modifier : le numéro est le ' +
+      '« user_id=… » de l\'adresse. Puis, dans Apps Script › Paramètres du projet › Propriétés du script, ajoutez une propriété ' +
+      'nommée « auteur:IDENTIFIANT » (ex. « auteur:Maelle2025P13 ») avec ce numéro pour valeur, et relancez verifierPlumes.')
+  }
 }
 
 /**
@@ -1308,8 +1338,14 @@ function testerConfiguration() {
     console.log('Comptes : ' + err.message)
   }
   if (PROPS.getProperty('WP_URL')) {
-    const me = wp_('/users/me?context=edit')
-    console.log('WordPress : connecté en tant que ' + me.name + ' (rôles : ' + (me.roles || []).join(', ') + ')')
+    try {
+      const me = wp_('/users/me?context=edit')
+      console.log('WordPress : connecté en tant que ' + me.name + ' (rôles : ' + (me.roles || []).join(', ') + ')')
+    } catch (err) {
+      // Lecture du compte bloquée (extension de sécurité) : on vérifie la connexion autrement.
+      wp_('/posts?per_page=1&status=draft&context=edit&_fields=id')
+      console.log('WordPress : connecté (rôle du compte illisible : ' + err.message + ')')
+    }
     const tax = siteTaxonomy_()
     console.log('WordPress : ' + tax.categories.length + ' catégorie(s) (' + tax.categories.slice(0, 8).map(function (c) { return c.name }).join(', ') + (tax.categories.length > 8 ? '…' : '') + '), ' + tax.tags.length + ' étiquette(s) utilisée(s)')
   } else {

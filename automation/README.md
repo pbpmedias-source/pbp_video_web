@@ -202,6 +202,10 @@ de l'IA et relu par l'équipe de PBP Médias. » (une seule fois) et est **attri
 `Code.gs`). Aucun compte n'est créé : exécutez **`verifierPlumes`** dans l'éditeur Apps Script pour voir quels comptes sont
 trouvés et si le compte du programme peut attribuer les articles (rôle Éditeur ou Administrateur requis). Un compte absent
 n'empêche pas la publication : l'article reste au nom du compte du programme et c'est signalé.
+Si `verifierPlumes` affiche « 403 » ou des comptes INTROUVABLE alors qu'ils existent, la lecture des comptes est
+probablement bloquée par une extension de sécurité : indiquez le numéro de chaque compte à la main (WordPress › Comptes ›
+Modifier le compte : `user_id=…` dans l'adresse) dans les **Propriétés du script**, une propriété par plume nommée
+`auteur:IDENTIFIANT` (ex. `auteur:Maelle2025P13` = `11`).
 
 ## Modifier la ligne éditoriale
 Les instructions de rédaction sont en haut de `Code.gs` (`SYSTEM_PROMPT`) : ton, profils, structure, mention IA.
