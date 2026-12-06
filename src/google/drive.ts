@@ -101,8 +101,12 @@ export interface DriveSendResult { jsonId: string; docId: string; folderId: stri
  * Envoie la fiche : `<nom>.json` (données pour l'automatisation, propriété statut=a_rediger)
  * et `<nom>` en Google Doc (version lisible). Un nouvel envoi met à jour les mêmes fichiers.
  */
-export async function sendBriefToDrive(name: string, json: object, html: string, projectId: string, previous?: { jsonId: string; docId: string } | null): Promise<DriveSendResult> {
-  const folderId = await articlesFolder()
+export async function sendBriefToDrive(name: string, json: object, html: string, projectId: string, previous?: { jsonId: string; docId: string; folderId?: string } | null, projectFolderId?: string): Promise<DriveSendResult> {
+  const folderId = projectFolderId ?? await articlesFolder()
+  // Fiche envoyée avant le rangement par projet : ses fichiers rejoignent le dossier du projet.
+  if (previous && previous.folderId !== folderId) {
+    for (const id of [previous.jsonId, previous.docId]) { try { await moveToFolder(id, folderId) } catch { /* fichier disparu : recréé plus bas */ } }
+  }
   const props = { appProperties: { monmontage: 'article', projectId, statut: 'a_rediger' } }
   const jsonId = await upsert(previous?.jsonId, { name: `${name}.json`, mimeType: 'application/json', description: 'Fiche article Mon Montage (données pour la rédaction automatique)', ...props },
     JSON.stringify(json, null, 2), 'application/json', folderId)
@@ -115,14 +119,17 @@ export async function sendBriefToDrive(name: string, json: object, html: string,
  * Photo de la galerie dans le dossier des fiches : réutilise le fichier déjà envoyé s'il existe encore,
  * sinon envoie l'image (JPEG réduit pour le web) et renvoie son identifiant Drive.
  */
-export async function ensureGalleryPhoto(existingId: string | undefined, name: string, getJpeg: () => Promise<Blob>): Promise<string> {
+export async function ensureGalleryPhoto(existingId: string | undefined, name: string, getJpeg: () => Promise<Blob>, projectFolderId?: string): Promise<string> {
+  const folderId = projectFolderId ?? await articlesFolder()
   if (existingId) {
     try {
-      const f = await call(`${API}/${existingId}?fields=id,trashed`)
-      if (f && !f.trashed) return existingId
+      const f = await call(`${API}/${existingId}?fields=id,trashed,parents`)
+      if (f && !f.trashed) {
+        if (!(f.parents ?? []).includes(folderId)) { try { await moveToFolder(existingId, folderId) } catch { /* reste où elle est */ } }
+        return existingId
+      }
     } catch (e) { if (!(e instanceof DriveError) || e.status !== 404) throw e }
   }
-  const folderId = await articlesFolder()
   const { body, type } = multipart({ name, mimeType: 'image/jpeg', parents: [folderId], description: 'Photo de galerie Mon Montage' }, await getJpeg(), 'image/jpeg')
   return (await call(`${UPLOAD}?uploadType=multipart&fields=id`, { method: 'POST', headers: { 'Content-Type': type }, body })).id
 }
@@ -160,6 +167,43 @@ export async function ensureFolder(name: string, parentId: string | null, knownI
   const meta: Record<string, unknown> = { name, mimeType: 'application/vnd.google-apps.folder' }
   if (parentId) meta.parents = [parentId]
   return (await call(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(meta) })).id
+}
+
+/** Range un fichier créé par l'appli dans un autre dossier (retiré de ses dossiers actuels). */
+export async function moveToFolder(fileId: string, folderId: string) {
+  const f = await call(`${API}/${fileId}?fields=id,parents`)
+  const old = (f.parents ?? []).filter((p: string) => p !== folderId)
+  if (!old.length && (f.parents ?? []).includes(folderId)) return
+  await call(`${API}/${fileId}?addParents=${folderId}${old.length ? `&removeParents=${old.join(',')}` : ''}&fields=id`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+}
+
+const PROJECTS_KEY = 'driveProjectsFolderId'
+/** Dossier racine « Mon Montage – Projets » : un sous-dossier par projet (fiche, article, photos, Rushes, Sauvegardes). */
+export async function projectsRoot(): Promise<string> {
+  const id = await ensureFolder('Mon Montage – Projets', null, await getSetting<string>(PROJECTS_KEY))
+  await setSetting(PROJECTS_KEY, id)
+  return id
+}
+
+/** Dossier d'un projet (créé au besoin, renommé si le projet a changé de nom). */
+export async function projectFolder(name: string, knownId?: string | null): Promise<string> {
+  if (knownId) {
+    try {
+      const f = await call(`${API}/${knownId}?fields=id,name,trashed`)
+      if (f && !f.trashed) {
+        if (f.name !== name) await call(`${API}/${knownId}?fields=id`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })
+        return knownId
+      }
+    } catch (e) { if (!(e instanceof DriveError) || e.status !== 404) throw e }
+  }
+  return ensureFolder(name, await projectsRoot())
+}
+
+/** Sous-dossier d'un dossier de projet (« Rushes », « Sauvegardes ») : retrouvé parmi ceux créés par l'appli, sinon créé. */
+export async function subFolder(parentId: string, name: string): Promise<string> {
+  const q = `'${parentId}' in parents and name = '${name.replace(/'/g, "\\'")}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`
+  const r = await call(`${API}?q=${encodeURIComponent(q)}&fields=files(id)&pageSize=1`)
+  return r.files?.[0]?.id ?? ensureFolder(name, parentId)
 }
 
 const RUSHES_KEY = 'driveRushesFolderId'

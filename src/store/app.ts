@@ -474,6 +474,11 @@ class AppStore {
   /** Médias revenus dans l'appli : les vignettes et aperçus se rechargent. */
   mediaChanged() { this.set({ mediaEpoch: this.state.mediaEpoch + 1 }) }
 
+  /** Dossier Drive du projet ouvert. */
+  setDriveFolder(projectId: string, id: string) {
+    if (this.state.project.id === projectId) this.updateProject(p => ({ ...p, driveFolderId: id }))
+  }
+
   /** Rushes archivés dans Drive (projet ouvert). */
   setArchive(projectId: string, archive: NonNullable<Project['archive']>) {
     if (this.state.project.id === projectId) this.updateProject(p => ({ ...p, archive }))

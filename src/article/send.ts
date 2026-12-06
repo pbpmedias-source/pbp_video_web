@@ -5,6 +5,7 @@ import type { ArticleBrief, GalleryPhoto } from './brief'
 import { briefFileName, briefHtml, briefJson, briefMarkdown, MAX_GALLERY } from './brief'
 import { downloadGalleryPhoto, ensureGalleryPhoto, sendBriefToDrive } from '../google/drive'
 import { getMedia, putMedia } from '../store/db'
+import { driveFolderFor } from '../archive/projectFolder'
 import { identifyMedia, MediaImportError, stableCopy, toWebJpeg, usableImage } from '../render/media'
 import { describeImportError } from '../store/app'
 
@@ -14,6 +15,7 @@ import { describeImportError } from '../store/app'
  */
 export async function sendBriefWithGallery(b: ArticleBrief, project: Project, onPhoto?: (done: number, total: number) => void): Promise<ArticleBrief> {
   const base = briefFileName(b)
+  const folderId = await driveFolderFor(project.id) // dossier du projet dans Drive
   const items = b.gallery ?? []
   const gallery: GalleryPhoto[] = []
   for (let i = 0; i < items.length; i++) {
@@ -29,11 +31,11 @@ export async function sendBriefWithGallery(b: ArticleBrief, project: Project, on
       else gallery.push(g)
       continue
     }
-    const driveId = await ensureGalleryPhoto(g.driveId, `${base}_photo-${String(i + 1).padStart(2, '0')}.jpg`, () => toWebJpeg(blob))
+    const driveId = await ensureGalleryPhoto(g.driveId, `${base}_photo-${String(i + 1).padStart(2, '0')}.jpg`, () => toWebJpeg(blob), folderId)
     gallery.push({ ...g, driveId })
   }
   const next: ArticleBrief = { ...b, gallery }
-  const drive = await sendBriefToDrive(briefFileName(next), briefJson(next, project), briefHtml(briefMarkdown(next, project)), project.id, b.drive)
+  const drive = await sendBriefToDrive(briefFileName(next), briefJson(next, project), briefHtml(briefMarkdown(next, project)), project.id, b.drive, folderId)
   return { ...next, drive }
 }
 

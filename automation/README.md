@@ -126,6 +126,15 @@ L'appli garde les informations de suivi renvoyées par le programme (numéro de 
 description YouTube d'origine) et les remet dans la fiche à chaque envoi : une mise à jour corrige toujours le même
 article au lieu d'en créer un nouveau.
 
+## Rangement dans Google Drive
+Chaque projet a son dossier : **Mon Montage – Projets › <nom du projet> (date)**, renommé si le projet change de nom :
+* la fiche (`.json` + version lisible), l'article rédigé (Google Doc) et les photos de la galerie ;
+* **Rushes** : fichiers d'origine archivés (Gestion de la vidéo › Archiver les rushes dans Drive) et fichier projet léger ;
+* **Sauvegardes** : sauvegardes du projet (menu ⋮ › Sauvegarder ce projet › Enregistrer dans Drive).
+
+Les fichiers envoyés avant ce rangement (dossier « Mon Montage – Articles ») rejoignent le dossier de leur projet au
+prochain envoi de la fiche ; l'article Google Doc y est déplacé à la publication suivante.
+
 ## Génériques de la vidéo
 Dans Gestion de la vidéo › Générique de début (ou de fin) › **Proposer les textes à partir de l'article** : Claude écrit
 rubrique, titre, sous-titre, auteur, date, lieu et crédits des deux génériques d'après l'article (ou la fiche), sans rien

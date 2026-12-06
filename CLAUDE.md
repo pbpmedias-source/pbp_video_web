@@ -71,8 +71,11 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   (`.monmontage` d'un projet envoyé par morceaux de 4 Mo base64 : `envoi_debut` = session Drive reprenable créée par le
   programme, `envoi_morceau`), dossier « Mon Montage – À valider » (appProperties statut/projectId/reporter, renvoi = ancien
   à la corbeille). Owner : `PendingSubmissions` (Mes projets) → `telecharger_morceau` → `restoreBackup` → `envoi_statut`.
-- Rushes dans Drive (owner, `RushesCard` dans Gestion de la vidéo, `archive/rushes.ts`) : dossier « Mon Montage – Rushes /
-  <projet> (date) » (drive.file), originaux de `projectMedia` (clips, galerie, musique, fond) envoyés par `uploadLarge`
+- Dossier Drive par projet (`archive/projectFolder.ts`, `Project.driveFolderId`, renommé avec le projet) : « Mon Montage – Projets /
+  <projet> (date) » = fiche .json + Doc + photos de galerie (`sendBriefWithGallery`, anciens fichiers déplacés par `moveToFolder`),
+  article Doc (déplacé par Code.gs), sous-dossiers `Rushes` et `Sauvegardes` (`subFolder`) ; sauvegarde complète : `Sauvegardes complètes`.
+- Rushes dans Drive (owner, `RushesCard` dans Gestion de la vidéo, `archive/rushes.ts`) : sous-dossier « Rushes » du projet
+  (anciennes archives : « Mon Montage – Rushes / <projet> » gardé) (drive.file), originaux de `projectMedia` (clips, galerie, musique, fond) envoyés par `uploadLarge`
   (reprenable 8 Mo), `Project.archive` {folderId, files mediaId→fileId, projectFileId} ; fichier projet léger sans médias
   (`createProjectFile`). `recoverRushes` → `putMediaWithId` (mêmes identifiants) + `store.mediaChanged()` (vignettes).
 - YouTube : Google Identity Services (client OAuth « Application Web », ID collé dans l'appli), envoi reprenable 8 Mo.

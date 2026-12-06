@@ -6,7 +6,10 @@ import { isCarton } from '../model/model'
 import * as db from '../store/db'
 import { store } from '../store/app'
 import { createProjectFile } from '../store/backup'
-import { downloadDriveFile, driveFileAlive, driveToken, ensureFolder, rushesRoot, uploadLarge } from '../google/drive'
+import { downloadDriveFile, driveFileAlive, driveToken, subFolder, uploadLarge } from '../google/drive'
+import { driveFolderFor } from './projectFolder'
+
+const driveFolderAlive = driveFileAlive
 
 export interface ProjectMedia { mediaId: string; name: string; role: string }
 
@@ -49,9 +52,9 @@ export interface ArchiveProgress { file: number; files: number; name: string; se
  */
 export async function archiveRushes(onProgress: (p: ArchiveProgress) => void): Promise<{ sent: number; total: number; folderId: string }> {
   let project = store.get().project
-  const root = await rushesRoot()
-  const created = new Date(project.createdAt).toISOString().slice(0, 10)
-  const folderId = await ensureFolder(`${safe(project.name) || 'Projet'} (${created})`, root, project.archive?.folderId)
+  // Sous-dossier « Rushes » du dossier du projet ; une archive faite avant ce rangement garde son dossier.
+  const known = project.archive?.folderId
+  const folderId = known && await driveFolderAlive(known) ? known : await subFolder(await driveFolderFor(project.id), 'Rushes')
   const files: Record<string, string> = folderId === project.archive?.folderId ? { ...(project.archive?.files ?? {}) } : {}
   // Fichiers supprimés de Drive entre-temps : à renvoyer.
   for (const [mediaId, fileId] of Object.entries(files)) if (!(await driveFileAlive(fileId))) delete files[mediaId]

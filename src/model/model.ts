@@ -186,6 +186,8 @@ export interface Project {
   youtube: YouTubeInfo | null
   /** Dernier envoi pour validation (profil Reporter) : date, taille, fichier reçu par l'owner. */
   submission?: { sentAt: number; size: number; fileId: string } | null
+  /** Dossier Google Drive du projet (fiche, article, photos, Rushes, Sauvegardes). */
+  driveFolderId?: string | null
   /** Rushes archivés dans Google Drive : dossier du projet, fichier Drive de chaque média, fichier projet léger. */
   archive?: { folderId: string; files: Record<string, string>; at: number; projectFileId?: string } | null
   /** Fiche d'informations pour l'article du site (absente tant qu'elle n'a pas été ouverte). */

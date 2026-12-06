@@ -310,6 +310,12 @@ function publishArticle_(f, article, photos, extra) {
   const parent = file.getParents().hasNext() ? file.getParents().next() : DriveApp.getRootFolder()
   const docName = file.getName().replace(/\.json$/, '') + ' – article'
   const docId = upsertDoc_(previous.doc_id, docName, docHtml_(article, html, photos), parent.getId())
+  // L'article rejoint le dossier de la fiche (dossier du projet), même s'il avait été créé ailleurs.
+  try {
+    const doc = DriveApp.getFileById(docId)
+    const parents = doc.getParents()
+    if (!parents.hasNext() || parents.next().getId() !== parent.getId()) doc.moveTo(parent)
+  } catch (err) { console.warn('Article non déplacé', err) }
 
   // Article WordPress : mis à jour s'il existe (sans changer son statut), sinon créé en brouillon.
   let wp = null

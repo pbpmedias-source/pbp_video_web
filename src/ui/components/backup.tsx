@@ -1,7 +1,9 @@
 // Sauvegarde d'un projet (ou de tous) dans un fichier « .monmontage », et import d'une sauvegarde.
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { store } from '../../store/app'
+import { store, useApp } from '../../store/app'
+import { describeDriveError, driveToken, folderUrl, projectsRoot, subFolder, uploadLarge } from '../../google/drive'
+import { driveFolderFor } from '../../archive/projectFolder'
 import { backupContents, createBackup, readBackupIndex, restoreBackup } from '../../store/backup'
 import { FilePickButton, Switch } from './common'
 
@@ -14,6 +16,8 @@ export function BackupPanel({ projectIds }: { projectIds?: string[] }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [made, setMade] = useState<{ file: File; url: string } | null>(null)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
+  const [driveBusy, setDriveBusy] = useState<string | null>(null)
+  const role = useApp(s => s.role)
   const key = projectIds?.join(',')
   useEffect(() => {
     let alive = true
@@ -28,10 +32,27 @@ export function BackupPanel({ projectIds }: { projectIds?: string[] }) {
     try {
       const r = await createBackup(withExports, (d, t) => setBusy(`Préparation ${d + 1}/${t}…`), projectIds)
       setMade({ file: r.file, url: URL.createObjectURL(r.file) })
-      setMessage({ ok: true, text: `Sauvegarde prête : ${projectIds ? '' : `${r.projects} projet(s), `}${taille(r.file.size)}.${r.missing ? ` ${r.missing} média(s) introuvable(s) dans l'appli, non inclus.` : ''} Téléchargez-la, ou partagez-la vers Google Drive.` })
+      setDriveLink(null)
+      setMessage({ ok: true, text: `Sauvegarde prête : ${projectIds ? '' : `${r.projects} projet(s), `}${taille(r.file.size)}.${r.missing ? ` ${r.missing} média(s) introuvable(s) dans l'appli, non inclus.` : ''} Enregistrez-la dans Drive, téléchargez-la ou partagez-la.` })
     } catch (e) { setMessage({ ok: false, text: e instanceof Error ? e.message : String(e) }) }
     finally { setBusy(null) }
   }
+  /** Dans le dossier du projet (sous-dossier « Sauvegardes ») ; tous les projets : « Mon Montage – Projets / Sauvegardes complètes ». */
+  const toDrive = async () => {
+    if (!made) return
+    setMessage(null)
+    try {
+      await driveToken() // fenêtre Google éventuelle : pendant l'appui
+      setDriveBusy('Envoi dans Drive…')
+      const parent = projectIds?.length === 1 ? await driveFolderFor(projectIds[0]) : await projectsRoot()
+      const folder = await subFolder(parent, projectIds?.length === 1 ? 'Sauvegardes' : 'Sauvegardes complètes')
+      await uploadLarge(made.file, made.file.name, folder, sent => setDriveBusy(`Envoi dans Drive : ${taille(sent)} / ${taille(made.file.size)}…`))
+      setMessage({ ok: true, text: `Sauvegarde enregistrée dans Google Drive.` })
+      setDriveLink(folderUrl(folder))
+    } catch (e) { setMessage({ ok: false, text: describeDriveError(e) }) }
+    finally { setDriveBusy(null) }
+  }
+  const [driveLink, setDriveLink] = useState<string | null>(null)
   const share = async () => {
     if (!made) return
     try {
@@ -51,13 +72,18 @@ export function BackupPanel({ projectIds }: { projectIds?: string[] }) {
       <button className="btn block" disabled={!!busy} onClick={() => void create()}>
         {busy ?? `Créer la sauvegarde${size !== null ? ` (environ ${taille(size)})` : ''}`}
       </button>
+      {made && role === 'owner' && (
+        <button className="btn block" disabled={!!driveBusy} onClick={() => void toDrive()}>
+          {driveBusy ?? (projectIds?.length === 1 ? 'Enregistrer dans Drive (dossier du projet)' : 'Enregistrer dans Drive')}
+        </button>
+      )}
       {made && (
         <div className="grid-2">
           <a className="btn-outline" href={made.url} download={made.file.name} style={{ textDecoration: 'none' }}>Télécharger</a>
-          <button className="btn-outline" onClick={() => void share()}>Partager (Drive…)</button>
+          <button className="btn-outline" onClick={() => void share()}>Partager…</button>
         </div>
       )}
-      {message && <div className={message.ok ? 'notice ok' : 'notice'}>{message.text}</div>}
+      {message && <div className={message.ok ? 'notice ok' : 'notice'}>{message.text}{driveLink && message.ok && <> <a href={driveLink} target="_blank" rel="noopener">Ouvrir le dossier</a></>}</div>}
     </div>
   )
 }
