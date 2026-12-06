@@ -286,3 +286,16 @@ de son original sauvegardé. Fonctions à lancer dans Apps Script :
    d'origine de chaque article est d'abord enregistré dans Drive, dossier « Mon Montage – Sauvegardes articles ».
 4. **`annulerRepriseArticle`** : remet un article comme avant (n° dans la propriété `REPRISE_ESSAI`).
 
+## Réécriture des anciens articles par les plumes
+
+Après la reprise, les anciens articles peuvent être réécrits par Claude exactement comme les nouveaux : même ligne éditoriale,
+plume choisie selon le sujet (vie municipale = Laura ou François…), auteur WordPress de la plume, titre, chapô, intertitres,
+extrait, catégorie et étiquettes du site, légendes et textes alternatifs des photos. Seule source : le texte de l'ancien
+article (rien n'est inventé). La date de publication et l'adresse de l'article ne changent pas. Chaque réécriture coûte un
+appel à Claude (avec les photos), comme un nouvel article.
+
+1. **`testerReecritureArticle`** (n° dans `REPRISE_ESSAI`) : crée un brouillon « [Essai réécriture] … » ; l'article ne change pas.
+2. **`reecrireAnciensArticles`** : réécrit tous les anciens articles, quelques-uns par passage (relancez s'il en reste).
+   L'état d'avant (texte, titre, extrait, catégories, étiquettes, auteur, légendes) est enregistré dans Drive.
+3. **`annulerReecritureArticle`** (n° dans `REPRISE_ESSAI`) : remet l'article comme avant la réécriture.
+

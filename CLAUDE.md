@@ -97,6 +97,12 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   (`reprise-elementor:<n°>`), 'builder' à l'annulation ; sans ce code, ignoré. Toujours refait depuis
   l'original sauvegardé (Drive « Mon Montage – Sauvegardes articles », propriété `reprise:<n°>` = `REPRISE_VERSION|fileId`, version ancienne
   ⇒ refaite). `listerAnciensArticles` (à blanc), `testerRepriseArticle` (`REPRISE_ESSAI`), `reprendreAnciensArticles`, `annulerRepriseArticle`.
+- Réécriture des anciens articles par les plumes (Code.gs, `reecriture_`) : texte d'origine (`repriseParts_` + `sourceText_`) → fiche
+  `ficheFromPost_` (faits = ancien texte, consignes de réécriture, catégorie/étiquettes actuelles, vidéo) → `writeArticle_` (même prompt,
+  photos de la médiathèque ≤ 10 pour les légendes, `imageType_`) → `upsertWordPressDraft_` (auteur = plume, statut/date gardés) + légendes
+  dans la médiathèque. Sauvegarde Drive `reecriture-<n°>.json` (texte, titre, extrait, termes, auteur, légendes, Elementor),
+  propriété `reecriture:<n°>` (la reprise ignore alors l'article). `testerReecritureArticle`, `reecrireAnciensArticles` (3,5 min/passage),
+  `annulerReecritureArticle`.
 - Suivi : action `statut_articles` (`articlesStatus_`) → `redaction.wp` {status, date, link, village} relu à l'ouverture de l'écran
   Article (`article/wpStatus.ts`), affiché dans l'état et l'accueil du projet. Alerte d'envoi reporter : e-mail (`notifySubmission_`,
   MailApp, `ALERTE_EMAIL` ou compte du programme, « non » = aucune) + pastille sur « Projets à valider ».

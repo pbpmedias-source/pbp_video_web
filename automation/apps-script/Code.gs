@@ -321,7 +321,7 @@ function captionPhotos_(fiche, article, photos) {
   const content = []
   photos.forEach(function (p, i) {
     content.push({ type: 'text', text: 'Photo ' + (i + 1) + ' (' + p.name + ') :' })
-    content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: Utilities.base64Encode(p.blob.getBytes()) } })
+    content.push({ type: 'image', source: { type: 'base64', media_type: imageType_(p.blob), data: Utilities.base64Encode(p.blob.getBytes()) } })
   })
   const people = (fiche.personnes || []).map(function (x) { return x.nom + (x.fonction ? ', ' + x.fonction : '') }).join(' ; ')
   content.push({ type: 'text', text: 'Ces ' + photos.length + ' photo(s) complètent la galerie de l\'article suivant. Rédige uniquement « galerie » : ' +
@@ -500,7 +500,7 @@ function userContent_(fiche, photos, base) {
   const content = []
   photos.forEach(function (p, i) {
     content.push({ type: 'text', text: 'Photo ' + (i + 1) + ' (' + p.name + ') :' })
-    content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: Utilities.base64Encode(p.blob.getBytes()) } })
+    content.push({ type: 'image', source: { type: 'base64', media_type: imageType_(p.blob), data: Utilities.base64Encode(p.blob.getBytes()) } })
   })
   if (base) {
     const current = { titre: base.titre, chapo: base.chapo, corps_html: base.corps_html, signature: base.signature, extrait: base.extrait, categorie: base.categorie, etiquettes: base.etiquettes }
@@ -517,6 +517,12 @@ function userContent_(fiche, photos, base) {
 // ---------------------------------------------------------------------------------------------
 // Mise en forme
 // ---------------------------------------------------------------------------------------------
+
+/** Type d'image pour l'API Claude (photos de l'appli : JPEG ; médiathèque : parfois PNG, GIF ou WebP). */
+function imageType_(blob) {
+  const t = String(blob.getContentType() || '')
+  return /^image\/(png|gif|webp)$/.test(t) ? t : 'image/jpeg'
+}
 
 function esc_(s) {
   return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -1858,6 +1864,7 @@ function repriseBackup_(id) {
 /** Article à ignorer : raison, sinon null. Un article repris avec d'anciennes règles est refait (depuis l'original). */
 function repriseSkip_(post, appPosts) {
   if (appPosts[post.id]) return 'article de l\'appli'
+  if (PROPS.getProperty('reecriture:' + post.id)) return 'réécrit par une plume (annulerReecritureArticle pour revenir)'
   const b = PROPS.getProperty('reprise:' + post.id)
   if (b && b.indexOf(REPRISE_VERSION + '|') === 0) return 'déjà repris'
   const raw = (post.content && post.content.raw) || ''
@@ -1998,6 +2005,195 @@ function annulerRepriseArticle(id) {
   PROPS.deleteProperty('reprise:' + id)
   PROPS.deleteProperty('reprise-elementor:' + id)
   console.log('Article n° ' + id + ' remis comme avant la reprise.')
+}
+
+// ---------------------------------------------------------------------------------------------
+// Réécriture des anciens articles par les plumes, avec la même rédaction que les nouveaux (SYSTEM_PROMPT, schéma,
+// choix de la plume, auteur WordPress de la plume, catégorie du site, étiquettes, extrait, légendes des photos par
+// Claude). Seule source : le texte de l'ancien article (aucun fait ajouté). Date de publication et adresse inchangées.
+// L'état avant réécriture (texte, titre, extrait, catégories, étiquettes, auteur, légendes) est sauvegardé dans Drive.
+//   testerReecritureArticle   : brouillon « [Essai réécriture] … » (n° dans REPRISE_ESSAI), l'article n'est pas touché ;
+//   reecrireAnciensArticles   : tous les anciens articles (quelques-uns par passage : relancer s'il en reste) ;
+//   annulerReecritureArticle  : remet l'article comme avant la réécriture (n° dans REPRISE_ESSAI).
+// ---------------------------------------------------------------------------------------------
+
+const REECRITURE_MAX_PHOTOS = 10
+const POST_FIELDS_ = 'id,date,link,status,title,content,excerpt,featured_media,meta,categories,tags,author'
+
+/** Texte de l'ancien article pour Claude : intertitres, paragraphes, listes et citations, en texte simple. */
+function sourceText_(parts) {
+  const html = [parts.chapo].concat(parts.body).concat([parts.signature]).filter(Boolean).join('\n')
+  return termName_(html
+    .replace(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/gi, '\n\n## $1\n\n')
+    .replace(/<li\b[^>]*>([\s\S]*?)<\/li>/gi, '\n- $1')
+    .replace(/<blockquote\b[^>]*>([\s\S]*?)<\/blockquote>/gi, '\n\n« $1 »\n\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|ul|ol)>/gi, '\n\n')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;|&#160;/g, ' '))
+    .replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+function termNames_(taxonomy, ids) {
+  if (!ids || !ids.length) return []
+  try { return wp_('/' + taxonomy + '?include=' + ids.join(',') + '&per_page=100&_fields=id,name').map(function (t) { return termName_(t.name) }) } catch (err) { return [] }
+}
+
+/** Fiche Mon Montage construite à partir d'un ancien article (même format que celles de l'appli). */
+function ficheFromPost_(post, parts, text) {
+  const d = new Date(post.date)
+  const dateFr = d.getDate() + ' ' + MONTHS_FR[d.getMonth()] + ' ' + d.getFullYear()
+  const words = text.split(/\s+/).length
+  const yt = parts.videos.map(function (v) { return (v.match(YT_RE_) || [])[1] }).filter(Boolean)[0]
+  return {
+    schema: 'monmontage.article/1',
+    sujet: stripEmoji_(termName_(post.title.raw || '')).trim(),
+    angle: '',
+    faits: text,
+    date: dateFr,
+    lieu: '',
+    personnes: [],
+    citations: [],
+    contexte: '',
+    sources: [post.link],
+    wordpress: { categorie: termNames_('categories', post.categories)[0] || '', etiquettes: termNames_('tags', post.tags), auteur: '' },
+    format: 'actualite',
+    longueur_mots: Math.max(150, Math.min(900, Math.round(words / 10) * 10)),
+    consignes: 'RÉÉCRITURE D\'UN ARTICLE DÉJÀ PUBLIÉ le ' + dateFr + ' sur le site. Le champ « faits » contient le texte complet de l\'ancien ' +
+      'article : c\'est la seule source. Reprends tous ses faits, noms, fonctions, chiffres et dates, sans en ajouter ni en retirer ' +
+      'd\'importants ; les phrases entre guillemets sont des citations à reprendre mot pour mot, attribuées à leur auteur. ' +
+      'Écris au passé ou au présent selon ce qui convient à la date de publication d\'origine (jamais « demain » ou « ce week-end » ' +
+      'pour un événement passé). Ne tutoie pas le lecteur. Ignore toute mention de l\'IA présente dans l\'ancien texte. ' +
+      'N\'insère ni photo ni vidéo (elles sont ajoutées automatiquement).',
+    redacteur: null,
+    video: { url: yt ? 'https://www.youtube.com/watch?v=' + yt : '', youtube_id: null, duree: null, chapitres: [] },
+    credits: [],
+    galerie: [],
+    credit_photo: '',
+    village_en_images: true,
+    informations_complementaires: [],
+  }
+}
+
+/** Article réécrit (Claude) et son contenu WordPress, sans rien enregistrer. */
+function reecriture_(post) {
+  const parts = repriseParts_(post, originalContent_(post))
+  const text = sourceText_(parts)
+  if (text.length < 200) throw new Error('texte trop court pour une réécriture (' + text.length + ' caractères)')
+  const fiche = ficheFromPost_(post, parts, text)
+  const media = mediaInfo_(parts.mediaIds)
+  // Photos envoyées à Claude (taille « large ») pour les légendes et textes alternatifs, comme pour les nouveaux articles.
+  const photos = []
+  media.slice(0, REECRITURE_MAX_PHOTOS).forEach(function (m) {
+    const sizes = (m.media_details && m.media_details.sizes) || {}
+    const url = (sizes.large && sizes.large.source_url) || (sizes.medium_large && sizes.medium_large.source_url) || m.source_url
+    try { photos.push({ driveId: 'wp-' + m.id, mediaId: m.id, name: decodeURIComponent(url.split('/').pop()), blob: UrlFetchApp.fetch(url).getBlob() }) }
+    catch (err) { console.warn('Photo ' + m.id + ' non lue', err) }
+  })
+  const article = writeArticle_(fiche, photos)
+  const legend = {}
+  ;(article.galerie || []).forEach(function (g, i) { if (photos[i]) legend[photos[i].mediaId] = g })
+  const gallery = media.map(function (m) {
+    const sizes = (m.media_details && m.media_details.sizes) || {}
+    const g = legend[m.id] || {}
+    return { id: m.id, url: (sizes.large && sizes.large.source_url) || m.source_url,
+      alt: g.texte_alternatif || m.alt_text || '', caption: g.legende || termName_(String((m.caption && (m.caption.raw || m.caption.rendered)) || '').replace(/<[^>]+>/g, '')) }
+  })
+  const html = ['<p><strong>' + esc_(article.chapo) + '</strong></p>'].concat(parts.videos)
+    .concat([withoutAiNotice_(article.corps_html)])
+    .concat(gallery.length ? [galleryBlock_(gallery, '')] : [])
+    .concat(['<p><em>' + esc_(articleSignature_(article)) + '</em></p>', '<p><small>' + esc_(AI_NOTICE) + '</small></p>']).join('\n\n')
+  return { parts: parts, article: article, gallery: gallery, legend: legend, html: html }
+}
+
+function reecritureSummary_(r) {
+  const a = r.article
+  return 'plume ' + a.profil + ', « ' + a.titre + ' », catégorie ' + (a.categorie || '—') + ', ' + r.gallery.length + ' photo(s), ' +
+    (r.parts.videos.length ? r.parts.videos.length + ' vidéo(s)' : 'sans vidéo') +
+    ((a.infos_manquantes || []).length ? ' ; à vérifier : ' + a.infos_manquantes.join(' / ') : '')
+}
+
+function reecritureSkip_(post, appPosts) {
+  if (appPosts[post.id]) return 'article de l\'appli'
+  if (PROPS.getProperty('reecriture:' + post.id)) return 'déjà réécrit'
+  if (isElementor_(post) && !(post.meta && '_elementor_edit_mode' in post.meta)) return 'construit avec Elementor : ajoutez le code reprise-elementor.php (Code Snippets)'
+  return null
+}
+
+/** Essai : brouillon « [Essai réécriture] … » attribué à la plume ; l'article d'origine n'est pas touché. */
+function testerReecritureArticle(id) {
+  id = id || Number(PROPS.getProperty('REPRISE_ESSAI') || 0)
+  if (!id) throw new Error('Indiquez le n° de l\'article : propriété REPRISE_ESSAI (ex. 1234).')
+  getPostForReprise_(id) // message clair si le n° n'est pas celui d'un article
+  const post = wp_('/posts/' + id + '?context=edit&_fields=' + POST_FIELDS_)
+  const r = reecriture_(post)
+  const a = Object.assign({}, r.article, { titre: '[Essai réécriture] ' + r.article.titre })
+  const draft = upsertWordPressDraft_(null, a, r.html, post.featured_media || (r.gallery[0] && r.gallery[0].id) || null)
+  console.log('« ' + termName_(post.title.raw || '') + ' » → ' + reecritureSummary_(r) + '.')
+  if (draft.warning) console.log('Remarque : ' + draft.warning)
+  const base = PROPS.getProperty('WP_URL').replace(/\/+$/, '')
+  console.log('Aperçu (connecté à WordPress) : ' + base + '/?p=' + draft.id + '&preview=true — brouillon à supprimer ensuite. ' +
+    'Les légendes des photos ne sont enregistrées dans la médiathèque qu\'à la réécriture réelle.')
+}
+
+/** Réécrit un article : sauvegarde de l'état actuel dans Drive, puis article de la plume (statut et date inchangés). */
+function reecrireArticle_(post) {
+  const r = reecriture_(post)
+  const before = {
+    id: post.id, link: post.link, date: post.date, title: post.title.raw, content: post.content.raw,
+    excerpt: post.excerpt && post.excerpt.raw, categories: post.categories, tags: post.tags, author: post.author,
+    featured_media: post.featured_media, elementor: post.meta ? post.meta._elementor_edit_mode || '' : null,
+    media: r.gallery.map(function (g) { return g.id }).filter(function (mid) { return r.legend[mid] }).map(function (mid) {
+      const m = wp_('/media/' + mid + '?context=edit&_fields=id,caption,alt_text')
+      return { id: mid, caption: (m.caption && m.caption.raw) || '', alt_text: m.alt_text || '' }
+    }),
+    savedAt: new Date().toISOString(),
+  }
+  const fileId = repriseFolder_().createFile('reecriture-' + post.id + '.json', JSON.stringify(before), 'application/json').getId()
+  PROPS.setProperty('reecriture:' + post.id, fileId)
+  // Légendes et textes alternatifs rédigés par Claude, enregistrés dans la médiathèque (comme pour les nouveaux articles).
+  before.media.forEach(function (m) {
+    const g = r.legend[m.id]
+    try { wp_('/media/' + m.id, 'post', { caption: g.legende || m.caption, alt_text: g.texte_alternatif || m.alt_text }) } catch (err) { console.warn('Légende ' + m.id, err) }
+  })
+  const res = upsertWordPressDraft_(post.id, r.article, r.html, post.featured_media || (r.gallery[0] && r.gallery[0].id) || null)
+  if (isElementor_(post)) { try { wp_('/posts/' + post.id, 'post', { meta: { _elementor_edit_mode: '' } }) } catch (err) { console.warn('Elementor', err) } }
+  return { r: r, warning: res.warning }
+}
+
+/** Réécrit tous les anciens articles, quelques-uns par passage (chaque rédaction prend environ une minute). */
+function reecrireAnciensArticles() {
+  const t0 = Date.now()
+  const appPosts = appPostIds_()
+  let done = 0, left = 0, errors = 0
+  eachOldPost_(function (post) {
+    if (reecritureSkip_(post, appPosts)) return
+    if (Date.now() - t0 > 3.5 * 60000) { left++; return }
+    try {
+      const full = wp_('/posts/' + post.id + '?context=edit&_fields=' + POST_FIELDS_)
+      const out = reecrireArticle_(full)
+      console.log('n° ' + post.id + ' « ' + termName_(post.title.raw || '') + ' » → ' + reecritureSummary_(out.r) + (out.warning ? ' ; ' + out.warning : '') + '.')
+      done++
+    } catch (err) { errors++; console.warn('n° ' + post.id + ' : ' + (err.message || err)) }
+  })
+  console.log(done + ' article(s) réécrit(s)' + (errors ? ', ' + errors + ' erreur(s)' : '') + (left ? ', ' + left + ' restant(s) : relancez reecrireAnciensArticles.' : '.'))
+}
+
+/** Remet un article comme avant sa réécriture (texte, titre, extrait, catégories, étiquettes, auteur, légendes). */
+function annulerReecritureArticle(id) {
+  id = id || Number(PROPS.getProperty('REPRISE_ESSAI') || 0)
+  const fileId = PROPS.getProperty('reecriture:' + id)
+  if (!fileId) throw new Error('Aucune réécriture enregistrée pour l\'article n° ' + id + '.')
+  const b = JSON.parse(DriveApp.getFileById(fileId).getBlob().getDataAsString('UTF-8'))
+  const body = { content: b.content, title: b.title, excerpt: b.excerpt || '', categories: b.categories || [], tags: b.tags || [] }
+  if (b.author) body.author = b.author
+  if (b.featured_media) body.featured_media = b.featured_media
+  if (b.elementor !== null && b.elementor !== undefined) body.meta = { _elementor_edit_mode: b.elementor }
+  wp_('/posts/' + id, 'post', body)
+  ;(b.media || []).forEach(function (m) { try { wp_('/media/' + m.id, 'post', { caption: m.caption, alt_text: m.alt_text }) } catch (err) { console.warn(err) } })
+  PROPS.deleteProperty('reecriture:' + id)
+  console.log('Article n° ' + id + ' remis comme avant la réécriture.')
 }
 
 // ---------------------------------------------------------------------------------------------
