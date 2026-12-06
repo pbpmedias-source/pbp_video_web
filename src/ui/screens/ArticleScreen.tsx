@@ -7,9 +7,12 @@ import { useEffect, useRef, useState } from 'react'
 import type { ArticleBrief, BriefPerson, BriefQuote, GalleryPhoto } from '../../article/brief'
 import { WRITER_PROFILES, writerInfo, ARTICLE_FORMATS, ARTICLE_LENGTHS, MAX_GALLERY, prefillBrief, refreshBrief } from '../../article/brief'
 import { migrateBrief } from '../../article/pipeline'
+import { refreshWpStatus } from '../../article/wpStatus'
 import type { WpTaxonomy } from '../../automation/redaction'
 import { cachedTaxonomy, categoryTree, fetchTaxonomy, getRedactionConfig } from '../../automation/redaction'
 import { ArticleActions, PublishedStatus } from './ArticleActions'
+import { ArticlePreview } from '../components/articlePreview'
+import { SocialTexts } from '../components/socialTexts'
 import { isCarton, isVideo, nextId } from '../../model/model'
 import { store, useApp } from '../../store/app'
 import { importGalleryFiles, missingPublishedPhotos, recoverPublishedPhotos } from '../../article/send'
@@ -28,10 +31,13 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     store.setArticle(migrateBrief(project.article ? refreshBrief(project.article, project) : prefillBrief(project)))
     void prepareAuth()
+    if (store.get().role === 'owner') void refreshWpStatus().catch(() => undefined) // statut WordPress à jour
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const b = project.article
   const [showMissing, setShowMissing] = useState(false)
+  const [preview, setPreview] = useState(false)
+  const role = useApp(s => s.role)
   if (!b) return null
   const set = (patch: Partial<ArticleBrief>) => store.setArticle({ ...b, ...patch })
   const r = b.redaction
@@ -79,6 +85,7 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
             )}
             {content && (
               <>
+                <button className="btn-outline block" onClick={() => setPreview(true)}>Aperçu de l'article (tel que sur le site)</button>
                 <TextArea label="Chapô (en gras en tête d'article, et en description YouTube)" rows={3} value={content.chapo} onChange={v => setContent({ chapo: v })} />
                 <TextArea label="Texte de l'article" rows={16} value={content.corps} onChange={v => setContent({ corps: v })}
                   helper={<>Ligne vide = nouveau paragraphe · <b>## </b>intertitre · <b>&gt; </b>citation · <b>- </b>liste · <b>**gras**</b> · <b>*italique*</b> · [texte](https://lien)</>} />
@@ -90,6 +97,7 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
             <TextInput label="Étiquettes (séparées par des virgules)" value={b.keywords} onChange={v => set({ keywords: v })} />
             <SiteTags value={b.keywords} onChange={v => set({ keywords: v })} />
             <GallerySection brief={b} onChange={set} />
+            {content && role === 'owner' && <SocialTexts brief={b} />}
             <div className="toggle-row">
               <div className="col grow" style={{ gap: 0 }}>
                 <span className="body-md">Afficher dans « Village en images »</span>
@@ -173,6 +181,7 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
           </section>
         </div>
       </main>
+      {preview && b.redaction?.content && <ArticlePreview brief={b} onClose={() => setPreview(false)} />}
     </div>
   )
 }

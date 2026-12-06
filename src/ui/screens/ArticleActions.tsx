@@ -15,6 +15,7 @@ import { mediaPending, needsYouTube, NeedsAuth, restoreVersion, runDraft, runPip
 import { briefSignature, contentSignature, ficheSignature, textSignature } from '../../article/signatures'
 import { BottomSheet, SheetAction } from '../components/common'
 import { IcCheck, IcCopy, IcEdit, IcLines } from '../icons'
+import { wpStatusLabel } from '../../article/wpStatus'
 import { SubmitPanel } from '../components/submit'
 import { awakeHint, useKeepAwake } from '../components/keepAwake'
 
@@ -52,6 +53,13 @@ export function PublishedStatus({ brief: b }: { brief: ArticleBrief }) {
         <a href={r.docUrl} target="_blank" rel="noopener">Google Doc</a>
         {b.drive && <> · <a href={folderUrl(b.drive.folderId)} target="_blank" rel="noopener">Dossier Drive</a></>}
       </span>
+      {r.wp && (
+        <span>
+          <b>Sur le site : </b>{wpStatusLabel(r.wp)}
+          {r.wp.status === 'publish' && r.wp.link && <> · <a href={r.wp.link} target="_blank" rel="noopener">Voir l'article</a></>}
+          {r.wp.status === 'publish' && <> · {r.wp.village ? 'affiché sur « Village en images »' : (b.village === false ? 'exclu de « Village en images »' : '« Village en images » : mise à jour dans l\'heure')}</>}
+        </span>
+      )}
       {r.wpError && <span style={{ color: '#FFD2AE' }}>WordPress : {r.wpError}</span>}
       {(r.galleryCount ?? 0) > 0 && <span>Galerie : {r.galleryCount} photo(s) en fin d'article, la première en image à la une.</span>}
       {(r.gallerySent ?? 0) > 0 && (r.galleryCount ?? null) === null && (

@@ -300,7 +300,12 @@ function PendingSubmissions({ onOpen }: { onOpen: () => void }) {
   }
   return (
     <div className="card column" style={{ gap: 10, borderColor: 'var(--accent)' }}>
-      <div className="row"><span className="body-lg semi grow">Projets à valider</span><button className="btn-text" onClick={() => void load()}>Actualiser</button></div>
+      <div className="row" style={{ gap: 8 }}>
+        <span className="body-lg semi">Projets à valider</span>
+        {list.length > 0 && <span className="badge" style={{ background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 700 }}>{list.length}</span>}
+        <span className="grow" />
+        <button className="btn-text" onClick={() => void load()}>Actualiser</button>
+      </div>
       {error && <div className="notice">{error}</div>}
       {list.map(s => (
         <div key={s.fileId} className="row" style={{ gap: 10, alignItems: 'center' }}>

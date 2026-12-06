@@ -159,6 +159,8 @@ function doPost(e) {
     // Tout le reste (rédaction, publication, réception des projets) est réservé à l'owner.
     if (who.role !== 'owner') return json_({ ok: false, error: 'Action réservée au profil Owner.' })
     if (req.action === 'a_valider') return json_({ ok: true, envois: submissions_(null) })
+    if (req.action === 'statut_articles') return json_({ ok: true, articles: articlesStatus_(req.articles || []) })
+    if (req.action === 'reseaux') return json_(Object.assign({ ok: true }, socialTexts_(req.source || {})))
     if (req.action === 'telecharger_morceau') return json_(Object.assign({ ok: true }, downloadChunk_(req.fileId, req.offset, req.length)))
     if (req.action === 'envoi_statut') return json_(Object.assign({ ok: true }, setSubmissionStatus_(req.fileId, req.statut)))
     if (req.action === 'ping') {
@@ -1007,7 +1009,7 @@ function submitStart_(who, req) {
   const location = res.getHeaders()['Location'] || res.getHeaders()['location']
   if (res.getResponseCode() !== 200 || !location) throw new Error('Google Drive refuse l\'envoi (' + res.getResponseCode() + ') : ' + res.getContentText().slice(0, 150))
   const uploadId = Utilities.getUuid()
-  CacheService.getScriptCache().put('envoi:' + uploadId, JSON.stringify({ uri: location, size: size, login: who.login, projectId: String(req.projectId || '') }), 21600)
+  CacheService.getScriptCache().put('envoi:' + uploadId, JSON.stringify({ uri: location, size: size, login: who.login, name: who.name, title: title, projectId: String(req.projectId || ''), appUrl: String(req.appUrl || '') }), 21600)
   return { uploadId: uploadId, chunkSize: 4 * 1024 * 1024 }
 }
 
@@ -1037,6 +1039,7 @@ function submitChunk_(who, req) {
   submissions_(who.login).forEach(function (s) {
     if (s.fileId !== fileId && s.projectId === up.projectId && s.statut === 'a_valider') { try { DriveApp.getFileById(s.fileId).setTrashed(true) } catch (err) { /* déjà retiré */ } }
   })
+  try { notifySubmission_(up) } catch (err) { console.warn('Alerte non envoyée', err) }
   return { done: true, fileId: fileId }
 }
 
@@ -1250,6 +1253,77 @@ function installerMiseAJourVillage() {
   ScriptApp.newTrigger('majVillageEnImages').timeBased().everyHours(1).create()
   const page = villagePage_()
   console.log('Mise à jour horaire installée pour la page ' + page.id + ' (' + monthHeadings_(page.content).length + ' titre(s) de mois trouvé(s)).')
+}
+
+// ---------------------------------------------------------------------------------------------
+// Suivi des articles, alerte d'envoi, textes pour les réseaux sociaux
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Statut WordPress des articles demandés ({ wpPostId, jsonId }) : brouillon, programmé, en ligne… avec date et adresse,
+ * et présence sur la page « Village en images ».
+ */
+function articlesStatus_(list) {
+  const ids = list.map(function (a) { return Number(a.wpPostId) }).filter(Boolean)
+  if (!ids.length || !PROPS.getProperty('WP_URL')) return []
+  const posts = {}
+  wp_('/posts?include=' + ids.join(',') + '&per_page=100&status=publish,future,draft,pending,private,trash&context=edit&_fields=id,status,date,link')
+    .forEach(function (p) { posts[p.id] = p })
+  return list.map(function (a) {
+    const p = posts[Number(a.wpPostId)]
+    const village = a.jsonId ? PROPS.getProperty('village:' + a.jsonId) : null
+    return {
+      wpPostId: Number(a.wpPostId), status: p ? p.status : 'absent', date: p ? p.date : null, link: p ? p.link : null,
+      village: !!village && village !== '-',
+    }
+  })
+}
+
+/**
+ * Alerte à l'owner quand un reporter a envoyé un projet : e-mail au compte du programme (ou à ALERTE_EMAIL ;
+ * ALERTE_EMAIL = « non » pour ne plus en recevoir).
+ */
+function notifySubmission_(up) {
+  const setting = String(PROPS.getProperty('ALERTE_EMAIL') || '').trim()
+  if (/^(non|no|0|false)$/i.test(setting)) return
+  const to = setting || Session.getEffectiveUser().getEmail()
+  if (!to) return
+  const folder = PROPS.getProperty('SUBMIT_FOLDER_ID')
+  const link = up.appUrl ? '<p><a href="' + esc_(up.appUrl) + '">Ouvrir Mon Montage</a> › Mes projets › Projets à valider.</p>' : ''
+  MailApp.sendEmail({
+    to: to,
+    subject: 'Mon Montage : « ' + up.title + ' » envoyé par ' + up.name,
+    htmlBody: '<p><b>' + esc_(up.name) + '</b> a envoyé le projet <b>« ' + esc_(up.title) + ' »</b> pour validation.</p>' + link +
+      (folder ? '<p><a href="https://drive.google.com/drive/folders/' + folder + '">Dossier Drive « Mon Montage – À valider »</a></p>' : ''),
+    name: 'Mon Montage',
+  })
+}
+
+const SOCIAL_PROMPT = `Tu écris les textes de partage sur les réseaux sociaux d'un article de PBP Médias (média bénévole de
+Plounéour-Brignogan-Plages), dans le style de la plume indiquée (Laura, François, Loïc, Maëlle, Yann ou Soizic : styles
+d'écriture virtuels générés avec l'IA, pas des personnes). Tu ne rédiges qu'à partir de l'article fourni.
+- « facebook » : 2 à 4 phrases qui donnent envie de lire l'article, puis l'adresse de l'article sur sa propre ligne
+  (exactement celle fournie). 1 ou 2 émojis au plus, seulement s'ils conviennent au sujet (aucun pour un sujet grave).
+- « instagram » : légende de 1 à 3 courts paragraphes (800 caractères au plus) qui se suffit à elle-même ; termine par
+  « Article complet : lien en bio. » ; pas d'adresse web (non cliquable sur Instagram).
+- « hashtags » : 3 à 8 mots-clés sans le #, tirés du sujet, du lieu et de la catégorie (ex. PlounéourBrignoganPlages),
+  sans espace ni accent superflu ; aucun hashtag générique à la mode.
+Règles absolues : aucun fait, chiffre, nom, date ni lieu absent de l'article ; aucune phrase qui prétend une présence sur
+place ; aucune opinion sur des personnes, listes, clubs ou commerces. Sujet municipal, politique ou grave : ton neutre,
+sans émoji. Écris toujours « Plounéour-Brignogan-Plages » avec ses trois majuscules.`
+
+const SOCIAL_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['facebook', 'instagram', 'hashtags'],
+  properties: { facebook: { type: 'string' }, instagram: { type: 'string' }, hashtags: { type: 'array', items: { type: 'string' } } },
+}
+
+/** Textes Facebook et Instagram d'un article (source : titre, chapô, texte, plume, catégorie, adresse). */
+function socialTexts_(source) {
+  const text = 'Plume : ' + (source.plume || 'Laura') + '\nAdresse de l\'article : ' + (source.lien || '[lien de l\'article]') +
+    '\n\nArticle :\n' + JSON.stringify(source, null, 2).slice(0, 30000)
+  const r = claude_(SOCIAL_PROMPT, [{ type: 'text', text: text }], SOCIAL_SCHEMA, 2000, 'low')
+  r.hashtags = (r.hashtags || []).map(function (h) { return String(h).replace(/^#+/, '').replace(/\s+/g, '') }).filter(Boolean).slice(0, 8)
+  return r
 }
 
 // ---------------------------------------------------------------------------------------------

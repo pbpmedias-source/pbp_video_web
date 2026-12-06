@@ -64,7 +64,7 @@ export async function sendForValidation(projectId: string, title: string, onProg
   onProgress('prepare', 0, 0)
   await store.flushSave()
   const { file } = await createBackup(false, (d, t) => onProgress('prepare', d, t), [projectId])
-  const start = await call<{ uploadId: string; chunkSize: number }>(c, { action: 'envoi_debut', projectId, title, size: file.size }, 60_000)
+  const start = await call<{ uploadId: string; chunkSize: number }>(c, { action: 'envoi_debut', projectId, title, size: file.size, appUrl: location.origin + location.pathname }, 60_000)
   const chunk = start.chunkSize || 4 * 1024 * 1024
   let offset = 0
   let fileId = ''

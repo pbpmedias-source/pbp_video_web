@@ -73,6 +73,11 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   titre de mois de la date de l'article (`monthHeadings_`, ordre de la page respecté ; titres créés `monmontage-mois`, retirés
   si vides). Seulement si l'article est `publish`, a des photos et `village_en_images` ≠ false (`brief.village`). Empreinte
   par fiche en propriété `village:<jsonId>`. Page : `VILLAGE_PAGE_ID` ou slug `village-en-images`.
+- Suivi : action `statut_articles` (`articlesStatus_`) → `redaction.wp` {status, date, link, village} relu à l'ouverture de l'écran
+  Article (`article/wpStatus.ts`), affiché dans l'état et l'accueil du projet. Alerte d'envoi reporter : e-mail (`notifySubmission_`,
+  MailApp, `ALERTE_EMAIL` ou compte du programme, « non » = aucune) + pastille sur « Projets à valider ».
+- Aperçu de l'article (`ui/components/articlePreview.tsx`, HTML nettoyé, présentation proche du site). Réseaux sociaux : action
+  `reseaux` (`socialTexts_`, plume de l'article, Facebook + Instagram + mots-clés) → `brief.social`, `SocialTexts` (owner).
 - Sauvegarde (`store/backup.ts`, composants `ui/components/backup.tsx`) : par projet (menu ⋮ › Sauvegarder ce projet ;
   `projectIds`, charte du projet seule, fichier au nom du projet), ou tous (Réglages généraux) ; « Importer un projet » sur Mes projets.
   fichier `.monmontage` = en-tête + index JSON (projets, chartes,

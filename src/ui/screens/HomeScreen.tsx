@@ -111,7 +111,8 @@ export function HomeScreen(p: { onArticle: () => void; onVideo: () => void; onPu
   const totalMs = useMemo(() => planTimeline(project).totalMs, [project])
   const a = project.article
   const ch = a ? pendingChanges(a) : null
-  const articleStatus = a?.redaction?.draft ? 'Rédigé · à relire puis publier' : a?.redaction ? `Publié${a.redaction.wpEditUrl ? ' dans WordPress' : ''}${ch && (ch.content || ch.media || ch.fiche) ? ' · modifications à republier' : ''}`
+  const articleStatus = a?.redaction?.wp && !a.redaction.draft ? `${a.redaction.wp.status === 'publish' ? 'En ligne sur le site' : a.redaction.wp.status === 'future' ? 'Programmé sur le site' : 'Brouillon WordPress à valider'}${ch && (ch.content || ch.media || ch.fiche) ? ' · modifications à republier' : ''}`
+    : a?.redaction?.draft ? 'Rédigé · à relire puis publier' : a?.redaction ? `Publié${a.redaction.wpEditUrl ? ' dans WordPress' : ''}${ch && (ch.content || ch.media || ch.fiche) ? ' · modifications à republier' : ''}`
     : briefStatus(a) === 'vide' ? 'Fiche à préparer' : (a?.facts.trim() ? 'Fiche prête' : 'Fiche à compléter')
   const pub: string[] = []
   pub.push(project.lastExport ? `vidéo exportée ${relative(project.lastExport.exportedAt)}` : 'vidéo pas encore exportée')

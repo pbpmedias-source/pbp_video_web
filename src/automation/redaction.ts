@@ -154,3 +154,17 @@ export interface LoginResult { token: string; role: Role; name: string; login: s
 /** Vérifie identifiant et mot de passe auprès du programme ; renvoie le jeton de session. */
 export const requestLogin = (url: string, login: string, password: string) =>
   call<LoginResult>({ url }, { action: 'connexion', login, password }, 45_000)
+
+// ---------------------------------------------------------------------------------------------
+// Statut WordPress des articles, textes pour les réseaux sociaux
+// ---------------------------------------------------------------------------------------------
+
+export interface WpStatus { wpPostId: number; status: string; date: string | null; link: string | null; village: boolean }
+
+/** Statut WordPress (brouillon, programmé, en ligne…) et présence sur « Village en images ». */
+export const requestStatuses = async (c: RedactionConfig, articles: { wpPostId: number; jsonId?: string }[]) =>
+  (await call<{ articles: WpStatus[] }>(c, { action: 'statut_articles', articles }, 60_000)).articles
+
+export interface SocialTexts { facebook: string; instagram: string; hashtags: string[] }
+/** Textes Facebook et Instagram rédigés par Claude, dans le style de la plume de l'article. */
+export const requestSocial = (c: RedactionConfig, source: object) => call<SocialTexts>(c, { action: 'reseaux', source }, 2 * 60_000)

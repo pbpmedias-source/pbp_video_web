@@ -107,6 +107,8 @@ export interface ArticleBrief {
   writer?: WriterProfile
   /** false : projet absent de la page « Village en images » du site (absent = présent quand l'article est en ligne). */
   village?: boolean
+  /** Textes de partage sur les réseaux sociaux (rédigés par la plume, modifiables). */
+  social?: { facebook: string; instagram: string; hashtags: string; at: number } | null
   /** Réponses aux informations manquantes signalées par Claude (transmises dans la fiche). */
   complements?: { question: string; answer: string }[]
   /** Versions précédentes de l'article (5 au plus, la plus récente en premier). */
@@ -126,6 +128,8 @@ export interface ArticleBrief {
     content?: { chapo: string; corps: string; extrait: string }
     /** Empreintes au moment de la dernière publication : fiche (pour Claude), contenu publié, médias. */
     ficheSig?: string; contentSig?: string
+    /** Dernier statut lu dans WordPress (brouillon, programmé, en ligne) et présence sur « Village en images ». */
+    wp?: { status: string; date: string | null; link: string | null; village: boolean; checkedAt: number }
     /** Article rédigé pour relecture, pas encore publié (ni YouTube, ni WordPress). */
     draft?: boolean
     /** Date de la dernière republication après modification à la main. */

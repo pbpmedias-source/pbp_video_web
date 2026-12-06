@@ -154,6 +154,15 @@ Mise en place (une fois) :
 
 Le compte WordPress du programme doit pouvoir modifier les pages (rôle Éditeur).
 
+## Suivi, alertes et réseaux sociaux
+* **Statut sur le site** : l'écran Article indique si l'article est en brouillon (à valider dans WordPress), programmé ou
+  en ligne (avec lien), et s'il est affiché sur « Village en images ».
+* **Alerte d'envoi** : quand un reporter envoie un projet, un e-mail part vers le compte Google du programme (ou vers
+  l'adresse de la propriété `ALERTE_EMAIL` ; `ALERTE_EMAIL` = `non` pour ne plus en recevoir). Une pastille indique aussi le
+  nombre de projets dans « Projets à valider ».
+* **Aperçu** de l'article tel qu'il apparaîtra sur le site, depuis l'écran Article.
+* **Réseaux sociaux** : textes Facebook et Instagram (avec mots-clés) rédigés par la plume de l'article, modifiables, à copier.
+
 ## Génériques de la vidéo
 Dans Gestion de la vidéo › Générique de début (ou de fin) › **Proposer les textes à partir de l'article** : Claude écrit
 rubrique, titre, sous-titre, auteur, date, lieu et crédits des deux génériques d'après l'article (ou la fiche), sans rien
