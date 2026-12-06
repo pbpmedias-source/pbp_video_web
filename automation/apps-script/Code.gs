@@ -1204,10 +1204,11 @@ function villageSection_(projectId, post, mediaIds) {
   const attr = function (s) { return esc_(s).replace(/"/g, '&quot;') }
   const images = mediaInfo_(mediaIds).map(function (m) {
     const sizes = (m.media_details && m.media_details.sizes) || {}
-    const large = (sizes.large && sizes.large.source_url) || m.source_url
+    // Vignette légère dans la page (moyenne taille), photo entière au clic (lien vers l'original).
+    const small = (sizes.medium && sizes.medium.source_url) || (sizes.thumbnail && sizes.thumbnail.source_url) || (sizes.large && sizes.large.source_url) || m.source_url
     const caption = termName_(String((m.caption && (m.caption.raw || m.caption.rendered)) || '').replace(/<[^>]+>/g, ''))
-    return '<!-- wp:image {"id":' + m.id + ',"sizeSlug":"large","linkDestination":"media"} -->\n' +
-      '<figure class="wp-block-image size-large"><a href="' + attr(m.source_url) + '"><img src="' + attr(large) + '" alt="' + attr(m.alt_text || '') + '" class="wp-image-' + m.id + '"/></a>' +
+    return '<!-- wp:image {"id":' + m.id + ',"sizeSlug":"medium","linkDestination":"media"} -->\n' +
+      '<figure class="wp-block-image size-medium"><a href="' + attr(m.source_url) + '"><img src="' + attr(small) + '" alt="' + attr(m.alt_text || '') + '" class="wp-image-' + m.id + '"/></a>' +
       (caption ? '<figcaption class="wp-element-caption">' + esc_(caption) + '</figcaption>' : '') + '</figure>\n<!-- /wp:image -->'
   }).join('\n\n')
   if (!images) return null
@@ -1378,6 +1379,24 @@ function installerVillageCodeCourt() {
   console.log('Page privée n° ' + id + ' prête (' + (r.changed ? 'sections ajoutées' : 'aucun article en ligne avec photos pour l\'instant') + ').')
   console.log('Étape suivante dans WordPress : extension « Code Snippets » › ajoutez le code fourni (automation/wordpress/village-code-court.php), ' +
     'puis dans Elementor, page « Village en images » › widget « Code court » › [village_mon_montage].')
+}
+
+/**
+ * À lancer après un changement de présentation : reconstruit toutes les sections (articles de l'appli et du site),
+ * par exemple pour passer aux petites vignettes. Le contenu d'origine de la page n'est pas touché.
+ */
+function reconstruireVillage() {
+  discoverFiches_()
+  const items = trackedFiches_()
+  const r = updateVillage_(items, true)
+  console.log('Articles de l\'appli : ' + (r.changed ? 'sections reconstruites.' : 'rien à afficher.'))
+  Object.keys(PROPS.getProperties()).filter(function (k) { return k.indexOf('villagewp:') === 0 && PROPS.getProperty(k).indexOf('-:') !== 0 })
+    .forEach(function (k) { PROPS.setProperty(k, 'a-refaire') })
+  if (PROPS.getProperty('VILLAGE_ARTICLES_WP') !== 'non') {
+    const w = updateVillageWp_(items, 5 * 60000)
+    console.log('Articles du site : ' + w.summary)
+    if (w.left) console.log('Relancez reconstruireVillage pour finir.')
+  }
 }
 
 /** À lancer une fois : vérification de la page « Village en images » toutes les heures. */

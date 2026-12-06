@@ -166,6 +166,10 @@ Le compte WordPress du programme doit pouvoir modifier les pages (rôle Éditeur
 4. Apps Script : **`diagnostiquerVillage`** doit indiquer des sections visibles sur la page. (Si une extension de cache
    est active, videz son cache.)
 
+**Présentation** : chaque galerie s'affiche en petites vignettes ; un appui ouvre la photo en grand et toute la galerie
+défile (glisser du doigt, flèches, Échap pour fermer). Après une mise à jour du code court ou du script, exécutez
+**`reconstruireVillage`** pour refaire toutes les sections (vignettes légères).
+
 **Anciens articles et articles publiés sans l'appli** : exécutez une fois **`importerAnciensArticlesVillage`**. Tous les articles
 en ligne du site qui ont des photos (image mise en avant, puis images de l'article, 6 au plus) sont ajoutés sous le titre de
 leur mois. Les mois déjà présents à la main sur la page (ex. « Novembre - Décembre 2025 », « Été 2025 ») ne sont jamais

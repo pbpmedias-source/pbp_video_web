@@ -84,6 +84,8 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   Articles publiés sans l'appli (`updateVillageWp_`, horaire + `importerAnciensArticlesVillage`) : section `monmontage-projet-wp-<n°>`,
   photos = mise en avant + `wp-image-` du contenu + pièces jointes, suivi `villagewp:<n°>` (date de modification, « -: » = sans photo),
   mois faits à la main sur la page publique affichée ignorés (`monthsInHeadings_` : plages, saisons), `VILLAGE_ARTICLES_WP` = non pour couper.
+  Galeries : vignettes 96 px (taille medium) + visionneuse maison dans le code court (défilement scroll-snap, clavier, retour du
+  téléphone, visionneuse Elementor neutralisée) ; `reconstruireVillage` refait toutes les sections.
 - Suivi : action `statut_articles` (`articlesStatus_`) → `redaction.wp` {status, date, link, village} relu à l'ouverture de l'écran
   Article (`article/wpStatus.ts`), affiché dans l'état et l'accueil du projet. Alerte d'envoi reporter : e-mail (`notifySubmission_`,
   MailApp, `ALERTE_EMAIL` ou compte du programme, « non » = aucune) + pastille sur « Projets à valider ».
