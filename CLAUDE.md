@@ -81,6 +81,9 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   Page Elementor (cas du site) : `installerVillageCodeCourt` → page privée `village-en-images-contenu-mon-montage` (`VILLAGE_CONTENT_ID`,
   `villagePage_` y écrit, `villagePublicPage_` = page publique), affichée par le code court `[village_mon_montage]`
   (`automation/wordpress/village-code-court.php`, extension Code Snippets) ; diagnostic = page publique téléchargée.
+  Articles publiés sans l'appli (`updateVillageWp_`, horaire + `importerAnciensArticlesVillage`) : section `monmontage-projet-wp-<n°>`,
+  photos = mise en avant + `wp-image-` du contenu + pièces jointes, suivi `villagewp:<n°>` (date de modification, « -: » = sans photo),
+  mois faits à la main sur la page publique affichée ignorés (`monthsInHeadings_` : plages, saisons), `VILLAGE_ARTICLES_WP` = non pour couper.
 - Suivi : action `statut_articles` (`articlesStatus_`) → `redaction.wp` {status, date, link, village} relu à l'ouverture de l'écran
   Article (`article/wpStatus.ts`), affiché dans l'état et l'accueil du projet. Alerte d'envoi reporter : e-mail (`notifySubmission_`,
   MailApp, `ALERTE_EMAIL` ou compte du programme, « non » = aucune) + pastille sur « Projets à valider ».

@@ -166,6 +166,13 @@ Le compte WordPress du programme doit pouvoir modifier les pages (rôle Éditeur
 4. Apps Script : **`diagnostiquerVillage`** doit indiquer des sections visibles sur la page. (Si une extension de cache
    est active, videz son cache.)
 
+**Anciens articles et articles publiés sans l'appli** : exécutez une fois **`importerAnciensArticlesVillage`**. Tous les articles
+en ligne du site qui ont des photos (image mise en avant, puis images de l'article, 6 au plus) sont ajoutés sous le titre de
+leur mois. Les mois déjà présents à la main sur la page (ex. « Novembre - Décembre 2025 », « Été 2025 ») ne sont jamais
+touchés. Si le journal indique des articles restants, relancez-la. Ensuite, la mise à jour horaire ajoute aussi les
+nouveaux articles publiés directement dans WordPress (et retire ceux qui sont dépubliés). Pour l'arrêter : propriété
+`VILLAGE_ARTICLES_WP` = `non`.
+
 **Si la page ne se met pas à jour**, exécutez **`diagnostiquerVillage`** dans l'éditeur Apps Script. Le journal indique :
 la mise à jour horaire (installée ou non), la page trouvée et ses titres de mois, puis pour chaque article s'il doit être
 affiché ou pourquoi il ne l'est pas (pas en ligne, sans photo, exclu), et enfin si les sections apparaissent bien sur la page.

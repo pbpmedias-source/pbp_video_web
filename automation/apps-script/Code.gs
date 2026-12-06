@@ -1190,18 +1190,27 @@ function placeSection_(content, projectId, monthKey, section) {
   return c.replace(/\s*$/, '') + '\n\n' + block
 }
 
+/** Photos de la médiathèque (une seule requête), dans l'ordre demandé ; celles qui n'existent plus sont ignorées. */
+function mediaInfo_(ids) {
+  if (!ids.length) return []
+  const list = wp_('/media?include=' + ids.join(',') + '&per_page=100&_fields=id,source_url,alt_text,caption,media_details,mime_type')
+  const byId = {}
+  list.forEach(function (m) { byId[m.id] = m })
+  return ids.map(function (id) { return byId[id] }).filter(function (m) { return m && String(m.mime_type || 'image/').indexOf('image/') === 0 })
+}
+
 /** Section d'un projet : titre de l'article (lien) et galerie (photos de la médiathèque, légendes). */
 function villageSection_(projectId, post, mediaIds) {
   const attr = function (s) { return esc_(s).replace(/"/g, '&quot;') }
-  const images = mediaIds.map(function (id) {
-    const m = wp_('/media/' + id + '?context=edit&_fields=id,source_url,alt_text,caption,media_details')
+  const images = mediaInfo_(mediaIds).map(function (m) {
     const sizes = (m.media_details && m.media_details.sizes) || {}
     const large = (sizes.large && sizes.large.source_url) || m.source_url
-    const caption = String((m.caption && (m.caption.raw || m.caption.rendered)) || '').replace(/<[^>]+>/g, '').trim()
+    const caption = termName_(String((m.caption && (m.caption.raw || m.caption.rendered)) || '').replace(/<[^>]+>/g, ''))
     return '<!-- wp:image {"id":' + m.id + ',"sizeSlug":"large","linkDestination":"media"} -->\n' +
       '<figure class="wp-block-image size-large"><a href="' + attr(m.source_url) + '"><img src="' + attr(large) + '" alt="' + attr(m.alt_text || '') + '" class="wp-image-' + m.id + '"/></a>' +
       (caption ? '<figcaption class="wp-element-caption">' + esc_(caption) + '</figcaption>' : '') + '</figure>\n<!-- /wp:image -->'
   }).join('\n\n')
+  if (!images) return null
   const cls = 'monmontage-projet-' + projectId.replace(/[^\w-]/g, '')
   return '<!-- wp:group {"className":"' + cls + '","layout":{"type":"constrained"}} -->\n<div class="wp-block-group ' + cls + '">' +
     '<!-- wp:heading {"level":3} -->\n<h3 class="wp-block-heading"><a href="' + attr(post.link) + '">' + esc_(termName_((post.title && (post.title.raw || post.title.rendered)) || '')) + '</a></h3>\n<!-- /wp:heading -->\n\n' +
@@ -1254,6 +1263,11 @@ function majVillageEnImages() {
     const items = trackedFiches_()
     const r = updateVillage_(items, false)
     console.log('Village en images : ' + items.length + ' projet(s) suivi(s)' + (r.changed ? ', page mise à jour.' : ', rien à changer.'))
+    // Articles publiés directement dans WordPress (sans l'appli) : ajoutés aussi, sauf mois déjà faits à la main.
+    if (PROPS.getProperty('VILLAGE_ARTICLES_WP') !== 'non') {
+      try { const w = updateVillageWp_(items, 4 * 60000); console.log('Articles WordPress : ' + w.summary) }
+      catch (err) { console.warn('Articles WordPress non traités : ' + (err.message || err)) }
+    }
   } finally {
     lock.releaseLock()
   }
@@ -1372,6 +1386,157 @@ function installerMiseAJourVillage() {
   ScriptApp.newTrigger('majVillageEnImages').timeBased().everyHours(1).create()
   const page = villagePage_()
   console.log('Mise à jour horaire installée pour la page ' + page.id + ' (' + monthHeadings_(page.content).length + ' titre(s) de mois trouvé(s)).')
+}
+
+// ---------------------------------------------------------------------------------------------
+// Village en images : articles publiés directement dans WordPress (sans l'appli), anciens comme nouveaux.
+// Section « monmontage-projet-wp-<n° d'article> » : titre + 6 photos au plus (image mise en avant puis images de
+// l'article, dans l'ordre). Mois déjà présents à la main sur la page publique (ex. « Novembre - Décembre 2025 ») :
+// jamais touchés. Suivi par article en propriété « villagewp:<n°> » (date de modification), comme les fiches.
+// Désactivable : propriété VILLAGE_ARTICLES_WP = non.
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Mois couverts par les titres faits à la main de la page publique telle qu'elle s'affiche (Elementor compris) :
+ * « Décembre 2025 », « Novembre - Décembre 2025 », « Décembre 2025 – Janvier 2026 »… Les titres créés par l'appli
+ * (classe monmontage-mois) ne comptent pas. Renvoie null si la page n'a pas pu être lue (rien n'est alors ajouté).
+ */
+function manualMonths_() {
+  const pub = wp_('/pages/' + villagePublicPage_().id + '?_fields=link')
+  const res = UrlFetchApp.fetch(pub.link + (pub.link.indexOf('?') < 0 ? '?' : '&') + 'mmverif=' + Date.now(), { muteHttpExceptions: true })
+  if (res.getResponseCode() !== 200) return null
+  return monthsInHeadings_(res.getContentText())
+}
+const SEASONS_ = { printemps: [2, 3, 4], ete: [5, 6, 7], automne: [8, 9, 10], hiver: [11, 0, 1] }
+function monthsInHeadings_(html) {
+  const months = {}
+  const names = MONTHS_FR.map(norm_)
+  const re = /<h([1-6])\b([^>]*)>([\s\S]*?)<\/h\1>/gi
+  let m
+  while ((m = re.exec(html))) {
+    if (/monmontage-mois/.test(m[2]) || /monmontage-mois/.test(m[3])) continue
+    const tokens = norm_(m[3]).split(/[^a-z0-9]+/).filter(Boolean)
+    const keys = []
+    let pending = []
+    let ok = tokens.length > 0
+    tokens.forEach(function (t) {
+      const i = names.indexOf(t)
+      if (i >= 0) pending.push(i)
+      else if (SEASONS_[t]) Array.prototype.push.apply(pending, SEASONS_[t]) // « Été 2025 », « Hiver 2026 »
+      else if (/^\d{4}$/.test(t) && pending.length) {
+        // Mois d'un même groupe (« Décembre - Janvier 2026 ») : un mois plus grand que le suivant est de l'année d'avant.
+        const g = pending.map(function (k) { return Number(t) * 12 + k })
+        for (let j = g.length - 2; j >= 0; j--) if (g[j] > g[j + 1]) g[j] -= 12
+        Array.prototype.push.apply(keys, g)
+        pending = []
+      } else if (t !== 'et' && t !== 'a' && t !== 'au') ok = false
+    })
+    if (!ok || pending.length || !keys.length) continue
+    keys.forEach(function (k) { months[k] = true })
+    // Période courte (« Novembre - Décembre 2025 », « Décembre 2025 - Février 2026 ») : mois intermédiaires compris.
+    const lo = Math.min.apply(null, keys)
+    const hi = Math.max.apply(null, keys)
+    if (hi - lo <= 3) for (let k = lo; k <= hi; k++) months[k] = true
+  }
+  return months
+}
+
+/** Photos d'un article WordPress : image mise en avant, puis images du contenu (classe wp-image-<n°>), puis pièces jointes. */
+function postPhotoIds_(post) {
+  const ids = []
+  const add = function (id) { id = Number(id); if (id && ids.indexOf(id) < 0) ids.push(id) }
+  add(post.featured_media)
+  const html = (post.content && post.content.rendered) || ''
+  const re = /wp-image-(\d+)/g
+  let m
+  while ((m = re.exec(html))) add(m[1])
+  if (ids.length < VILLAGE_MAX_PHOTOS) {
+    try { wp_('/media?parent=' + post.id + '&media_type=image&per_page=20&orderby=id&order=asc&_fields=id').forEach(function (x) { add(x.id) }) } catch (err) { /* pas de pièce jointe */ }
+  }
+  return ids
+}
+
+/**
+ * Met à jour la page pour les articles publiés sans l'appli. items : fiches suivies (leurs articles sont exclus).
+ * budget : durée maximale (ms) ; le reste est fait au passage suivant (première reprise des anciens articles).
+ */
+function updateVillageWp_(items, budget) {
+  const t0 = Date.now()
+  const appPosts = {}
+  items.forEach(function (it) { const id = it.fiche.redaction && it.fiche.redaction.wp_post_id; if (id) appPosts[id] = true })
+  const manual = manualMonths_()
+  if (!manual) throw new Error('page publique « Village en images » illisible : rien n\'est ajouté (pour éviter les doublons).')
+  // Liste des articles en ligne (sans le contenu : léger).
+  const posts = []
+  for (let pageNo = 1; pageNo < 100; pageNo++) {
+    const list = wp_('/posts?status=publish&per_page=100&page=' + pageNo + '&orderby=date&order=asc&_fields=id,date,modified,link,title')
+    list.forEach(function (p) { if (!appPosts[p.id]) posts.push(p) })
+    if (list.length < 100) break
+  }
+  let page = null
+  let content = null
+  let changed = false
+  let added = 0
+  let removed = 0
+  let skippedManual = 0
+  let left = 0
+  const place = function (postId, monthKey, section) {
+    if (!page) { page = villagePage_(); content = page.content }
+    const next = placeSection_(content, 'wp-' + postId, monthKey, section)
+    if (next !== content) { content = next; changed = true }
+  }
+  const online = {}
+  posts.forEach(function (p) {
+    online[p.id] = true
+    const prop = 'villagewp:' + p.id
+    const stored = PROPS.getProperty(prop)
+    const d = new Date(p.date)
+    const monthKey = d.getFullYear() * 12 + d.getMonth()
+    if (manual[monthKey]) {
+      skippedManual++
+      if (stored && stored !== '-') { place(p.id, monthKey, null); removed++ }
+      if (stored !== null) PROPS.deleteProperty(prop)
+      return
+    }
+    const key = JSON.stringify([monthKey, p.link, p.modified])
+    if (stored === key || stored === '-:' + key) return // inchangé depuis le dernier passage (« -: » = sans photo)
+    if (Date.now() - t0 > budget) { left++; return }
+    const full = wp_('/posts/' + p.id + '?_fields=id,featured_media,content')
+    const ids = postPhotoIds_(full).slice(0, VILLAGE_MAX_PHOTOS)
+    const section = ids.length ? villageSection_('wp-' + p.id, p, ids) : null
+    if (section) { place(p.id, monthKey, section); added++; PROPS.setProperty(prop, key) }
+    else {
+      if (stored && stored.indexOf('-:') !== 0) { place(p.id, monthKey, null); removed++ }
+      PROPS.setProperty(prop, '-:' + key)
+    }
+  })
+  // Articles retirés du site (dépubliés, supprimés) ou repris par l'appli : section retirée.
+  Object.keys(PROPS.getProperties()).filter(function (k) { return k.indexOf('villagewp:') === 0 }).forEach(function (k) {
+    const id = k.slice(10)
+    if (online[id]) return
+    if (PROPS.getProperty(k).indexOf('-:') !== 0) { place(id, 0, null); removed++ }
+    PROPS.deleteProperty(k)
+  })
+  if (changed) wp_('/pages/' + page.id, 'post', { content: content.replace(/\n{3,}/g, '\n\n') })
+  return {
+    changed: changed, left: left,
+    summary: posts.length + ' article(s) en ligne hors appli, ' + added + ' section(s) ajoutée(s) ou mise(s) à jour, ' + removed + ' retirée(s), ' +
+      skippedManual + ' ignoré(s) (mois déjà faits à la main)' + (left ? ', ' + left + ' restant(s) pour le passage suivant.' : '.'),
+  }
+}
+
+/**
+ * À lancer depuis l'éditeur : reprend les anciens articles du site dans « Village en images » (sauf mois faits à la main).
+ * Si le journal indique des articles restants, relancez-la (ou laissez la mise à jour horaire finir).
+ */
+function importerAnciensArticlesVillage() {
+  PROPS.deleteProperty('VILLAGE_ARTICLES_WP')
+  discoverFiches_()
+  const r = updateVillageWp_(trackedFiches_(), 5 * 60000)
+  const manual = Object.keys(manualMonths_() || {}).map(Number).sort(function (a, b) { return a - b })
+  console.log('Mois faits à la main (non touchés) : ' + (manual.length ? manual.map(monthLabel_).join(', ') : 'aucun') + '.')
+  console.log(r.summary)
+  if (r.left) console.log('Relancez importerAnciensArticlesVillage pour continuer (ou attendez la mise à jour horaire).')
 }
 
 // ---------------------------------------------------------------------------------------------
