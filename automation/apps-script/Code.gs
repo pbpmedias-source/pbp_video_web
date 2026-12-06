@@ -1559,6 +1559,226 @@ function importerAnciensArticlesVillage() {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Reprise des anciens articles (écrits sans l'appli) au modèle Mon Montage : chapô en gras, vidéo YouTube en tête,
+// texte d'origine, galerie « En images » en fin d'article, signature, phrase sur l'IA. Les textes ne sont pas réécrits.
+// Le bloc d'origine qui mentionne l'IA avec une image est retiré. Contenu d'origine sauvegardé dans Drive
+// (« Mon Montage – Sauvegardes articles ») avant toute modification : annulerRepriseArticle le remet.
+//   testerRepriseArticle(n°)  : brouillon d'essai, l'article d'origine n'est pas touché ;
+//   listerAnciensArticles     : ce qui serait fait pour chaque article, sans rien modifier ;
+//   reprendreAnciensArticles  : applique à tous (5 min par passage, relancer s'il en reste).
+// ---------------------------------------------------------------------------------------------
+
+const REPRISE_FOLDER = 'Mon Montage – Sauvegardes articles'
+const YT_RE_ = /https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^"'\s<]*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/i
+
+/** Découpe un contenu WordPress en blocs de premier niveau (blocs Gutenberg, sinon paragraphes de l'éditeur classique). */
+function topBlocks_(raw) {
+  const out = []
+  const re = /<!--\s+(\/)?wp:([a-z0-9\/-]+)(?:\s[\s\S]*?)?\s*(\/)?-->/g
+  let depth = 0, start = 0, last = 0, m
+  const classic = function (html) {
+    html.split(/\n\s*\n/).forEach(function (c) { if (c.trim()) out.push(c.trim()) })
+  }
+  while ((m = re.exec(raw))) {
+    if (m[3]) { // bloc autonome
+      if (depth === 0) { classic(raw.slice(last, m.index)); out.push(m[0]); last = re.lastIndex }
+    } else if (!m[1]) {
+      if (depth === 0) { classic(raw.slice(last, m.index)); start = m.index }
+      depth++
+    } else if (depth > 0) {
+      depth--
+      if (depth === 0) { out.push(raw.slice(start, re.lastIndex)); last = re.lastIndex }
+    }
+  }
+  if (depth === 0) classic(raw.slice(last))
+  else classic(raw.slice(start)) // bloc mal fermé : gardé tel quel
+  return out
+}
+
+function plainText_(html) {
+  return termName_(String(html || '').replace(/<!--[\s\S]*?-->/g, ' ').replace(/\[\/?[a-z_]+[^\]]*\]/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ')).replace(/\s+/g, ' ').trim()
+}
+
+/** Analyse d'un ancien article : morceaux du nouveau modèle, et ce qui a été retiré. */
+function repriseParts_(post) {
+  const raw = (post.content && post.content.raw) || ''
+  const parts = { chapo: '', video: '', body: [], mediaIds: [], signature: '', removed: [], warnings: [] }
+  const addId = function (id) { id = Number(id); if (id && parts.mediaIds.indexOf(id) < 0) parts.mediaIds.push(id) }
+  topBlocks_(raw).forEach(function (b) {
+    const text = plainText_(b)
+    const t = norm_(text)
+    const hasImg = /<img\b|wp:image|wp:gallery|\[gallery|\[caption/i.test(b)
+    // Ancienne mention de l'IA (bloc avec image, ou phrase seule) : retirée, remplacée par la phrase actuelle en fin d'article.
+    if ((/\bia\b|intelligence artificielle/.test(t) && text.length < 500 &&
+        (hasImg || /wp:(group|columns|media-text|cover)/.test(b))) || (!hasImg && text.length < 300 && withoutAiNotice_(b) !== b)) {
+      parts.removed.push(text.slice(0, 140) || '(image seule)'); return
+    }
+    if (!text && !hasImg && !/<iframe|<video|wp:embed|wp:video|youtu/i.test(b)) return // paragraphe vide
+    const yt = b.match(YT_RE_)
+    if (yt && !parts.video && plainText_(b.replace(new RegExp(YT_RE_.source + '[^\\s<"\']*', 'gi'), '').replace(/https?:\/\/\S+/g, '')).length === 0) {
+      parts.video = 'https://www.youtube.com/watch?v=' + yt[1]; return
+    }
+    if (hasImg && text.length <= 300 && !/<p\b[^>]*>[^<]{80,}/.test(b)) {
+      const ids = []
+      let m
+      const r1 = /wp-image-(\d+)|"id":(\d+)|attachment_(\d+)/g
+      while ((m = r1.exec(b))) ids.push(m[1] || m[2] || m[3])
+      const g = b.match(/\[gallery[^\]]*\bids="([\d,\s]+)"/)
+      if (g) g[1].split(',').forEach(function (x) { ids.push(x.trim()) })
+      if (ids.length) { ids.forEach(addId); return }
+      parts.warnings.push('image sans n° de médiathèque gardée dans le texte')
+    }
+    parts.body.push(b)
+  })
+  // Chapô : premier paragraphe de texte ; signature : dernier paragraphe court du type « Par … ».
+  const isPara = function (b) { return /^(<!-- wp:paragraph[^>]*-->\s*)?<p\b/i.test(b) }
+  if (parts.body.length && isPara(parts.body[0]) && plainText_(parts.body[0]).length >= 40) {
+    const inner = parts.body.shift().replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*<p\b[^>]*>|<\/p>\s*$/gi, '').replace(/<\/?(strong|b)\b[^>]*>/gi, '').trim()
+    parts.chapo = '<p><strong>' + inner + '</strong></p>'
+  }
+  const lastB = parts.body[parts.body.length - 1]
+  if (lastB && isPara(lastB) && plainText_(lastB).length < 140 && /^(par |texte|photos?\b|reportage|[—–-]\s)/i.test(plainText_(lastB))) {
+    parts.signature = '<p><em>' + parts.body.pop().replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*<p\b[^>]*>|<\/p>\s*$/gi, '').replace(/<\/?(em|i)\b[^>]*>/gi, '').trim() + '</em></p>'
+  }
+  addId(post.featured_media) // la photo mise en avant ouvre la galerie, comme dans les articles de l'appli
+  if (post.featured_media) { parts.mediaIds.unshift(parts.mediaIds.splice(parts.mediaIds.indexOf(Number(post.featured_media)), 1)[0]) }
+  return parts
+}
+
+/** Nouveau contenu de l'article, au modèle des articles de l'appli. */
+function repriseHtml_(parts) {
+  const out = []
+  if (parts.chapo) out.push(parts.chapo)
+  if (parts.video) {
+    out.push('<!-- wp:embed {"url":"' + parts.video + '","type":"video","providerNameSlug":"youtube","responsive":true} -->' +
+      '<figure class="wp-block-embed is-type-video is-provider-youtube wp-block-embed-youtube"><div class="wp-block-embed__wrapper">\n' +
+      parts.video + '\n</div></figure><!-- /wp:embed -->')
+  }
+  // Texte de l'éditeur classique sans balise <p> : mis en paragraphe (WordPress n'ajoute plus les <p> dans un contenu en blocs).
+  parts.body.forEach(function (b) {
+    const block = /^\s*(<!--\s*wp:|<(p|h[1-6]|ul|ol|blockquote|figure|div|table|iframe|pre|hr|section|video|audio)\b|\[)/i.test(b)
+    out.push(withoutAiNotice_(block ? b : '<p>' + b.trim().replace(/\n/g, '<br>') + '</p>'))
+  })
+  const media = mediaInfo_(parts.mediaIds).map(function (m) {
+    const sizes = (m.media_details && m.media_details.sizes) || {}
+    return { id: m.id, url: (sizes.large && sizes.large.source_url) || m.source_url, alt: m.alt_text || '',
+      caption: termName_(String((m.caption && (m.caption.raw || m.caption.rendered)) || '').replace(/<[^>]+>/g, '')) }
+  })
+  if (media.length) out.push(galleryBlock_(media, ''))
+  if (parts.signature) out.push(parts.signature)
+  out.push('<p><small>' + esc_(AI_NOTICE) + '</small></p>')
+  return out.join('\n\n')
+}
+
+/** Article déjà au modèle, fait avec l'appli, ou construit avec Elementor (contenu non modifiable) : raison, sinon null. */
+function repriseSkip_(post, appPosts) {
+  if (appPosts[post.id]) return 'article de l\'appli'
+  if (PROPS.getProperty('reprise:' + post.id)) return 'déjà repris'
+  const raw = (post.content && post.content.raw) || ''
+  if (raw.indexOf(AI_NOTICE) >= 0 && /<h2>En images<\/h2>/.test(raw)) return 'déjà au modèle'
+  if (/class="elementor[\s"]/.test((post.content && post.content.rendered) || '')) return 'construit avec Elementor (non modifiable par le programme)'
+  if (!raw.trim()) return 'contenu vide'
+  return null
+}
+
+function appPostIds_() {
+  const ids = {}
+  discoverFiches_()
+  trackedFiches_().forEach(function (it) { const id = it.fiche.redaction && it.fiche.redaction.wp_post_id; if (id) ids[id] = true })
+  return ids
+}
+
+function getPostForReprise_(id) {
+  return wp_('/posts/' + id + '?context=edit&_fields=id,date,link,status,title,content,featured_media')
+}
+
+function repriseSummary_(parts) {
+  return (parts.chapo ? 'chapô' : 'pas de chapô') + ', ' + (parts.video ? 'vidéo ' + parts.video : 'sans vidéo') + ', ' +
+    parts.body.length + ' bloc(s) de texte, ' + parts.mediaIds.length + ' photo(s) en galerie' + (parts.signature ? ', signature' : '') +
+    (parts.removed.length ? ' ; retiré : « ' + parts.removed.join(' » ; « ') + ' »' : ' ; aucun bloc IA trouvé') +
+    (parts.warnings.length ? ' ; attention : ' + parts.warnings.join(', ') : '')
+}
+
+/** Essai sur un article (n° WordPress) : crée un brouillon « [Essai reprise] … » à prévisualiser ; l'original ne change pas. */
+function testerRepriseArticle(id) {
+  id = id || Number(PROPS.getProperty('REPRISE_ESSAI') || 0)
+  if (!id) throw new Error('Indiquez le n° de l\'article : propriété REPRISE_ESSAI (ex. 1234), ou appel testerRepriseArticle(1234).')
+  const post = getPostForReprise_(id)
+  const skip = repriseSkip_(post, appPostIds_())
+  if (skip && skip !== 'déjà repris') console.log('Remarque : ' + skip + '.')
+  const parts = repriseParts_(post)
+  const draft = wp_('/posts', 'post', { title: '[Essai reprise] ' + termName_(post.title.raw || ''), status: 'draft', content: repriseHtml_(parts) })
+  const base = PROPS.getProperty('WP_URL').replace(/\/+$/, '')
+  console.log('« ' + termName_(post.title.raw || '') + ' » : ' + repriseSummary_(parts) + '.')
+  console.log('Aperçu (connecté à WordPress) : ' + base + '/?p=' + draft.id + '&preview=true — brouillon à supprimer ensuite (Articles › Brouillons).')
+}
+
+/** Liste, sans rien modifier, ce que la reprise ferait pour chaque ancien article. */
+function listerAnciensArticles() {
+  const appPosts = appPostIds_()
+  let n = 0
+  for (let pageNo = 1; pageNo < 100; pageNo++) {
+    const list = wp_('/posts?status=publish,private,future&per_page=50&page=' + pageNo + '&orderby=date&order=asc&context=edit&_fields=id,date,link,status,title,content,featured_media')
+    list.forEach(function (post) {
+      const skip = repriseSkip_(post, appPosts)
+      const title = termName_(post.title.raw || '') + ' (n° ' + post.id + ', ' + String(post.date).slice(0, 10) + ')'
+      if (skip) { console.log(title + ' : ignoré — ' + skip + '.'); return }
+      n++
+      console.log(title + ' : ' + repriseSummary_(repriseParts_(post)) + '.')
+    })
+    if (list.length < 50) break
+  }
+  console.log(n + ' article(s) à reprendre. Essai sur un article : testerRepriseArticle ; tout appliquer : reprendreAnciensArticles.')
+}
+
+function repriseFolder_() {
+  const it = DriveApp.getFoldersByName(REPRISE_FOLDER)
+  return it.hasNext() ? it.next() : DriveApp.createFolder(REPRISE_FOLDER)
+}
+
+/** Reprend un article : sauvegarde du contenu d'origine dans Drive, puis nouveau contenu. */
+function reprendreArticle_(post) {
+  const parts = repriseParts_(post)
+  const html = repriseHtml_(parts)
+  const backup = repriseFolder_().createFile('article-' + post.id + '.json', JSON.stringify({
+    id: post.id, link: post.link, title: post.title.raw, date: post.date, content: post.content.raw, savedAt: new Date().toISOString(),
+  }), 'application/json')
+  wp_('/posts/' + post.id, 'post', { content: html })
+  PROPS.setProperty('reprise:' + post.id, backup.getId())
+  return parts
+}
+
+/** Applique la reprise à tous les anciens articles (en ligne, privés, programmés). Relancer si le journal l'indique. */
+function reprendreAnciensArticles() {
+  const t0 = Date.now()
+  const appPosts = appPostIds_()
+  let done = 0, left = 0, errors = 0
+  for (let pageNo = 1; pageNo < 100; pageNo++) {
+    const list = wp_('/posts?status=publish,private,future&per_page=50&page=' + pageNo + '&orderby=date&order=asc&context=edit&_fields=id,date,link,status,title,content,featured_media')
+    list.forEach(function (post) {
+      if (repriseSkip_(post, appPosts)) return
+      if (Date.now() - t0 > 5 * 60000) { left++; return }
+      try { console.log('« ' + termName_(post.title.raw || '') + ' » (n° ' + post.id + ') : ' + repriseSummary_(reprendreArticle_(post)) + '.'); done++ }
+      catch (err) { errors++; console.warn('n° ' + post.id + ' : ' + (err.message || err)) }
+    })
+    if (list.length < 50) break
+  }
+  console.log(done + ' article(s) repris' + (errors ? ', ' + errors + ' erreur(s)' : '') + (left ? ', ' + left + ' restant(s) : relancez reprendreAnciensArticles.' : '.') +
+    ' Contenus d\'origine dans Drive : « ' + REPRISE_FOLDER + ' ».')
+}
+
+/** Remet le contenu d'origine d'un article repris (n° WordPress ; sinon propriété REPRISE_ESSAI). */
+function annulerRepriseArticle(id) {
+  id = id || Number(PROPS.getProperty('REPRISE_ESSAI') || 0)
+  const fileId = PROPS.getProperty('reprise:' + id)
+  if (!fileId) throw new Error('Aucune sauvegarde pour l\'article n° ' + id + '.')
+  const saved = JSON.parse(DriveApp.getFileById(fileId).getBlob().getDataAsString('UTF-8'))
+  wp_('/posts/' + id, 'post', { content: saved.content })
+  PROPS.deleteProperty('reprise:' + id)
+  console.log('Article n° ' + id + ' remis comme avant la reprise.')
+}
+
+// ---------------------------------------------------------------------------------------------
 // Suivi des articles, alerte d'envoi, textes pour les réseaux sociaux
 // ---------------------------------------------------------------------------------------------
 

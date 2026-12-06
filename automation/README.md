@@ -262,3 +262,20 @@ Après une modification : **Déployer › Gérer les déploiements › ✏️ �
 * **WordPress refuse l'accès** : vérifiez `WP_USER` / `WP_APP_PASSWORD`, et qu'aucune extension de sécurité ne bloque
   l'API REST (`/wp-json/`).
 * Les erreurs détaillées sont visibles dans Apps Script › **Exécutions**.
+
+## Reprise des anciens articles au modèle Mon Montage
+
+Les articles écrits sans l'appli peuvent être remis au même modèle que ceux de l'appli : chapô en gras, vidéo YouTube en tête,
+texte d'origine (jamais réécrit), galerie « En images » en fin d'article (image mise en avant en premier), signature
+(« Par … » en fin d'article), puis la phrase « Article rédigé avec l'aide de l'IA et relu par l'équipe de PBP Médias. ».
+L'ancien bloc qui parlait de l'IA (avec son image) est retiré. Fonctions à lancer dans Apps Script :
+
+1. **`listerAnciensArticles`** : ne modifie rien ; le journal indique pour chaque article ce qui sera fait (chapô, vidéo,
+   photos, bloc IA retiré) ou pourquoi il est ignoré (article de l'appli, construit avec Elementor…).
+2. **`testerRepriseArticle`** : propriété `REPRISE_ESSAI` = n° d'un article (visible dans l'adresse de modification,
+   `post=1234`). Crée un brouillon « [Essai reprise] … » à prévisualiser ; l'article d'origine n'est pas touché.
+   Supprimez ensuite le brouillon.
+3. **`reprendreAnciensArticles`** : applique à tous (5 minutes par passage ; relancez si le journal l'indique). Le contenu
+   d'origine de chaque article est d'abord enregistré dans Drive, dossier « Mon Montage – Sauvegardes articles ».
+4. **`annulerRepriseArticle`** : remet un article comme avant (n° dans la propriété `REPRISE_ESSAI`).
+
