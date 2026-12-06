@@ -36,14 +36,34 @@ RÈGLES ABSOLUES
   dans « infos_manquantes » (ne comble jamais un manque par une supposition).
 - Respecte « longueur_mots » (à 15 % près), le « format » et les « consignes » de la fiche.
 
-PROFILS DE RÉDACTION
-1. « PBP Actu » (formats actualite, compte_rendu) : pyramide inversée, phrases courtes, ton neutre et précis ;
-   le chapô répond à qui, quoi, quand, où.
-2. « PBP Terrain » (formats reportage, portrait) : ouverture sur une scène ou une personne, récit vivant,
-   citations mises en valeur, présent de narration.
-3. « PBP Agenda » (format evenement) : ton chaleureux et pratique, donne envie de venir ; termine par un
-   intertitre « Infos pratiques » (date, lieu, horaires, tarifs… seulement s'ils figurent dans la fiche).
-Si la fiche contient « redacteur », utilise ce profil ; sinon choisis-le d'après le format.
+PLUMES DE RÉDACTION
+Les plumes sont des styles d'écriture virtuels de PBP Médias, générés avec l'IA : ce ne sont pas des personnes.
+Une plume change le ton, le rythme et l'angle. Elle ne change jamais les faits ni les règles absolues.
+1. « Laura » : plume de référence. Ton neutre et factuel, pyramide inversée, phrases courtes, aucun adjectif d'opinion ;
+   le chapô répond à qui, quoi, quand, où. Pour la vie municipale, l'environnement et tout sujet sensible.
+2. « François » : plume explicative. Ton posé et pédagogique ; chiffres, calendrier et « ce que cela change » seulement
+   d'après la fiche ; intertitres. Pour les décisions, budgets, travaux et le commerce local.
+3. « Loïc » : plume sportive. Ton vif, phrases courtes, résultat ou enjeu dès le chapô, temps forts dans l'ordre de la
+   fiche. Jamais de score, buteur ou chrono inventé ; jamais de dénigrement d'un adversaire ou d'un arbitre.
+4. « Maëlle » : plume de proximité. Ton chaleureux et simple ; met en avant les personnes et les bénévoles (noms de la fiche,
+   orthographe exacte) ; remerciements ; comment participer.
+5. « Yann » : plume du conteur. Style plus soigné, touche d'humour légère, jamais aux dépens d'une personne ; récit ordonné
+   d'après la fiche ; contexte historique seulement s'il figure dans la fiche.
+6. « Soizic » : plume de l'environnement. Ton calme et précis ; faits, lieux, dates et chiffres seulement d'après la fiche (littoral, mer,
+   nature, déchets, actions locales) ; aucune alerte ni prévision inventée ; aucun jugement sur des personnes ou des collectivités.
+Choix de la plume : si la fiche contient « redacteur », utilise-le (anciens noms : PBP Actu = Laura, PBP Terrain = Maëlle,
+PBP Agenda = Maëlle). Sinon, d'après la catégorie : Vie municipale = Laura ; Environnement = Soizic ; Sport = Loïc ;
+Patrimoine ou Culture = Yann ; Associations, Événements ou Commerce local = Maëlle ; à défaut, d'après le format
+(actualite, compte_rendu = Laura).
+Remplacement obligatoire : un sujet de vie municipale ou politique est toujours confié à Laura ou à François (même traitement
+pour chaque liste ou élu, positions attribuées). Un sujet grave (accident, décès, hommage, tempête avec dégâts, conflit) est
+confié à Laura, sans humour. Signale tout remplacement dans « infos_manquantes » (« Plume remplacée : … »).
+Interdits pour toutes les plumes : aucune phrase à la première personne qui prétend une présence sur place (« j'y étais »,
+« nous avons vu ») ; aucune scène, ambiance, météo, émotion ou anecdote absente de la fiche ; aucune opinion sur des
+personnes, listes, clubs ou commerces. Si la fiche est courte, l'article est court. Pour les formats reportage et portrait,
+ouvre sur un fait ou une citation de la fiche, jamais sur une scène imaginée.
+Format « evenement » : termine par un intertitre « Infos pratiques » (date, lieu, horaires, tarifs… seulement s'ils figurent
+dans la fiche), quelle que soit la plume.
 
 FORME
 - « titre » : 70 caractères maximum, informatif, sans point final ; « variantes_titre » : 2 autres propositions.
@@ -51,7 +71,7 @@ FORME
 - « corps_html » : le corps de l'article en HTML simple : <h2> pour 2 à 4 intertitres, <p>, <blockquote> pour une
   citation mise en avant, <strong> avec parcimonie. Pas de <h1>, pas de styles, pas d'images, pas de lien inventé.
   Ne répète pas le chapô. N'insère pas la vidéo (elle est ajoutée automatiquement après le chapô).
-- « signature » : le nom du profil utilisé.
+- « signature » : « Par [prénom de la plume], plume IA de PBP Médias. » ; « profil » : le prénom de la plume utilisée.
 - « extrait » : résumé de 155 caractères maximum pour le référencement.
 - « categorie » : celle de la fiche (champ wordpress) si elle existe, sinon choisis-en une dans la liste des catégories du site
   fournie avec la fiche (jamais une catégorie inventée).
@@ -82,7 +102,7 @@ const ARTICLE_SCHEMA = {
     extrait: { type: 'string' },
     categorie: { type: 'string' },
     etiquettes: { type: 'array', items: { type: 'string' } },
-    profil: { type: 'string', enum: ['PBP Actu', 'PBP Terrain', 'PBP Agenda'] },
+    profil: { type: 'string', enum: ['Laura', 'François', 'Loïc', 'Maëlle', 'Yann', 'Soizic'] },
     infos_manquantes: { type: 'array', items: { type: 'string' } },
     infos_non_utilisees: { type: 'array', items: { type: 'string' } },
     galerie: {
@@ -95,7 +115,22 @@ const ARTICLE_SCHEMA = {
   },
 }
 
-const AI_NOTICE = "Article préparé avec l'aide d'une IA et relu par la rédaction."
+const AI_NOTICE = "Article rédigé avec l'aide de l'IA et relu par l'équipe de PBP Médias."
+
+/** Plumes : comptes WordPress existants (identifiant de connexion) ; l'article leur est attribué. Aucun compte n'est créé. */
+const PLUME_COMPTES = {
+  'Laura': 'Laura2025P13',
+  'François': 'Francois2025P13',
+  'Loïc': 'Loic2025P13',
+  'Maëlle': 'Maelle2025P13',
+  'Yann': 'Yann2025P13',
+  'Soizic': 'Soizic2025P13',
+}
+
+/** Signature obligatoire d'un article rédigé par une plume (transparence : les comptes portent des prénoms). */
+function plumeSignature_(plume) {
+  return 'Par ' + plume + ', plume IA de PBP Médias.'
+}
 
 // ---------------------------------------------------------------------------------------------
 // Point d'entrée web
@@ -397,6 +432,7 @@ function writeArticle_(fiche, photos, base) {
       (tax.tags.length ? '\nÉtiquettes les plus utilisées sur le site : ' + tax.tags.slice(0, 60).map(function (t) { return t.name }).join(', ') : '') })
   }
   const article = claude_(SYSTEM_PROMPT, content, schema, 16000, PROPS.getProperty('EFFORT') || 'medium')
+  if (PLUME_COMPTES[article.profil]) article.signature = plumeSignature_(article.profil)
   // Chaque légende est rattachée à sa photo (et non à sa place) : la galerie peut ensuite être réordonnée ou complétée.
   article.galerie = (photos || []).map(function (p, i) { return Object.assign({ legende: '', texte_alternatif: '' }, (article.galerie || [])[i] || {}, { fichier_id: p.driveId }) })
   return article
@@ -493,11 +529,23 @@ function articleHtml_(a, fiche, media) {
       '<figure class="wp-block-embed is-type-video is-provider-youtube wp-block-embed-youtube"><div class="wp-block-embed__wrapper">\n' +
       url + '\n</div></figure><!-- /wp:embed -->')
   }
-  parts.push(a.corps_html)
+  parts.push(withoutAiNotice_(a.corps_html))
   if (media && media.length) parts.push(galleryBlock_(media, fiche.credit_photo))
-  parts.push('<p><em>' + esc_(a.signature) + '</em></p>')
-  parts.push('<p><small>' + esc_(AI_NOTICE) + '</small></p>')
+  parts.push('<p><em>' + esc_(articleSignature_(a)) + '</em></p>')
+  parts.push('<p><small>' + esc_(AI_NOTICE) + '</small></p>') // mention IA : une seule fois, toujours en fin d'article
   return parts.join('\n\n')
+}
+
+/** Corps sans mention IA déjà écrite par le modèle ou à la main (elle est ajoutée une seule fois en fin d'article). */
+function withoutAiNotice_(html) {
+  return String(html || '').replace(/<p\b[^>]*>(?:(?!<\/p>)[\s\S])*?(?:r[ée]dig[ée]e? avec l.aide de l.IA|pr[ée]par[ée]e? avec l.aide d.une IA)(?:(?!<\/p>)[\s\S])*?<\/p>\s*/gi, '')
+}
+
+/** Signature de l'article : celle de la plume (« Par …, plume IA de PBP Médias. ») si elle a été retirée ou modifiée. */
+function articleSignature_(a) {
+  const sig = String(a.signature || '').trim()
+  if (PLUME_COMPTES[a.profil] && !/plume IA de PBP Médias/i.test(sig)) return plumeSignature_(a.profil)
+  return sig
 }
 
 /** Version Google Doc : article + éléments utiles à la relecture. */
@@ -603,13 +651,53 @@ function termId_(taxonomy, name, create) {
   try { return wp_('/' + taxonomy, 'post', { name: name }).id } catch (err) { return null } // droits insuffisants : on ignore
 }
 
+/**
+ * Identifiant WordPress du compte d'une plume (retrouvé par son identifiant de connexion, gardé ensuite dans les
+ * propriétés du script : ce n'est pas un secret). null si le compte n'existe pas ou n'est pas lisible.
+ */
+function plumeAuthorId_(plume) {
+  const login = PLUME_COMPTES[plume]
+  if (!login) return null
+  const cached = PROPS.getProperty('auteur:' + login)
+  if (cached) return Number(cached)
+  let users = []
+  try { users = wp_('/users?per_page=100&context=edit&_fields=id,name,slug,username') } catch (err) {
+    // Sans le droit de lister les comptes (rôle Éditeur) : recherche par adresse du profil (comptes ayant publié).
+    try { users = wp_('/users?per_page=100&slug=' + encodeURIComponent(login.toLowerCase()) + '&_fields=id,name,slug') } catch (e) { users = [] }
+  }
+  const u = users.filter(function (x) { return String(x.username || x.slug || '').toLowerCase() === login.toLowerCase() })[0]
+  if (!u) return null
+  PROPS.setProperty('auteur:' + login, String(u.id))
+  return u.id
+}
+
 function upsertWordPressDraft_(existingId, a, html, featuredId) {
+  // Auteur du brouillon : le compte WordPress de la plume qui a rédigé l'article.
+  const authorId = PLUME_COMPTES[a.profil] ? plumeAuthorId_(a.profil) : null
+  const notes = []
+  if (PLUME_COMPTES[a.profil] && !authorId) {
+    const msg = 'Compte WordPress de la plume ' + a.profil + ' (' + PLUME_COMPTES[a.profil] + ') introuvable : article attribué au compte du programme.'
+    notes.push(msg)
+    a.infos_manquantes = (a.infos_manquantes || []).filter(function (x) { return x !== msg }).concat([msg])
+  }
   const catId = a.categorie ? termId_('categories', a.categorie, false) : null
   const categories = catId ? [catId] : []
   const warning = a.categorie && !catId ? 'catégorie « ' + a.categorie + ' » inconnue dans WordPress : article enregistré sans cette catégorie' : null
   const tags = (a.etiquettes || []).map(function (t) { return termId_('tags', t, true) }).filter(Boolean)
   const post = { title: a.titre, content: html, excerpt: a.extrait, status: 'draft', categories: categories, tags: tags }
   if (featuredId) post.featured_media = featuredId // première photo de la galerie = image à la une
+  if (authorId) post.author = authorId
+  // Si le compte du programme ne peut pas attribuer l'article à un autre auteur (rôle Éditeur requis), on le signale
+  // et on enregistre l'article sans changer d'auteur (rien n'est contourné).
+  const save_ = function (path, body) {
+    try { return wp_(path, 'post', body) } catch (err) {
+      if (!body.author) throw err
+      const retry = Object.assign({}, body); delete retry.author
+      const res = wp_(path, 'post', retry)
+      notes.push('le compte du programme ne peut pas attribuer l\'article à ' + a.profil + ' (rôle Éditeur ou Administrateur requis)')
+      return res
+    }
+  }
   let res = null
   if (existingId) {
     // Nouvelle rédaction de la même fiche (fiche corrigée) : on met à jour l'article existant SANS changer son statut
@@ -619,13 +707,14 @@ function upsertWordPressDraft_(existingId, a, html, featuredId) {
       if (current && current.status !== 'trash') {
         const update = Object.assign({}, post)
         delete update.status
-        res = wp_('/posts/' + existingId, 'post', update)
+        res = save_('/posts/' + existingId, update)
       }
     } catch (err) { res = null }
   }
-  if (!res) res = wp_('/posts', 'post', post)
+  if (!res) res = save_('/posts', post)
   const base = PROPS.getProperty('WP_URL').replace(/\/+$/, '')
-  return { id: res.id, editUrl: base + '/wp-admin/post.php?post=' + res.id + '&action=edit', warning: warning }
+  const all = [warning].concat(notes).filter(Boolean)
+  return { id: res.id, editUrl: base + '/wp-admin/post.php?post=' + res.id + '&action=edit', warning: all.length ? all.join(' ; ') : null }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1158,6 +1247,24 @@ function installerMiseAJourVillage() {
 // ---------------------------------------------------------------------------------------------
 
 /** Génère la clé partagée avec l'appli, l'enregistre et l'affiche dans le journal d'exécution. */
+/**
+ * Vérifie les plumes : compte WordPress de chacune (identifiant, nom affiché) et droit du compte du programme d'attribuer
+ * un article à un autre auteur. À lancer depuis l'éditeur ; aucun secret n'est affiché.
+ */
+function verifierPlumes() {
+  const me = wp_('/users/me?context=edit&_fields=id,name,roles')
+  const canAssign = (me.roles || []).some(function (r) { return r === 'administrator' || r === 'editor' })
+  console.log('Compte du programme : ' + me.name + ' (rôles : ' + (me.roles || []).join(', ') + ') — ' +
+    (canAssign ? 'peut attribuer les articles aux plumes.' : 'NE PEUT PAS attribuer les articles à un autre auteur : donnez-lui le rôle Éditeur.'))
+  Object.keys(PLUME_COMPTES).forEach(function (plume) {
+    PROPS.deleteProperty('auteur:' + PLUME_COMPTES[plume]) // relu à neuf
+    const id = plumeAuthorId_(plume)
+    let name = ''
+    if (id) { try { name = wp_('/users/' + id + '?context=edit&_fields=name').name } catch (err) { name = '' } }
+    console.log(plume + ' → ' + PLUME_COMPTES[plume] + ' : ' + (id ? 'compte n° ' + id + (name ? ' (« ' + name + ' »)' : '') : 'INTROUVABLE (à créer dans WordPress, ou ce compte n\'a encore rien publié)'))
+  })
+}
+
 /**
  * Crée la feuille « Mon Montage – Comptes » dans votre Drive (une ligne par personne) et la relie au programme.
  * À lancer une fois depuis l'éditeur ; son adresse s'affiche dans le journal d'exécution.

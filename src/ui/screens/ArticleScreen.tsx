@@ -5,7 +5,7 @@
 import type { ReactNode } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import type { ArticleBrief, BriefPerson, BriefQuote, GalleryPhoto } from '../../article/brief'
-import { WRITER_PROFILES, ARTICLE_FORMATS, ARTICLE_LENGTHS, MAX_GALLERY, prefillBrief, refreshBrief } from '../../article/brief'
+import { WRITER_PROFILES, writerInfo, ARTICLE_FORMATS, ARTICLE_LENGTHS, MAX_GALLERY, prefillBrief, refreshBrief } from '../../article/brief'
 import { migrateBrief } from '../../article/pipeline'
 import type { WpTaxonomy } from '../../automation/redaction'
 import { cachedTaxonomy, categoryTree, fetchTaxonomy, getRedactionConfig } from '../../automation/redaction'
@@ -47,7 +47,12 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
   const setAnswer = (q: string, answer: string) => set({
     complements: complements.some(c => c.question === q) ? complements.map(c => (c.question === q ? { ...c, answer } : c)) : [...complements, { question: q, answer }],
   })
-  const missingNow = r?.missing ?? []
+  // Messages de la rédaction (plume remplacée, compte WordPress absent) : affichés comme informations, pas comme questions.
+  const isNote = (m: string) => /^(Plume remplacée|Compte WordPress de la plume)/i.test(m)
+  const plumeNotes = (r?.missing ?? []).filter(isNote)
+  const missingNow = (r?.missing ?? []).filter(m => !isNote(m))
+  // Plume utilisée par la dernière rédaction (sinon celle choisie dans la fiche).
+  const plumeLabel = r?.profile || (b.writer && b.writer !== 'auto' ? b.writer : '')
   const olderAnswers = complements.filter(c => c.answer.trim() && !missingNow.includes(c.question))
 
   return (
@@ -62,7 +67,8 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
             {r
               ? <p className="body-sm muted" style={{ margin: 0 }}>Titre, catégorie, étiquettes, signature et légendes des photos sont communs à la fiche et à l'article publié.</p>
               : <p className="body-sm muted" style={{ margin: 0 }}>Pré-remplie avec le montage (générique, légendes, citations). Claude n'utilise que ce qui est écrit ici : soyez précis sur les faits, les noms et les chiffres.</p>}
-            <TextInput label={r ? 'Titre *' : 'Sujet (titre provisoire) *'} value={b.subject} invalid={showMissing && !b.subject.trim()} onChange={v => set({ subject: v })} />
+            <TextInput label={r ? `Titre *${plumeLabel ? ` · plume : ${plumeLabel}` : ''}` : 'Sujet (titre provisoire) *'} value={b.subject} invalid={showMissing && !b.subject.trim()} onChange={v => set({ subject: v })} />
+            {plumeNotes.map(n => <span key={n} className="body-sm" style={{ color: '#FFD2AE' }}>{n}</span>)}
             {titleIdeas.length > 0 && (
               <div className="col" style={{ gap: 6 }}>
                 <span className="body-sm muted">Autres titres proposés par Claude (touchez pour choisir) :</span>
@@ -147,14 +153,17 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
             <div className="chips" role="radiogroup" aria-label="Longueur">
               {ARTICLE_LENGTHS.map(l => <button key={l.id} role="radio" aria-checked={b.length === l.id} className={`chip${b.length === l.id ? ' sel' : ''}`} onClick={() => set({ length: l.id })}>{l.label}</button>)}
             </div>
-            <span className="field-label">Profil de rédaction</span>
-            <div className="chips" role="radiogroup" aria-label="Profil de rédaction">
+            <span className="field-label">Plume (style d'écriture virtuel, généré avec l'IA)</span>
+            <div className="chips" role="radiogroup" aria-label="Plume">
               {WRITER_PROFILES.map(w => (
                 <button key={w.id} role="radio" aria-checked={(b.writer ?? 'auto') === w.id} title={w.description}
                   className={`chip${(b.writer ?? 'auto') === w.id ? ' sel' : ''}`} onClick={() => set({ writer: w.id })}>{w.label}</button>
               ))}
             </div>
-            <span className="body-sm muted">{WRITER_PROFILES.find(w => w.id === (b.writer ?? 'auto'))!.description}.</span>
+            <span className="body-sm muted">
+              {writerInfo(b.writer)?.description ?? `Ancien profil « ${b.writer} » : traduit automatiquement en plume lors de la rédaction.`}.
+              {' '}Signature : « Par [plume], plume IA de PBP Médias. » ; l'article est attribué au compte WordPress de la plume.
+            </span>
             <TextArea label="Consignes pour Claude (facultatif)" rows={3} value={b.instructions} onChange={v => set({ instructions: v })}
               helper="Ex. : ton chaleureux, mettre en avant l'association, finir par les horaires d'ouverture." />
 

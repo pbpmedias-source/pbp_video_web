@@ -3,7 +3,8 @@
 Depuis l'appli, le bouton **« Rédiger l'article et créer le brouillon WordPress »** de la Fiche article :
 
 1. envoie (ou met à jour) la fiche dans Google Drive ;
-2. demande l'article à **Claude** (profil PBP Actu, PBP Terrain ou PBP Agenda) ;
+2. demande l'article à **Claude**, écrit par l'une des six **plumes** (Laura, François, Loïc, Maëlle, Yann, Soizic : styles
+   d'écriture virtuels générés avec l'IA, pas des personnes) ;
 3. écrit l'article en **Google Doc** à côté de la fiche (avec les éléments utiles à la relecture) ;
 4. crée le **brouillon dans WordPress** (titre, chapô, vidéo YouTube intégrée, corps, catégorie, étiquettes, extrait),
    avec la **galerie photo** en fin d'article s'il y en a une : photos envoyées dans la médiathèque, légendes et textes
@@ -187,6 +188,20 @@ Les envois arrivent dans le dossier Drive **« Mon Montage – À valider »** (
 projet et du reporter). Dans l'appli de l'owner, **Mes projets › Projets à valider › Ouvrir** importe le projet (montage,
 photos, vidéos, fiche) : relisez, corrigez, puis lancez la publication comme d'habitude. Un gros projet (vidéos) prend
 plusieurs minutes à envoyer et à importer : gardez la page ouverte.
+
+## Plumes de rédaction
+Six styles d'écriture virtuels, générés avec l'IA (ce ne sont pas des personnes) : **Laura** (référence, neutre),
+**François** (explicatif), **Loïc** (sport), **Maëlle** (proximité, associations), **Yann** (conteur, patrimoine et culture),
+**Soizic** (environnement). La plume se choisit dans la fiche (Automatique par défaut : d'après la catégorie, sinon le
+format). Un sujet municipal ou politique est toujours confié à Laura ou François, un sujet grave à Laura ; un remplacement
+est signalé à côté du titre. Les anciens profils enregistrés dans des fiches sont traduits automatiquement.
+
+Chaque article est signé « Par [plume], plume IA de PBP Médias. », se termine par la mention « Article rédigé avec l'aide
+de l'IA et relu par l'équipe de PBP Médias. » (une seule fois) et est **attribué au compte WordPress de la plume**
+(Laura2025P13, Francois2025P13, Loic2025P13, Maelle2025P13, Yann2025P13, Soizic2025P13 ; table `PLUME_COMPTES` en haut de
+`Code.gs`). Aucun compte n'est créé : exécutez **`verifierPlumes`** dans l'éditeur Apps Script pour voir quels comptes sont
+trouvés et si le compte du programme peut attribuer les articles (rôle Éditeur ou Administrateur requis). Un compte absent
+n'empêche pas la publication : l'article reste au nom du compte du programme et c'est signalé.
 
 ## Modifier la ligne éditoriale
 Les instructions de rédaction sont en haut de `Code.gs` (`SYSTEM_PROMPT`) : ton, profils, structure, mention IA.

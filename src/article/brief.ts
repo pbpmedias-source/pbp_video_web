@@ -32,14 +32,23 @@ export const ARTICLE_LENGTHS: { id: ArticleLength; label: string; words: number 
   { id: 'long', label: 'Long · ~1 000 mots', words: 1000 },
 ]
 
-/** Profils de rédaction (voir automation/apps-script/Code.gs). */
-export type WriterProfile = 'auto' | 'PBP Actu' | 'PBP Terrain' | 'PBP Agenda'
-export const WRITER_PROFILES: { id: WriterProfile; label: string; description: string }[] = [
-  { id: 'auto', label: 'Automatique', description: "Choisi d'après le format de l'article" },
-  { id: 'PBP Actu', label: 'PBP Actu', description: 'Factuel, phrases courtes, l\'essentiel d\'abord' },
-  { id: 'PBP Terrain', label: 'PBP Terrain', description: 'Récit vivant, scènes et citations' },
-  { id: 'PBP Agenda', label: 'PBP Agenda', description: 'Chaleureux et pratique, infos pratiques à la fin' },
+/**
+ * Plumes de rédaction : styles d'écriture virtuels de PBP Médias, générés avec l'IA (pas des personnes) ; voir le prompt
+ * dans automation/apps-script/Code.gs. Une fiche peut contenir un ancien nom de profil : le prompt le traduit.
+ */
+export type Plume = 'Laura' | 'François' | 'Loïc' | 'Maëlle' | 'Yann' | 'Soizic'
+export type WriterProfile = 'auto' | Plume | (string & {})
+export const WRITER_PROFILES: { id: 'auto' | Plume; label: string; description: string }[] = [
+  { id: 'auto', label: 'Automatique', description: "Choisie d'après la catégorie, sinon le format (sujets municipaux ou graves : Laura ou François)" },
+  { id: 'Laura', label: 'Laura', description: 'Référence : neutre et factuelle, pyramide inversée (vie municipale, sujets sensibles)' },
+  { id: 'François', label: 'François', description: 'Explicative : chiffres, calendrier, ce que cela change (décisions, budgets, travaux, commerce)' },
+  { id: 'Loïc', label: 'Loïc', description: 'Sportive : vive, résultat ou enjeu dès le chapô' },
+  { id: 'Maëlle', label: 'Maëlle', description: 'Proximité : chaleureuse, met en avant les bénévoles (associations, événements)' },
+  { id: 'Yann', label: 'Yann', description: 'Conteur : style soigné, touche d\'humour légère (patrimoine, culture)' },
+  { id: 'Soizic', label: 'Soizic', description: 'Environnement : calme et précise (littoral, mer, nature, actions locales)' },
 ]
+/** Plume enregistrée (ou « auto ») ; un ancien nom de profil n'est pas une plume de la liste. */
+export const writerInfo = (w: WriterProfile | undefined) => WRITER_PROFILES.find(x => x.id === (w ?? 'auto'))
 
 /** Statut suivi par la chaîne automatique : « a_rediger » à l'envoi, puis à elle de le faire évoluer. */
 export type BriefStatus = 'brouillon' | 'a_rediger'

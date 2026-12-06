@@ -110,7 +110,7 @@ Principaux champs du JSON : `sujet`, `angle`, `faits`, `date`, `lieu`, `personne
 
 Bouton **« Publier sur YouTube, puis rédiger l'article »** dans la Fiche article : la vidéo est exportée et envoyée
 sur YouTube (non répertoriée) si besoin, son lien est inscrit dans la fiche, puis Claude rédige l'article
-(profils PBP Actu, Terrain, Agenda), un Google Doc est écrit à côté de la fiche et un **brouillon** est créé dans
+(six plumes : Laura, François, Loïc, Maëlle, Yann, Soizic), un Google Doc est écrit à côté de la fiche et un **brouillon** est créé dans
 WordPress. Mise en place : [`automation/README.md`](automation/README.md) (programme Google Apps Script, clés gardées
 hors de l'appli).
 

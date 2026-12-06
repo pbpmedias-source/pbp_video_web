@@ -49,6 +49,12 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   article) ; l'appli les garde (`redaction.state`) et les remet dans la fiche (`briefJson`) et dans chaque requête, sinon un
   renvoi de la fiche les effaçait (article WordPress recréé). Légendes rattachées aux photos par `fichier_id` (`alignCaptions_`).
   Action `maj_video` gardée dans Code.gs pour compatibilité (plus utilisée par l'appli).
+- Plumes (remplacent les profils) : Laura, François, Loïc, Maëlle, Yann, Soizic (styles virtuels IA, jamais de biographie ni de
+  présence sur place). Prompt `PLUMES DE RÉDACTION` (seule mention des anciens noms : leur traduction), `profil` en enum des six,
+  signature imposée `plumeSignature_` / `articleSignature_`, `AI_NOTICE` ajoutée une fois (`withoutAiNotice_` nettoie le corps).
+  Auteur WordPress = compte de la plume (`PLUME_COMPTES` login → `plumeAuthorId_`, id gardé en propriété `auteur:<login>`,
+  `verifierPlumes`) ; sans compte ou sans droit : compte du programme + message. Appli : `WRITER_PROFILES`/`writerInfo`
+  (brief.ts), anciennes valeurs non migrées, plume affichée à côté du titre, messages « Plume remplacée » hors « À compléter ».
 - Écran Article, aides : titres proposés (`article.variantes_titre`, puces sous le Titre) ; « À compléter » = `redaction.missing`
   avec réponses dans `brief.complements` (fiche JSON `informations_complementaires`, compris dans `ficheSig`) ; historique
   `brief.history` (5 versions : avant relance = écran, avant republication = version publiée ; `restoreVersion` remet dans

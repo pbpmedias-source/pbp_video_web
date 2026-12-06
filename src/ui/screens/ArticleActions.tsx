@@ -20,6 +20,8 @@ import { awakeHint, useKeepAwake } from '../components/keepAwake'
 
 /** draft : rédaction seule (relecture) ; publishDraft : publication de l'article relu ; publish : tout d'un coup ou relance après publication. */
 type Mode = 'publish' | 'republish' | 'draft' | 'publishDraft'
+/** Informations manquantes, hors messages sur la plume (affichés à côté du titre). */
+const missingCount = (list: string[]) => list.filter(m => !/^(Plume remplacée|Compte WordPress de la plume)/i.test(m)).length
 const when = (t: number) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 
 /** Ce qui a changé depuis la dernière publication. */
@@ -39,7 +41,7 @@ export function PublishedStatus({ brief: b }: { brief: ArticleBrief }) {
     <div className="notice info" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       <span><b>Article rédigé</b> ({r.profile}) le {when(r.at)} · <b>pas encore publié</b></span>
       <span>Rien n'est en ligne : relisez, corrigez, puis « Publier ».</span>
-      {r.missing.length > 0 && <span>{r.missing.length} information(s) manquante(s) signalée(s) par Claude : à compléter dans la section « À compléter ».</span>}
+      {missingCount(r.missing) > 0 && <span>{missingCount(r.missing)} information(s) manquante(s) signalée(s) par Claude : à compléter dans la section « À compléter ».</span>}
     </div>
   )
   return (
@@ -57,7 +59,7 @@ export function PublishedStatus({ brief: b }: { brief: ArticleBrief }) {
       )}
       {r.ytUpdated && <span>Vidéo YouTube : titre de l'article, chapô en description.</span>}
       {r.ytError && <span style={{ color: '#FFD2AE' }}>YouTube : {r.ytError}</span>}
-      {r.missing.length > 0 && <span>{r.missing.length} information(s) manquante(s) signalée(s) par Claude : à compléter dans la section « À compléter ».</span>}
+      {missingCount(r.missing) > 0 && <span>{missingCount(r.missing)} information(s) manquante(s) signalée(s) par Claude : à compléter dans la section « À compléter ».</span>}
     </div>
   )
 }
