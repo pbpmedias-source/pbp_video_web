@@ -22,6 +22,9 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   `missingPublishedPhotos`/`recoverPublishedPhotos` proposent de récupérer celles de l'article publié.
 - Annulation : découpe d'une vidéo (VideoTrimEditor, piles annuler/rétablir en `useRef`, 40 pas) ; message en bas d'écran
   avec bouton (`store.toast(text, { label, run })`) après scinder / supprimer un segment / retirer une séquence (`removeClip`).
+- Liste des projets triée par date de création (récent en haut, `refreshProjects`), Bibliothèque « créés récemment » par défaut.
+- Logo en miniature (bas à droite) activé d'office pour une vidéo Interview (`newClip` à l'import, `setClipType`), `Clip.logoAuto`
+  pour le retirer au retour en Illustration ; réglage à la main = `logoAuto: false`.
 - Ordre des séquences : poignée ⠿ + glisser-déposer (`ui/components/dragReorder.ts`, événements pointeur, défilement auto),
   en plus des flèches ↑↓ ; `store.moveClip(id, delta)`.
 - Zoom lent « Ken Burns » (`Project.kenBurns`, écran Transitions) : `kenBurns()` dans renderer.ts, 8 % sur la durée de la photo,

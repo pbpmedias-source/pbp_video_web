@@ -146,6 +146,8 @@ class AppStore {
         lastExport: p.lastExport, youtube: p.youtube, missingMedia: missing,
       })
     }
+    // Ordre de création, le plus récent en haut : ouvrir ou modifier un projet ne change pas sa place.
+    summaries.sort((a, b) => b.createdAt - a.createdAt)
     this.set({ projects: summaries })
   }
 
@@ -247,6 +249,8 @@ class AppStore {
         mediaId, mimeType: file.type || 'video/mp4', displayName: file.name,
         type: d <= INTERVIEW_THRESHOLD_MS ? 'ILLUSTRATION' : 'INTERVIEW',
         sourceDurationMs: d, segments: [{ startMs: 0, endMs: d }],
+        // Interview : logo en miniature en bas à droite par défaut.
+        ...(d > INTERVIEW_THRESHOLD_MS ? { showLogo: true, logoAuto: true } : {}),
       })
     }
     if (kind === 'image') {
@@ -258,8 +262,14 @@ class AppStore {
   }
 
   updateClip(clip: Clip) { this.updateProject(p => ({ ...p, clips: p.clips.map(c => (c.id === clip.id ? clip : c)) })) }
+  /** Type d'une vidéo ; en Interview, le logo en miniature est activé d'office (retiré au retour en Illustration s'il l'avait été ainsi). */
   setClipType(id: number, type: ClipType) {
-    this.updateProject(p => ({ ...p, clips: p.clips.map(c => (c.id === id && isVideo(c) && type !== 'PHOTO' ? { ...c, type } : c)) }))
+    this.updateProject(p => ({ ...p, clips: p.clips.map(c => {
+      if (c.id !== id || !isVideo(c) || type === 'PHOTO' || c.type === type) return c
+      if (type === 'INTERVIEW' && !c.showLogo) return { ...c, type, showLogo: true, logoAuto: true }
+      if (type === 'ILLUSTRATION' && c.logoAuto) return { ...c, type, showLogo: false, logoAuto: false }
+      return { ...c, type }
+    }) }))
   }
   setSegments(id: number, segments: Segment[]) { this.updateProject(p => ({ ...p, clips: p.clips.map(c => (c.id === id ? { ...c, segments } : c)) })) }
   /** Vitesse d'une vidéo : les légendes gardent leur place relative dans le clip. */
@@ -316,8 +326,8 @@ class AppStore {
   setTitleCard(card: TitleCard) { this.updateProject(p => ({ ...p, titleCard: card })) }
   setEndCard(card: EndCard) { this.updateProject(p => ({ ...p, endCard: card })) }
   setCardStyle(style: CardStyle) { this.updateProject(p => ({ ...p, cardStyle: style })) }
-  setClipLogo(id: number, on: boolean) { this.updateProject(p => ({ ...p, clips: p.clips.map(c => (c.id === id ? { ...c, showLogo: on } : c)) })) }
-  setLogoOnAllClips(on: boolean) { this.updateProject(p => ({ ...p, clips: p.clips.map(c => ({ ...c, showLogo: on })) })) }
+  setClipLogo(id: number, on: boolean) { this.updateProject(p => ({ ...p, clips: p.clips.map(c => (c.id === id ? { ...c, showLogo: on, logoAuto: false } : c)) })) }
+  setLogoOnAllClips(on: boolean) { this.updateProject(p => ({ ...p, clips: p.clips.map(c => ({ ...c, showLogo: on, logoAuto: false })) })) }
   async setCardBackground(file: File | null) {
     const id = file ? await db.putMedia(file, file.name) : null
     this.updateProject(p => ({ ...p, cardBackgroundMediaId: id }))

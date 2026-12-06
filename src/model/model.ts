@@ -31,6 +31,8 @@ export interface Clip {
   photoDurationMs: number
   captions: Caption[]
   showLogo: boolean
+  /** Logo mis d'office (vidéo Interview) : retiré si la vidéo repasse en Illustration ; faux dès un réglage à la main. */
+  logoAuto?: boolean
   cartonText: string
   cartonAuthor: string
   cartonQuote: boolean

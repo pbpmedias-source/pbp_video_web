@@ -39,7 +39,7 @@ export function ProjectsScreen({ onOpen, onSettings, onLibrary, onYouTube }: { o
         </button>
         {projects.length > 0 && (
           <div className="row" style={{ padding: '4px 0 0 4px' }}>
-            <span className="label-lg muted grow">Récents</span>
+            <span className="label-lg muted grow">Derniers projets créés</span>
             <button className="btn-text" onClick={onLibrary}>Tout voir ({projects.length})</button>
           </div>
         )}
@@ -208,7 +208,7 @@ export function LibraryScreen({ onBack, onOpen, onYouTube }: { onBack: () => voi
   const role = useApp(s => s.role)
   const [query, setQuery] = useState<string>(() => readPref<string>('lib.q', ''))
   const [filter, setFilter] = useState<LibFilter>(() => readPref('lib.f', 'ALL'))
-  const [sort, setSort] = useState<LibSort>(() => readPref('lib.s', 'UPDATED'))
+  const [sort, setSort] = useState<LibSort>(() => readPref('lib.s', 'CREATED'))
   const [grid, setGrid] = useState(() => readPref('lib.g', '1') === '1')
   const [menuFor, setMenuFor] = useState<ProjectSummary | null>(null)
   useNow()
