@@ -154,6 +154,18 @@ Mise en place (une fois) :
 
 Le compte WordPress du programme doit pouvoir modifier les pages (rôle Éditeur).
 
+**Page faite avec Elementor (ou un autre constructeur de pages)** : le programme écrit les sections dans une page privée
+(« village-en-images-contenu-mon-montage ») que votre page affiche grâce au code court `[village_mon_montage]` :
+1. Apps Script : exécutez **`installerVillageCodeCourt`** (crée la page privée et la remplit), puis
+   **`installerMiseAJourVillage`** si ce n'est pas déjà fait.
+2. WordPress › Extensions › Ajouter › **Code Snippets** › Installer › Activer. Puis **Snippets › Ajouter** : titre
+   « Mon Montage – Village en images », collez le contenu de [`wordpress/village-code-court.php`](wordpress/village-code-court.php)
+   **sans la première ligne `<?php`**, choisissez **« Exécuter le code partout »**, **Enregistrer et activer**.
+3. Page « Village en images » › **Modifier avec Elementor** › glissez un widget **« Code court »** (Shortcode) à l'endroit
+   voulu, saisissez `[village_mon_montage]`, **Mettre à jour**.
+4. Apps Script : **`diagnostiquerVillage`** doit indiquer des sections visibles sur la page. (Si une extension de cache
+   est active, videz son cache.)
+
 **Si la page ne se met pas à jour**, exécutez **`diagnostiquerVillage`** dans l'éditeur Apps Script. Le journal indique :
 la mise à jour horaire (installée ou non), la page trouvée et ses titres de mois, puis pour chaque article s'il doit être
 affiché ou pourquoi il ne l'est pas (pas en ligne, sans photo, exclu), et enfin si les sections apparaissent bien sur la page.

@@ -1106,8 +1106,22 @@ function monthLabel_(key) {
   return m.charAt(0).toUpperCase() + m.slice(1) + ' ' + Math.floor(key / 12)
 }
 
-/** Page « Village en images » (propriété VILLAGE_PAGE_ID, sinon recherchée par son adresse « village-en-images »). */
+/**
+ * Page où le programme écrit les sections. Page faite avec Elementor (ou un autre constructeur) : page privée
+ * « village-en-images-contenu-mon-montage », affichée dans la page publique par le code court [village_mon_montage]
+ * (voir installerVillageCodeCourt). Sinon : la page publique elle-même.
+ */
 function villagePage_() {
+  const contentId = PROPS.getProperty('VILLAGE_CONTENT_ID')
+  if (contentId) {
+    const p = wp_('/pages/' + contentId + '?context=edit&_fields=id,content')
+    return { id: contentId, content: (p.content && p.content.raw) || '' }
+  }
+  return villagePublicPage_()
+}
+
+/** Page publique « Village en images » (propriété VILLAGE_PAGE_ID, sinon recherchée par son adresse « village-en-images »). */
+function villagePublicPage_() {
   let id = PROPS.getProperty('VILLAGE_PAGE_ID')
   if (!id) {
     const slug = PROPS.getProperty('VILLAGE_PAGE_SLUG') || 'village-en-images'
@@ -1281,14 +1295,16 @@ function discoverFiches_() {
 function diagnostiquerVillage() {
   const triggers = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'majVillageEnImages' })
   console.log('Mise à jour horaire : ' + (triggers.length ? 'installée.' : 'NON INSTALLÉE — exécutez installerMiseAJourVillage.'))
-  let page
-  try { page = villagePage_() } catch (err) { console.log('Page : ' + err.message); return }
-  const view = wp_('/pages/' + page.id + '?_fields=id,link,title,content')
+  let page, pub
+  try { page = villagePage_(); pub = villagePublicPage_() } catch (err) { console.log('Page : ' + err.message); return }
+  const shortcodeMode = !!PROPS.getProperty('VILLAGE_CONTENT_ID')
+  if (shortcodeMode) console.log('Mode code court : sections écrites dans la page privée n° ' + page.id + ', affichées dans la page publique par [village_mon_montage].')
+  const view = wp_('/pages/' + pub.id + '?_fields=id,link,title,content')
   const rendered = (view.content && view.content.rendered) || ''
   const heads = monthHeadings_(page.content)
   console.log('Page n° ' + page.id + ' (' + view.link + ') : ' + heads.length + ' titre(s) de mois reconnu(s) dans son contenu' +
     (heads.length ? ' (' + heads.slice(0, 4).map(function (h) { return monthLabel_(h.key) }).join(', ') + (heads.length > 4 ? '…' : '') + ').' : '.'))
-  if (!page.content.trim() || (!heads.length && monthHeadings_(rendered).length)) {
+  if (!shortcodeMode && (!page.content.trim() || (!heads.length && monthHeadings_(rendered).length))) {
     console.log('ATTENTION : le contenu modifiable de la page est vide ou différent de ce qui s\'affiche : la page est sans doute construite avec un ' +
       'constructeur de pages (Elementor, Divi…). Le programme ne peut modifier que le contenu standard de WordPress (éditeur de blocs).')
   }
@@ -1306,10 +1322,48 @@ function diagnostiquerVillage() {
     console.log('« ' + title + ' » : ' + (why ? 'non affiché — ' + why : photos + ' photo(s), à afficher') + '.')
   })
   const res = updateVillage_(items, true)
-  const after = (wp_('/pages/' + page.id + '?_fields=content').content || {}).rendered || ''
+  // Page publique telle que les visiteurs la voient (Elementor compris) ; paramètre ajouté pour éviter un cache.
+  let after = ''
+  try { after = UrlFetchApp.fetch(view.link + (view.link.indexOf('?') < 0 ? '?' : '&') + 'mmverif=' + Date.now(), { muteHttpExceptions: true }).getContentText() }
+  catch (err) { after = (wp_('/pages/' + pub.id + '?_fields=content').content || {}).rendered || '' }
   const shown = (after.match(/class="[^"]*\bmonmontage-projet-/g) || []).length
   console.log('Mise à jour : ' + (res.changed ? 'page modifiée' : 'aucun changement') + ' ; sections de projets visibles sur la page : ' + shown + '.')
-  if (res.changed && !shown) console.log('ATTENTION : la page a été modifiée mais les sections ne s\'affichent pas : constructeur de pages probable (voir ci-dessus).')
+  if (shortcodeMode && !shown) console.log('Sections pas encore visibles : vérifiez que le code « Code Snippets » est activé et que le widget « Code court » [village_mon_montage] est dans la page Elementor (puis « Mettre à jour »).')
+  else if (!shortcodeMode && res.changed && !shown) console.log('ATTENTION : la page a été modifiée mais les sections ne s\'affichent pas : constructeur de pages probable (Elementor…) : exécutez installerVillageCodeCourt.')
+}
+
+const VILLAGE_CONTENT_SLUG = 'village-en-images-contenu-mon-montage'
+
+/**
+ * À lancer une fois si la page « Village en images » est faite avec Elementor (ou un autre constructeur de pages) :
+ * crée la page privée qui reçoit les sections, retire de la page publique les sections écrites auparavant (invisibles),
+ * et remplit la page privée avec les articles en ligne. Il reste à ajouter le code court [village_mon_montage].
+ */
+function installerVillageCodeCourt() {
+  let found = wp_('/pages?slug=' + VILLAGE_CONTENT_SLUG + '&status=publish,private,draft&context=edit&_fields=id')
+  let id = found.length ? found[0].id : null
+  if (!id) {
+    id = wp_('/pages', 'post', {
+      title: 'Village en images – contenu Mon Montage (ne pas supprimer)', slug: VILLAGE_CONTENT_SLUG, status: 'private',
+      content: '', // tenue à jour par Mon Montage ; tout ce qu'elle contient s'affiche dans « Village en images »
+    }).id
+  }
+  PROPS.setProperty('VILLAGE_CONTENT_ID', String(id))
+  // Sections déjà écrites dans la page publique (invisibles avec Elementor) : retirées.
+  try {
+    const pub = villagePublicPage_()
+    let c = pub.content.replace(/\n*<!-- wp:group \{"className":"monmontage-projet-[\s\S]*?<!-- \/wp:group -->\n*/g, '\n\n')
+    c = removeEmptyMonths_(c)
+    if (c !== pub.content) wp_('/pages/' + pub.id, 'post', { content: c.replace(/\n{3,}/g, '\n\n') })
+  } catch (err) { console.warn('Page publique non nettoyée', err) }
+  // Remplissage de la page privée avec tous les articles suivis.
+  discoverFiches_()
+  const items = trackedFiches_()
+  items.forEach(function (it) { PROPS.setProperty('village:' + it.jsonId, '-') })
+  const r = updateVillage_(items, true)
+  console.log('Page privée n° ' + id + ' prête (' + (r.changed ? 'sections ajoutées' : 'aucun article en ligne avec photos pour l\'instant') + ').')
+  console.log('Étape suivante dans WordPress : extension « Code Snippets » › ajoutez le code fourni (automation/wordpress/village-code-court.php), ' +
+    'puis dans Elementor, page « Village en images » › widget « Code court » › [village_mon_montage].')
 }
 
 /** À lancer une fois : vérification de la page « Village en images » toutes les heures. */

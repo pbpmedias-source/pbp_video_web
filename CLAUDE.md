@@ -78,6 +78,9 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   par fiche en propriété `village:<jsonId>`. Page : `VILLAGE_PAGE_ID` ou slug `village-en-images`.
   Fiches anciennes retrouvées dans le Drive (`discoverFiches_`, toutes les 6 h). `diagnostiquerVillage` : journal complet + mise à jour forcée,
   détection d'un constructeur de pages (contenu brut ≠ affiché).
+  Page Elementor (cas du site) : `installerVillageCodeCourt` → page privée `village-en-images-contenu-mon-montage` (`VILLAGE_CONTENT_ID`,
+  `villagePage_` y écrit, `villagePublicPage_` = page publique), affichée par le code court `[village_mon_montage]`
+  (`automation/wordpress/village-code-court.php`, extension Code Snippets) ; diagnostic = page publique téléchargée.
 - Suivi : action `statut_articles` (`articlesStatus_`) → `redaction.wp` {status, date, link, village} relu à l'ouverture de l'écran
   Article (`article/wpStatus.ts`), affiché dans l'état et l'accueil du projet. Alerte d'envoi reporter : e-mail (`notifySubmission_`,
   MailApp, `ALERTE_EMAIL` ou compte du programme, « non » = aucune) + pastille sur « Projets à valider ».
