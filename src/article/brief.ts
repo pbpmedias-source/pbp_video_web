@@ -114,6 +114,8 @@ export interface ArticleBrief {
    * informations en plus pour Claude. Une transcription arrivée après la rédaction propose de la relancer.
    */
   transcripts?: InterviewTranscript[]
+  /** Citations choisies par Claude dans chaque interview (clé : transcriptKey), proposées dans « Personnes et citations ». */
+  quoteIdeas?: Record<string, string[]>
   /** Réponses aux informations manquantes signalées par Claude (transmises dans la fiche). */
   complements?: { question: string; answer: string }[]
   /** Versions précédentes de l'article (5 au plus, la plus récente en premier). */

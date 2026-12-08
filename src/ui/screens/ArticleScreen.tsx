@@ -13,6 +13,7 @@ import { cachedTaxonomy, categoryTree, fetchTaxonomy, getRedactionConfig } from 
 import { ArticleActions, PublishedStatus } from './ArticleActions'
 import { ArticlePreview } from '../components/articlePreview'
 import { SocialTexts } from '../components/socialTexts'
+import { QuoteSuggestions } from '../components/quoteSuggestions'
 import { FoldSection, useFoldState, type FoldFamily } from '../components/foldSection'
 
 /** Famille (couleur) de chaque section repliable. */
@@ -209,6 +210,7 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
         {b.people.map(x => <PersonCard key={x.id} person={x} onChange={u => set({ people: b.people.map(p => (p.id === u.id ? u : p)) })} onDelete={() => set({ people: b.people.filter(p => p.id !== x.id) })} />)}
         <button className="btn-outline block" style={{ height: 44 }} onClick={() => set({ people: [...b.people, { id: nextId(), name: '', role: '', says: '' }] })}><IcAdd size={18} /> Ajouter une personne</button>
         <h3 className="title-sm" style={{ marginTop: 8 }}>Citations exactes</h3>
+        <QuoteSuggestions brief={b} onChange={set} />
         {b.quotes.length === 0 && <p className="body-sm muted" style={{ margin: 0 }}>Les cartons « citation » du montage apparaissent ici automatiquement.</p>}
         {b.quotes.map(x => <QuoteCard key={x.id} quote={x} onChange={u => set({ quotes: b.quotes.map(q => (q.id === u.id ? u : q)) })} onDelete={() => set({ quotes: b.quotes.filter(q => q.id !== x.id) })} />)}
         <button className="btn-outline block" style={{ height: 44 }} onClick={() => set({ quotes: [...b.quotes, { id: nextId(), text: '', author: '' }] })}><IcAdd size={18} /> Ajouter une citation</button>

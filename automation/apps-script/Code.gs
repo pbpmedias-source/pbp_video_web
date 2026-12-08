@@ -161,6 +161,7 @@ function doPost(e) {
     if (req.action === 'mes_envois') return json_({ ok: true, envois: submissions_(who.role === 'owner' ? null : who.login) })
     if (req.action === 'taxonomie') return json_(Object.assign({ ok: true }, siteTaxonomy_()))
     if (req.action === 'generique') return json_(Object.assign({ ok: true }, cardTexts_(req.source || {})))
+    if (req.action === 'citations') return json_(Object.assign({ ok: true }, quoteIdeas_(req.interviews || [])))
     if (req.action === 'sous_titres') return json_(Object.assign({ ok: true }, subtitleFix_(req.lignes || [], req.contexte || {})))
     // Tout le reste (rédaction, publication, réception des projets) est réservé à l'owner.
     if (who.role !== 'owner') return json_({ ok: false, error: 'Action réservée au profil Owner.' })
@@ -918,6 +919,29 @@ const CARD_SCHEMA = {
 function cardTexts_(source) {
   const text = 'Voici la source (article publié si disponible, sinon fiche). Rédige les textes des deux génériques.\n\n' + JSON.stringify(source, null, 2).slice(0, 30000)
   return claude_(CARD_PROMPT, [{ type: 'text', text: text }], CARD_SCHEMA, 3000, 'low')
+}
+
+const QUOTES_PROMPT = `Tu choisis des citations pour un article d'information locale (PBP Médias), dans les paroles
+d'interviews transcrites. Pour chaque interview, propose jusqu'à 3 citations, de la plus forte à la moins forte :
+- un passage continu, recopié EXACTEMENT tel qu'il figure dans le texte (mêmes mots, même ordre ; seule la ponctuation peut
+  être ajustée), de 12 à 45 mots, qui commence et finit sur une phrase ou une proposition complète ;
+- qui porte une information, un ressenti ou un engagement propre à la personne (pas une banalité, pas une hésitation) ;
+- jamais de reformulation, de coupe au milieu, ni de mot ajouté.
+Si une interview n'offre aucun passage qui convient, renvoie une liste vide pour elle.`
+
+const QUOTES_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['interviews'],
+  properties: {
+    interviews: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['n', 'citations'], properties: { n: { type: 'integer' }, citations: { type: 'array', items: { type: 'string' } } } } },
+  },
+}
+
+/** Citations proposées pour chaque interview (n = numéro dans la liste reçue). L'appli vérifie qu'elles sont mot pour mot. */
+function quoteIdeas_(interviews) {
+  if (!Array.isArray(interviews) || !interviews.length) return { interviews: [] }
+  const list = interviews.slice(0, 20).map(function (t, i) { return { n: i + 1, personne: String(t.personne || ''), paroles: String(t.paroles || '').slice(0, 15000) } })
+  const r = claude_(QUOTES_PROMPT, [{ type: 'text', text: 'Interviews :\n' + JSON.stringify(list, null, 2) }], QUOTES_SCHEMA, 4000, 'low')
+  return { interviews: (r.interviews || []).filter(function (x) { return x && x.n >= 1 && x.n <= list.length }) }
 }
 
 const SUBTITLE_PROMPT = `Tu relis des sous-titres produits par une transcription automatique (Whisper) d'une vidéo

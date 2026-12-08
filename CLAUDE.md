@@ -49,6 +49,10 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   pour la même découpe (`retryAuto`). Paroles → fiche : `interviewTranscripts(p)` (parties conservées, personne de la légende) dans
   `brief.transcripts` (prefill/refresh + `store.setSubtitles`), fiche JSON `transcriptions_interviews`, `ficheSignature` (clé `tr` seulement si
   présentes ⇒ « Relancer la rédaction » quand une interview est transcrite après l'article), faits facultatifs s'il y en a ; règle dans SYSTEM_PROMPT.
+- Citations proposées (`ui/components/quoteSuggestions.tsx`, section « Personnes et citations ») : une par interview de `brief.transcripts`,
+  candidates locales `localQuoteCandidates` (article/quotes.ts, phrases notées) ou Claude (action Apps Script `citations`, `quoteIdeas_`,
+  `QUOTES_PROMPT` ← `requestQuoteIdeas`), gardées dans `brief.quoteIdeas` (clé `transcriptKey`) ; tout passage vérifié `isVerbatim` ;
+  interview « déjà citée » si une citation de la fiche en est tirée ; auteur `quoteAuthor` (nom de la légende).
 - Génériques/cartons/légendes : `render/painter.ts` (port fidèle de Painter.kt, maquette 960×540 × s).
 - Fiche article (`article/brief.ts`, `ui/screens/ArticleScreen.tsx`) : infos pour l'article WordPress rédigé par IA,
   pré-remplies depuis le projet ; envoi Drive (`google/drive.ts`, scope drive.file, dossier « Mon Montage – Articles »,

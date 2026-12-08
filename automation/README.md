@@ -214,6 +214,13 @@ aux reporters) : Claude relit les lignes d'après la fiche de l'article, les lé
 l'orthographe des noms propres, des lieux et les mots mal entendus, sans reformuler ni changer les temps. Les lignes modifiées
 sont surlignées ; « Annuler » remet le texte d'avant. Nécessite la nouvelle version de Code.gs (nouveau déploiement).
 
+## Citations tirées des interviews
+Écran Article › Personnes et citations › **Propositions tirées des interviews** : une citation proposée par interview transcrite
+(« Ajouter », « Autre proposition », « Tout ajouter »), auteur = nom de la légende de l'interview. Choix fait sur le téléphone,
+ou **Choisir les citations avec Claude** (action `citations`, ouverte aussi aux reporters, effort bas) : jusqu'à 3 passages par
+interview, recopiés mot pour mot ; l'appli écarte tout passage qui ne figure pas tel quel dans la transcription.
+Nécessite la nouvelle version de Code.gs (nouveau déploiement) pour le bouton Claude ; les propositions locales marchent sans.
+
 ## Équipe : profils Owner et Reporter
 L'appli demande une connexion (identifiant + mot de passe). Les comptes sont dans une **feuille Google** de l'owner,
 lue uniquement par le programme (jamais par l'appli, qui est publique).

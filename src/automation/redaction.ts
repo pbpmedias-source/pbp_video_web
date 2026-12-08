@@ -145,6 +145,16 @@ export async function requestCardTexts(c: RedactionConfig, source: object): Prom
   return { debut: r.debut, fin: r.fin }
 }
 
+/** Citations proposées par Claude pour chaque interview (même ordre que la liste envoyée). */
+export async function requestQuoteIdeas(c: RedactionConfig, interviews: { personne: string; paroles: string }[]): Promise<string[][]> {
+  const r = await call<{ interviews?: { n: number; citations: string[] }[] }>(c, { action: 'citations', interviews }, 2 * 60_000).catch((e: unknown) => {
+    if (e instanceof Error && /Fiche non précisée/.test(e.message)) return {} as { interviews?: { n: number; citations: string[] }[] }
+    throw e
+  })
+  if (!Array.isArray(r.interviews)) throw new Error('Le programme de rédaction ne sait pas encore choisir les citations : recollez la nouvelle version de Code.gs puis redéployez.')
+  return interviews.map((_, i) => r.interviews!.find(x => x.n === i + 1)?.citations ?? [])
+}
+
 /** Sous-titres relus par Claude (noms propres, mots mal entendus) d'après le contexte ; même nombre de lignes. */
 export async function requestSubtitleFix(c: RedactionConfig, lignes: string[], contexte: object): Promise<string[]> {
   const out: string[] = []
