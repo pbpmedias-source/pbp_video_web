@@ -215,7 +215,7 @@ export function newProject(): Project {
   return {
     id: uuid(), name: 'Nouveau projet', createdAt: now, updatedAt: now, clips: [],
     music: { track: 'douce', customMediaId: null, customName: '', volume: 0.7, muteDuringInterviews: true },
-    transition: { style: 'FADE_BLACK', durationMs: 600 },
+    transition: { style: 'ZOOM', durationMs: 600 },
     cardStyle: 'EDITION_SOIR',
     titleCard: { enabled: true, tag: 'REPORTAGE', title: 'Titre du reportage', subtitle: '', author: '', date: today(), place: '', durationMs: 5000 },
     endCard: {
