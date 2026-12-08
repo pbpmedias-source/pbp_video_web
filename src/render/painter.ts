@@ -718,6 +718,57 @@ export function drawCaptionPreview(ctx: Ctx2D, w: number, h: number, name: strin
   })
 }
 
+/**
+ * Sous-titre incrusté (calque plein cadre transparent) : texte blanc sur bandes sombres, centré, 2 lignes au plus.
+ * 16:9 : sous le bandeau de légende (qui s'arrête vers 85 % de la hauteur) ; 9:16 : au-dessus des boutons des applications.
+ */
+export function drawSubtitle(ctx: Ctx2D, w: number, h: number, text: string): void {
+  frame(ctx, w, h, () => {
+    const portrait = h > w
+    const s = portrait ? w / 1000 : h / 1080
+    const p = paint('sans', 600, (portrait ? 52 : 42) * s, '#FFFFFF')
+    const maxW = w * (portrait ? 0.84 : 0.66)
+    const clean = text.replace(/\s+/g, ' ').trim()
+    if (!clean) return
+    // Coupure aux espaces seulement : les noms composés (Plounéour-Brignogan-Plages) restent entiers.
+    const words = clean.split(' ')
+    const wrap = (width: number) => {
+      const out: string[] = []
+      let line = ''
+      for (const wd of words) {
+        const next = line ? `${line} ${wd}` : wd
+        if (line && measure(ctx, p, next) > width) { out.push(line); line = wd } else line = next
+      }
+      if (line) out.push(line)
+      return out
+    }
+    let lines = wrap(maxW)
+    // Deux lignes : largeur réduite tant qu'elles restent deux, pour des lignes équilibrées (pas de mot seul en dessous).
+    if (lines.length === 2) {
+      const total = measure(ctx, p, clean)
+      for (let width = total / 2; width < maxW; width += maxW * 0.03) {
+        const t = wrap(width)
+        if (t.length === 2) { lines = t; break }
+      }
+    }
+    if (lines.length > 2) lines = [lines[0], ellipsize(ctx, lines.slice(1).join(' '), p, maxW)]
+    lines = lines.map(l => (measure(ctx, p, l) > maxW ? ellipsize(ctx, l, p, maxW) : l))
+    const lh = lineH(ctx, p)
+    const padX = 18 * s, padY = (portrait ? 6 : 4) * s, gap = (portrait ? 4 : 3) * s
+    const rowH = lh + 2 * padY
+    // 16:9 : deux lignes tiennent entre le bas du bandeau de légende (≈ 85,3 % de la hauteur) et le bord.
+    const bottom = h * (portrait ? 0.8 : 0.975)
+    let top = bottom - lines.length * rowH - (lines.length - 1) * gap
+    for (const line of lines) {
+      const tw = measure(ctx, p, line)
+      const left = (w - tw) / 2
+      fillRect(ctx, left - padX, top, left + tw + padX, top + rowH, 'rgba(0,0,0,0.72)')
+      drawText(ctx, line, left, baseline(ctx, top, rowH, p), p)
+      top += rowH + gap
+    }
+  })
+}
+
 /** Calque plein cadre transparent avec le logo en miniature en bas à droite (7 % de la hauteur). */
 export function drawWatermark(ctx: Ctx2D, w: number, h: number, logo: CanvasImageSource): void {
   frame(ctx, w, h, () => {

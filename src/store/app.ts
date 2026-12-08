@@ -2,8 +2,8 @@ import type { ArticleBrief } from '../article/brief'
 // État de l'application : portage web de MontageViewModel (un seul « ViewModel », abonnement React).
 
 import { useSyncExternalStore } from 'react'
-import type { BrandKit, Branding, Caption, Framing, CardStyle, Clip, ClipType, EndCard, ExportInfo, MusicTrackId, Project, Segment, TitleCard, TransitionStyle, YouTubeInfo } from '../model/model'
-import { brandingDefaultKit, clipSpeed, hasMedia as clipHasMedia, INTERVIEW_THRESHOLD_MS, isVideo, kitFor, newClip, newProject, nextId, uuid } from '../model/model'
+import type { BrandKit, Branding, Caption, Framing, CardStyle, Clip, ClipType, EndCard, ExportInfo, MusicTrackId, Project, Segment, SubtitleCue, SubtitleSettings, TitleCard, TransitionStyle, YouTubeInfo } from '../model/model'
+import { brandingDefaultKit, clipSpeed, hasMedia as clipHasMedia, INTERVIEW_THRESHOLD_MS, isVideo, kitFor, newClip, newProject, nextId, subtitleSettings, uuid } from '../model/model'
 import * as db from './db'
 import type { Role, Session } from '../auth/session'
 import { AUTH_EXPIRED, loadSession, saveSession, serverFromLink } from '../auth/session'
@@ -379,6 +379,12 @@ class AppStore {
   setTransitionStyle(style: TransitionStyle) { this.updateProject(p => ({ ...p, transition: { ...p.transition, style } })) }
   setTransitionDuration(ms: number) { this.updateProject(p => ({ ...p, transition: { ...p.transition, durationMs: ms } })) }
   setKenBurns(on: boolean) { this.updateProject(p => ({ ...p, kenBurns: on })) }
+  /** Sous-titres d'une vidéo (projectId : projet visé, ignoré s'il n'est plus ouvert à la fin d'une transcription). */
+  setSubtitles(id: number, cues: SubtitleCue[] | undefined, projectId = this.state.project.id) {
+    if (this.state.project.id !== projectId) return
+    this.updateProject(p => ({ ...p, clips: p.clips.map(c => (c.id === id ? { ...c, subtitles: cues?.length ? [...cues].sort((a, b) => a.startMs - b.startMs) : undefined } : c)) }))
+  }
+  setSubtitleSettings(patch: Partial<SubtitleSettings>) { this.updateProject(p => ({ ...p, subtitles: { ...subtitleSettings(p), ...patch } })) }
 
   // ---------- Aperçu et export ----------
 

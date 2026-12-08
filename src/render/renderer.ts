@@ -4,11 +4,11 @@
 
 import { ArrayBufferTarget, FileSystemWritableFileStreamTarget, Muxer } from 'mp4-muxer'
 import type { Branding, Clip, Project } from '../model/model'
-import { clipFraming, clipSourceVolume, framedRect, hasMedia as clipHasMedia, kitFor } from '../model/model'
+import { clipFraming, cueAt, subtitleSettings, clipSourceVolume, framedRect, hasMedia as clipHasMedia, kitFor } from '../model/model'
 import { timeStretch } from './timeStretch'
 import * as db from '../store/db'
 import type { KitColors } from './painter'
-import { drawCaption, drawCarton, drawEndCard, drawTitleCard, drawWatermark, kitColors, loadCardFonts } from './painter'
+import { drawCaption, drawCarton, drawEndCard, drawSubtitle, drawTitleCard, drawWatermark, kitColors, loadCardFonts } from './painter'
 import { generateMusic } from './musicLibrary'
 import { decodeAudio, decodeImage, loadImageUrl, openFrameSource, resample } from './media'
 import type { FrameSource } from './media'
@@ -157,6 +157,18 @@ export async function renderProject(project: Project, branding: Branding, spec: 
     if (!c) { c = makeCanvas(W, H); drawCaption(ctx2d(c), W, H, name, role, colors); captionCache.set(k, c) }
     return c
   }
+  // Sous-titres incrustés (vidéos transcrites), selon le format de l'export.
+  const subSet = subtitleSettings(project)
+  const subtitlesOn = vertical ? subSet.vertical : subSet.horizontal
+  const subtitleCache = new Map<string, Canvas>()
+  const subtitleCanvas = (text: string) => {
+    let c = subtitleCache.get(text)
+    if (!c) {
+      if (subtitleCache.size > 40) subtitleCache.clear() // mémoire maîtrisée sur les longues interviews
+      c = makeCanvas(W, H); drawSubtitle(ctx2d(c), W, H, text); subtitleCache.set(text, c)
+    }
+    return c
+  }
   check()
 
   // ---------- Son ----------
@@ -288,6 +300,10 @@ export async function renderProject(project: Project, branding: Branding, spec: 
               fctx.globalAlpha = 1
             }
             if (watermark && item.clip.showLogo) fctx.drawImage(watermark, 0, 0)
+            if (subtitlesOn && item.kind === 'video' && item.clip.subtitles?.length) {
+              const cue = cueAt(item.clip.subtitles, item.segment.startMs + local * item.speed)
+              if (cue?.text.trim()) fctx.drawImage(subtitleCanvas(cue.text), 0, 0)
+            }
           }
           if (!isZoom && amount > 0) {
             // Fondu : couleur × (1 − a) [+ a vers le blanc], soit un voile noir ou blanc d'opacité a.

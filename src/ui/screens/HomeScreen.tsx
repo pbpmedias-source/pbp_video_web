@@ -1,7 +1,7 @@
 // Projet : accueil à trois espaces (article, vidéo, publication) et écran « Gestion de la vidéo » (portage de HomeScreen.kt).
 import { useMemo, useRef, useState } from 'react'
 import type { Clip, ClipType } from '../../model/model'
-import { cardStyleLabel, clipFraming, clipSourceVolume, clipSpeed, editedDurationMs, isDefaultFraming, speedLabel, formatShort, isCarton, isVideo, musicLabel, transitionLabel } from '../../model/model'
+import { cardStyleLabel, clipFraming, clipSourceVolume, clipSpeed, editedDurationMs, isDefaultFraming, speedLabel, formatShort, isCarton, isVideo, musicLabel, subtitleSettings, transitionLabel } from '../../model/model'
 import { store, useApp } from '../../store/app'
 import { planTimeline } from '../../render/timeline'
 import { briefStatus } from '../../article/brief'
@@ -9,7 +9,7 @@ import { pendingChanges } from './ArticleActions'
 import { SubmitPanel } from '../components/submit'
 import { RushesCard } from '../components/rushes'
 import { BottomSheet, SheetAction, DurationBadge, IconTile, MediaThumbnail, Progress, RenameDialog, TopBar, TypeTag } from '../components/common'
-import { IcAdd, IcArticle, IcDelete, IcDown, IcDrag, IcImage, IcLines, IcMusic, IcTitle, IcTransition, IcUp, IcVideo, IcYouTube } from '../icons'
+import { IcAdd, IcArticle, IcDelete, IcDown, IcDrag, IcImage, IcLines, IcMusic, IcTitle, IcTransition, IcSubtitles, IcUp, IcVideo, IcYouTube } from '../icons'
 import { useDragReorder } from '../components/dragReorder'
 import { useUploadState } from '../../youtube/upload'
 import { relative } from '../components/common'
@@ -20,7 +20,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
 /** Gestion de la vidéo : génériques, séquences, cartons, musique, transitions, ajout de médias. */
 export function VideoScreen(p: {
   onEditClip: (id: number) => void; onEditTitle: () => void; onEditEnd: () => void; onMusic: () => void
-  onTransitions: () => void; onPreview: () => void; onBack: () => void
+  onTransitions: () => void; onPreview: () => void; onBack: () => void; onSubtitles: () => void
 }) {
   const project = useApp(s => s.project)
   const role = useApp(s => s.role)
@@ -75,6 +75,14 @@ export function VideoScreen(p: {
             <TileCard icon={<IcTransition size={18} />} bg="#2A3550" tint="var(--link)" title="Transitions"
               subtitle={`${transitionLabel(project.transition.style)}${project.kenBurns ? ' · zoom lent' : ''}`} onClick={p.onTransitions} />
           </div>
+          {project.clips.some(isVideo) && (() => {
+            const subs = project.clips.filter(c => c.subtitles?.length).length
+            const st = subtitleSettings(project)
+            const where = [st.vertical && 'verticale', st.horizontal && '16:9'].filter(Boolean).join(' et ')
+            return <SectionCard icon={<IcSubtitles size={20} />} title="Sous-titres"
+              subtitle={subs ? `${subs} vidéo${subs > 1 ? 's' : ''} sous-titrée${subs > 1 ? 's' : ''} · ${where ? `incrustés dans la vidéo ${where}` : 'non incrustés'}` : 'Transcrire les paroles pour les vidéos regardées sans le son'}
+              onClick={p.onSubtitles} />
+          })()}
           {role === 'owner' && <RushesCard />}
         </section>
       </main>

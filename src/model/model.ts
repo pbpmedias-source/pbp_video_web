@@ -42,7 +42,20 @@ export interface Clip {
   ambience?: number
   /** Cadrage d'une photo ou d'une vidéo dans le cadre 16:9. Absent = image entière. */
   framing?: Framing
+  /** Sous-titres de la vidéo (transcription sur l'appareil, corrigée à la main), en temps de la vidéo d'origine. */
+  subtitles?: SubtitleCue[]
 }
+
+/** Une ligne de sous-titre : temps en ms dans la vidéo d'origine (la découpe et la vitesse sont appliquées au rendu). */
+export interface SubtitleCue { id: number; startMs: number; endMs: number; text: string }
+
+/** Incrustation des sous-titres dans les exports (absent = verticale seulement, là où l'on regarde sans le son). */
+export interface SubtitleSettings { horizontal: boolean; vertical: boolean; model?: 'rapide' | 'precis' }
+export const DEFAULT_SUBTITLE_SETTINGS: SubtitleSettings = { horizontal: false, vertical: true, model: 'rapide' }
+export const subtitleSettings = (p: { subtitles?: SubtitleSettings | null }): SubtitleSettings => ({ ...DEFAULT_SUBTITLE_SETTINGS, ...(p.subtitles ?? {}) })
+
+/** Sous-titre affiché au temps `sourceMs` de la vidéo d'origine. */
+export const cueAt = (cues: SubtitleCue[] | undefined, sourceMs: number) => cues?.find(c => sourceMs >= c.startMs && sourceMs < c.endMs) ?? null
 
 /**
  * Cadrage : « fit » = image entière (bandes noires si besoin), « fill » = remplit le cadre 16:9.
@@ -188,6 +201,8 @@ export interface Project {
   kitId: string | null
   /** Léger zoom lent sur les photos (effet « Ken Burns »), alterné avant / arrière d'une photo à l'autre. */
   kenBurns?: boolean
+  /** Sous-titres incrustés : dans quels exports (voir SubtitleSettings). */
+  subtitles?: SubtitleSettings | null
   lastExport: ExportInfo | null
   youtube: YouTubeInfo | null
   /** Dernier envoi pour validation (profil Reporter) : date, taille, fichier reçu par l'owner. */

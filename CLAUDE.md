@@ -33,6 +33,13 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   compris dans `usedMediaIds`) : médias en plein cadre (`frameFor`, point de cadrage gardé), génériques/cartons dessinés en 16:9 à la
   largeur puis posés sur leur fond flouté (`portraitCard`), légendes et logo adaptés en portrait dans painter.ts (h > w).
 - Son d'ambiance des illustrations (`Clip.ambience`, absent = 15 %, `clipSourceVolume`) mixé sous la musique.
+- Sous-titres incrustés (`ui/screens/SubtitlesScreen.tsx`, carte « Sous-titres » de Gestion de la vidéo) : transcription sur l'appareil
+  par Whisper (`@huggingface/transformers` 3.8.1, `subtitles/whisperWorker.ts` en worker ES, WebGPU sinon wasm q8 ; modèles
+  `onnx-community/whisper-base` « Rapide » / `whisper-small` « Précise » téléchargés depuis Hugging Face puis en cache ; wasm d'onnxruntime
+  ≈ 21 Mo servi avec l'appli) des parties conservées (`transcribeClip`, son 16 kHz mono, `splitCue` 84 car./6 s, phrases inventées filtrées).
+  `Clip.subtitles` = `SubtitleCue[]` en temps de la vidéo d'origine (`cueAt`), `Project.subtitles` = `SubtitleSettings` {horizontal, vertical
+  (défaut), model} (compris dans `videoSignature`). Rendu : `drawSubtitle` (painter.ts, 2 lignes équilibrées coupées aux espaces, sous le
+  bandeau en 16:9, au-dessus des boutons en 9:16) dans la boucle d'images de renderer.ts. Correction ligne par ligne, écoute, ajout, annulation.
 - Génériques/cartons/légendes : `render/painter.ts` (port fidèle de Painter.kt, maquette 960×540 × s).
 - Fiche article (`article/brief.ts`, `ui/screens/ArticleScreen.tsx`) : infos pour l'article WordPress rédigé par IA,
   pré-remplies depuis le projet ; envoi Drive (`google/drive.ts`, scope drive.file, dossier « Mon Montage – Articles »,

@@ -14,6 +14,7 @@ import { MusicScreen, TransitionsScreen } from './screens/MusicTransitionsScreen
 import { ExportScreen, PreviewScreen } from './screens/RenderScreens'
 import { KitEditorScreen, SettingsScreen } from './screens/SettingsScreen'
 import { ArticleScreen } from './screens/ArticleScreen'
+import { SubtitlesScreen } from './screens/SubtitlesScreen'
 import { LoginScreen } from './screens/LoginScreen'
 import { YouTubeConnectScreen, YouTubePublishScreen, YouTubeUploadScreen } from './screens/YouTubeScreens'
 import { useKeepAwake } from './components/keepAwake'
@@ -23,7 +24,7 @@ type Screen =
   | { name: 'projects' } | { name: 'library' } | { name: 'settings' } | { name: 'kitEditor'; kitId: string }
   | { name: 'home' } | { name: 'editClip'; clipId: number }
   | { name: 'titleCard'; from: Screen } | { name: 'endCard'; from: Screen }
-  | { name: 'music' } | { name: 'transitions' } | { name: 'article' } | { name: 'video' } | { name: 'publication' }
+  | { name: 'music' } | { name: 'transitions' } | { name: 'subtitles' } | { name: 'article' } | { name: 'video' } | { name: 'publication' }
   | { name: 'preview'; from?: Screen } | { name: 'export' }
   | { name: 'youtubeConnect'; from?: Screen } | { name: 'youtubePublish' } | { name: 'youtubeUpload' }
 
@@ -77,7 +78,7 @@ export function App() {
       case 'youtubeConnect': return s.from ?? PUBLICATION
       case 'export': store.resetExportState(); return PUBLICATION
       case 'preview': return s.from ?? VIDEO
-      case 'editClip': case 'music': case 'transitions': return VIDEO
+      case 'editClip': case 'music': case 'transitions': case 'subtitles': return VIDEO
       case 'youtubePublish': case 'youtubeUpload': return PUBLICATION
       default: return HOME // article, vidéo, publication
     }
@@ -130,6 +131,7 @@ export function App() {
           onEditEnd={() => setScreen({ name: 'endCard', from: VIDEO })}
           onMusic={() => setScreen({ name: 'music' })}
           onTransitions={() => setScreen({ name: 'transitions' })}
+          onSubtitles={() => setScreen({ name: 'subtitles' })}
           onPreview={() => setScreen({ name: 'preview', from: VIDEO })}
           onBack={goHome}
         />
@@ -142,6 +144,7 @@ export function App() {
       {s.name === 'titleCard' && <CardEditorScreen isTitle onBack={() => setScreen(s.from)} />}
       {s.name === 'endCard' && <CardEditorScreen isTitle={false} onBack={() => setScreen(s.from)} />}
       {s.name === 'music' && <MusicScreen onBack={goVideo} />}
+      {s.name === 'subtitles' && <SubtitlesScreen onBack={goVideo} />}
       {s.name === 'article' && <ArticleScreen onBack={goHome} />}
       {s.name === 'transitions' && <TransitionsScreen onBack={goVideo} onPreview={() => setScreen({ name: 'preview', from: VIDEO })} />}
       {s.name === 'preview' && <PreviewScreen onBack={() => setScreen(s.from ?? VIDEO)} onExport={startExport} />}

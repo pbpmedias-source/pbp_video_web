@@ -15,6 +15,9 @@ export const FOLD_FAMILIES = {
   habillage: { label: 'Habillage', color: '#6F9BFF' },
   son: { label: 'Son', color: '#7FD1B9' },
   image: { label: 'Image', color: '#C39BFF' },
+  // Sous-titres
+  interview: { label: 'Interview', color: '#7FD1B9' },
+  illustration: { label: 'Illustration', color: '#C39BFF' },
   // Gestion de la publication
   article: { label: 'Article', color: '#6F9BFF' },
   video: { label: 'Vidéo', color: '#F2B36D' },

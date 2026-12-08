@@ -1,0 +1,191 @@
+// Sous-titres incrustés : transcription des vidéos sur l'appareil (Whisper), correction ligne par ligne,
+// choix des exports où ils apparaissent. Les temps sont gardés dans la vidéo d'origine : la découpe peut changer ensuite.
+import { useEffect, useRef, useState } from 'react'
+import type { Clip, SubtitleCue } from '../../model/model'
+import { cueAt, formatMs, isVideo, nextId, subtitleSettings } from '../../model/model'
+import { store, useApp } from '../../store/app'
+import { mediaUrl } from '../../store/db'
+import type { TranscribeProgress, WhisperQuality } from '../../subtitles/transcribe'
+import { WHISPER_MODELS } from '../../subtitles/transcribe'
+import { Progress, Switch, TopBar } from '../components/common'
+import { FoldSection, useFoldState } from '../components/foldSection'
+import { useKeepAwake } from '../components/keepAwake'
+import { IcDelete, IcPlay } from '../icons'
+
+type Job = { clipIds: number[]; index: number; progress: TranscribeProgress | null }
+
+export function SubtitlesScreen({ onBack }: { onBack: () => void }) {
+  const project = useApp(s => s.project)
+  const settings = subtitleSettings(project)
+  const videos = project.clips.filter(isVideo)
+  const interviews = videos.filter(c => c.type === 'INTERVIEW')
+  const [job, setJob] = useState<Job | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const cancelled = useRef(false)
+  const folds = useFoldState('subtitles', [])
+  useKeepAwake(job !== null)
+  const quality: WhisperQuality = settings.model === 'precis' ? 'precis' : 'rapide'
+
+  const run = async (clips: Clip[]) => {
+    if (!clips.length || job) return
+    setError(null); cancelled.current = false
+    const projectId = project.id
+    const { transcribeClip } = await import('../../subtitles/transcribe')
+    let done = 0
+    try {
+      for (let i = 0; i < clips.length; i++) {
+        if (cancelled.current) break
+        setJob({ clipIds: clips.map(c => c.id), index: i, progress: null })
+        const cues = await transcribeClip(clips[i], quality, p => setJob(j => (j ? { ...j, progress: p } : j)))
+        if (cancelled.current) break
+        store.setSubtitles(clips[i].id, cues, projectId)
+        folds.reveal([`clip-${clips[i].id}`])
+        done++
+      }
+      if (!cancelled.current) store.toast(done > 1 ? `${done} vidéos transcrites : relisez les sous-titres.` : 'Vidéo transcrite : relisez les sous-titres.')
+    } catch (e) {
+      if (!cancelled.current) setError(`Transcription impossible : ${e instanceof Error ? e.message : String(e)}. Vérifiez la connexion (le modèle est téléchargé la première fois) ou essayez la qualité « Rapide ».`)
+    } finally { setJob(null) }
+  }
+  const stop = async () => {
+    cancelled.current = true
+    const { cancelTranscription } = await import('../../subtitles/transcribe')
+    cancelTranscription(); setJob(null)
+  }
+
+  return (
+    <div className="screen">
+      <TopBar wide title="Sous-titres" subtitle={project.name} onBack={onBack} backLabel="Retour à la vidéo" />
+      <main className="content wide" style={{ gap: 12 }}>
+        <p className="body-md muted" style={{ margin: 0 }}>
+          Sur les réseaux sociaux, la plupart des vidéos sont regardées sans le son. Les paroles des vidéos sont transcrites
+          sur ce téléphone (rien n'est envoyé), puis vous corrigez le texte avant l'export.
+        </p>
+
+        <div className="card column" style={{ gap: 4 }}>
+          <span className="title-sm">Incruster les sous-titres dans</span>
+          <div className="toggle-row" style={{ minHeight: 52 }}>
+            <div className="col grow" style={{ gap: 0 }}>
+              <span className="body-lg">La vidéo verticale 9:16</span>
+              <span className="body-sm muted">Reels, Shorts, TikTok</span>
+            </div>
+            <Switch label="Sous-titres dans la vidéo verticale" checked={settings.vertical} onChange={v => store.setSubtitleSettings({ vertical: v })} />
+          </div>
+          <div className="toggle-row" style={{ minHeight: 52 }}>
+            <div className="col grow" style={{ gap: 0 }}>
+              <span className="body-lg">La vidéo 16:9</span>
+              <span className="body-sm muted">YouTube et article (YouTube propose aussi ses sous-titres automatiques)</span>
+            </div>
+            <Switch label="Sous-titres dans la vidéo 16:9" checked={settings.horizontal} onChange={v => store.setSubtitleSettings({ horizontal: v })} />
+          </div>
+        </div>
+
+        <div className="card column" style={{ gap: 10 }}>
+          <span className="title-sm">Transcription</span>
+          <div className="chips" role="radiogroup" aria-label="Qualité de la transcription">
+            {(Object.keys(WHISPER_MODELS) as WhisperQuality[]).map(q => (
+              <button key={q} role="radio" aria-checked={quality === q} className={`chip${quality === q ? ' sel' : ''}`} disabled={!!job}
+                onClick={() => store.setSubtitleSettings({ model: q })}>{WHISPER_MODELS[q].label}</button>
+            ))}
+          </div>
+          <span className="body-sm muted">{WHISPER_MODELS[quality].label} : {WHISPER_MODELS[quality].size}. Gardez l'écran allumé pendant la transcription.</span>
+          {job ? (
+            <JobProgress job={job} clips={project.clips} onStop={() => void stop()} />
+          ) : (
+            <button className="btn block" disabled={!interviews.length} onClick={() => void run(interviews)}>
+              {interviews.some(c => c.subtitles?.length) ? 'Retranscrire les interviews' : 'Transcrire les interviews'} ({interviews.length})
+            </button>
+          )}
+          {!interviews.length && <span className="body-sm muted">Aucune vidéo de type Interview : transcrivez une vidéo ci-dessous.</span>}
+          {error && <div className="notice">{error}</div>}
+        </div>
+
+        {videos.length === 0 && <p className="body-md muted">Ajoutez des vidéos au montage pour les sous-titrer.</p>}
+        {videos.map(c => (
+          <FoldSection key={c.id} id={`clip-${c.id}`} title={c.displayName} family={c.type === 'INTERVIEW' ? 'interview' : 'illustration'}
+            summary={`${c.subtitles?.length ? `${c.subtitles.length} ligne${c.subtitles.length > 1 ? 's' : ''} de sous-titres` : 'Pas de sous-titres'}`}
+            open={folds.isOpen(`clip-${c.id}`)} onToggle={() => folds.toggle(`clip-${c.id}`)}>
+            <ClipSubtitles clip={c} busy={!!job} onTranscribe={() => void run([c])} />
+          </FoldSection>
+        ))}
+      </main>
+    </div>
+  )
+}
+
+function JobProgress({ job, clips, onStop }: { job: Job; clips: Clip[]; onStop: () => void }) {
+  const clip = clips.find(c => c.id === job.clipIds[job.index])
+  const p = job.progress
+  const text = !p || p.phase === 'audio' ? 'Lecture du son…'
+    : p.phase === 'download' ? `Téléchargement du modèle de transcription${p.pct != null ? ` : ${p.pct} %` : '…'} (une seule fois)`
+      : `Transcription en cours${p.parts > 1 ? ` (partie ${p.part}/${p.parts})` : ''}${p.device === 'wasm' ? ' · sans carte graphique, cela peut prendre plusieurs minutes' : ''}…`
+  return (
+    <div className="col" style={{ gap: 8 }}>
+      <span className="body-md semi">{job.clipIds.length > 1 ? `Vidéo ${job.index + 1} sur ${job.clipIds.length} : ` : ''}{clip?.displayName}</span>
+      <Progress value={p?.phase === 'download' ? p.pct : null} />
+      <span className="body-sm muted">{text}</span>
+      <button className="btn-outline" style={{ alignSelf: 'flex-start' }} onClick={onStop}>Arrêter</button>
+    </div>
+  )
+}
+
+/** Sous-titres d'une vidéo : lecteur (avec le sous-titre en cours), lignes modifiables, ajout et suppression. */
+function ClipSubtitles({ clip, busy, onTranscribe }: { clip: Clip; busy: boolean; onTranscribe: () => void }) {
+  const ref = useRef<HTMLVideoElement>(null)
+  const [url, setUrl] = useState<string | null>(null)
+  const [pos, setPos] = useState(0)
+  const stopAt = useRef<number | null>(null)
+  useEffect(() => { let alive = true; void mediaUrl(clip.mediaId).then(u => { if (alive) setUrl(u) }); return () => { alive = false } }, [clip.mediaId])
+  const cues = clip.subtitles ?? []
+  const current = cueAt(cues, pos)
+  const save = (next: SubtitleCue[]) => store.setSubtitles(clip.id, next)
+  const update = (id: number, patch: Partial<SubtitleCue>) => save(cues.map(c => (c.id === id ? { ...c, ...patch } : c)))
+  const inKept = (c: SubtitleCue) => clip.segments.some(s => c.endMs > s.startMs && c.startMs < s.endMs)
+  const play = (c: SubtitleCue) => {
+    const v = ref.current
+    if (!v) return
+    v.currentTime = c.startMs / 1000; stopAt.current = c.endMs
+    void v.play().catch(() => {})
+  }
+  const addHere = () => {
+    const at = Math.round(pos / 100) * 100
+    const next = cues.find(c => c.startMs > at)
+    const end = Math.min(at + 2500, next ? next.startMs : at + 2500, clip.sourceDurationMs)
+    if (end - at < 400) { store.toast('Pas de place ici : déplacez la lecture entre deux lignes.'); return }
+    save([...cues, { id: nextId(), startMs: at, endMs: end, text: '' }])
+  }
+
+  return (
+    <div className="col" style={{ gap: 10 }}>
+      <div className="subtitle-player">
+        {url && <video ref={ref} src={url} controls playsInline preload="metadata"
+          onTimeUpdate={e => {
+            const t = e.currentTarget.currentTime * 1000
+            setPos(t)
+            if (stopAt.current != null && t >= stopAt.current) { e.currentTarget.pause(); stopAt.current = null }
+          }} />}
+        {current?.text.trim() && <div className="subtitle-live">{current.text}</div>}
+      </div>
+      <div className="row wrap" style={{ gap: 8 }}>
+        <button className={cues.length ? 'btn-outline' : 'btn'} disabled={busy} onClick={onTranscribe}>{cues.length ? 'Retranscrire cette vidéo' : 'Transcrire cette vidéo'}</button>
+        <button className="btn-outline" disabled={busy || !url} onClick={addHere}>Ajouter une ligne ici ({formatMs(pos)})</button>
+        {cues.length > 0 && <button className="btn-text danger" disabled={busy} onClick={() => {
+          const before = cues
+          save([]); store.toast('Sous-titres effacés.', { label: 'Annuler', run: () => store.setSubtitles(clip.id, before) })
+        }}>Tout effacer</button>}
+      </div>
+      {cues.length > 0 && <span className="body-sm muted">Touchez l'heure d'une ligne pour l'écouter. Corrigez surtout les noms propres et les lieux.</span>}
+      {cues.map(c => (
+        <div key={c.id} className={`cue-row${current?.id === c.id ? ' current' : ''}${inKept(c) ? '' : ' cut'}`}>
+          <button className="cue-time" onClick={() => play(c)} aria-label={`Écouter de ${formatMs(c.startMs)} à ${formatMs(c.endMs)}`}>
+            <IcPlay size={14} /> {formatMs(c.startMs)} → {formatMs(c.endMs)}
+          </button>
+          <button className="icon-btn sm muted" aria-label="Supprimer cette ligne" onClick={() => save(cues.filter(x => x.id !== c.id))}><IcDelete size={18} /></button>
+          <textarea className="textarea" rows={2} value={c.text} aria-label={`Sous-titre à ${formatMs(c.startMs)}`}
+            placeholder={inKept(c) ? 'Texte du sous-titre' : ''} onChange={e => update(c.id, { text: e.target.value })} />
+          {!inKept(c) && <span className="body-sm muted cue-note">Hors de la découpe : n'apparaîtra pas.</span>}
+        </div>
+      ))}
+    </div>
+  )
+}

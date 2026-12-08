@@ -15,7 +15,7 @@ function hash(text: string): string {
 export function videoSignature(p: Project, b: Branding): string {
   const kit = b.kits.length ? kitFor(b, p) : null
   return hash(JSON.stringify({
-    clips: p.clips, music: p.music, transition: p.transition, cardStyle: p.cardStyle, kb: !!p.kenBurns,
+    clips: p.clips, music: p.music, transition: p.transition, cardStyle: p.cardStyle, kb: !!p.kenBurns, st: p.subtitles ? [p.subtitles.horizontal, p.subtitles.vertical] : null,
     titleCard: p.titleCard, endCard: p.endCard, bg: p.cardBackgroundMediaId,
     kit: kit && { accent: kit.accent, primary: kit.primary, dark: kit.dark, logo: kit.logoMediaId },
   }))
