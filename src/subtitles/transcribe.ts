@@ -82,15 +82,19 @@ export function splitCue(startMs: number, endMs: number, text: string): { startM
   })
 }
 
-/** Transcrit les parties conservées de la vidéo ; renvoie les sous-titres en temps de la vidéo d'origine. */
-export async function transcribeClip(clip: Clip, quality: WhisperQuality, onProgress: (p: TranscribeProgress) => void): Promise<SubtitleCue[]> {
+/**
+ * Transcrit des plages de la vidéo (par défaut ses parties conservées) ; renvoie les sous-titres en temps de la vidéo
+ * d'origine et les plages effectivement transcrites.
+ */
+export async function transcribeClip(clip: Clip, quality: WhisperQuality, onProgress: (p: TranscribeProgress) => void,
+  ranges: [number, number][] = clip.segments.map(s => [s.startMs, s.endMs])): Promise<{ cues: SubtitleCue[]; ranges: [number, number][] }> {
   onProgress({ phase: 'audio' })
   const blob = await db.getMedia(clip.mediaId)
   if (!blob) throw new Error(`Vidéo introuvable : ${clip.displayName}`)
   const buf = await decodeAudio(blob, RATE)
   if (!buf) throw new Error(`Le son de « ${clip.displayName} » ne peut pas être lu par ce navigateur.`)
   const ch = Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i))
-  const segs = clip.segments.filter(s => s.endMs - s.startMs >= 500)
+  const segs = ranges.map(([startMs, endMs]) => ({ startMs, endMs })).filter(s => s.endMs - s.startMs >= 500)
   const cues: SubtitleCue[] = []
   for (let i = 0; i < segs.length; i++) {
     const s = segs[i]
@@ -107,5 +111,14 @@ export async function transcribeClip(clip: Clip, quality: WhisperQuality, onProg
       for (const piece of splitCue(start, end, text)) cues.push({ id: nextId(), ...piece })
     }
   }
-  return cues
+  return { cues, ranges: segs.map(s => [s.startMs, s.endMs] as [number, number]) }
+}
+
+/** Modèle déjà téléchargé (cache du navigateur) ? Permet de ne pas lancer seul un gros téléchargement sur le réseau mobile. */
+export async function modelCached(quality: WhisperQuality): Promise<boolean> {
+  try {
+    const cache = await caches.open('transformers-cache')
+    const keys = await cache.keys()
+    return keys.some(k => k.url.includes(WHISPER_MODELS[quality].id) && /encoder_model/.test(k.url))
+  } catch { return false }
 }

@@ -9,6 +9,7 @@ import { pendingChanges } from './ArticleActions'
 import { SubmitPanel } from '../components/submit'
 import { RushesCard } from '../components/rushes'
 import { BottomSheet, SheetAction, DurationBadge, IconTile, MediaThumbnail, Progress, RenameDialog, TopBar, TypeTag } from '../components/common'
+import { AutoStatus } from './SubtitlesScreen'
 import { IcAdd, IcArticle, IcDelete, IcDown, IcDrag, IcImage, IcLines, IcMusic, IcTitle, IcTransition, IcSubtitles, IcUp, IcVideo, IcYouTube } from '../icons'
 import { useDragReorder } from '../components/dragReorder'
 import { useUploadState } from '../../youtube/upload'
@@ -83,6 +84,7 @@ export function VideoScreen(p: {
               subtitle={subs ? `${subs} vidéo${subs > 1 ? 's' : ''} sous-titrée${subs > 1 ? 's' : ''} · ${where ? `incrustés dans la vidéo ${where}` : 'non incrustés'}` : 'Transcrire les paroles pour les vidéos regardées sans le son'}
               onClick={p.onSubtitles} />
           })()}
+          <AutoStatus />
           {role === 'owner' && <RushesCard />}
         </section>
       </main>

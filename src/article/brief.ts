@@ -109,6 +109,11 @@ export interface ArticleBrief {
   village?: boolean
   /** Textes de partage sur les réseaux sociaux (rédigés par la plume, modifiables). */
   social?: { facebook: string; instagram: string; hashtags: string; at: number } | null
+  /**
+   * Transcriptions des interviews de la vidéo (sous-titres relus), reportées automatiquement depuis le montage :
+   * informations en plus pour Claude. Une transcription arrivée après la rédaction propose de la relancer.
+   */
+  transcripts?: InterviewTranscript[]
   /** Réponses aux informations manquantes signalées par Claude (transmises dans la fiche). */
   complements?: { question: string; answer: string }[]
   /** Versions précédentes de l'article (5 au plus, la plus récente en premier). */
@@ -147,6 +152,21 @@ const uniq = <T,>(list: T[], key: (t: T) => string) => {
 }
 
 /** Fiche pré-remplie avec le projet : titre, sous-titre, lieu, date, auteur, personnes (légendes), citations (cartons), vidéo. */
+export interface InterviewTranscript { video: string; personne: string; texte: string }
+
+/** Paroles des interviews (sous-titres des parties conservées, dans l'ordre du montage), avec la personne de la légende. */
+export function interviewTranscripts(p: Project): InterviewTranscript[] {
+  return p.clips.filter(c => c.type === 'INTERVIEW' && c.subtitles?.length).map(c => {
+    const kept = (c.subtitles ?? []).filter(q => q.text.trim() && c.segments.some(s => q.endMs > s.startMs && q.startMs < s.endMs))
+    const cap = c.captions.find(x => x.name.trim() && x.name !== 'Prénom Nom')
+    return {
+      video: c.displayName,
+      personne: cap ? [cap.name.trim(), cap.role.trim() !== 'Fonction' ? cap.role.trim() : ''].filter(Boolean).join(', ') : '',
+      texte: kept.map(q => q.text.trim()).join(' ').replace(/\s+/g, ' ').slice(0, 20000),
+    }
+  }).filter(t => t.texte)
+}
+
 export function prefillBrief(p: Project): ArticleBrief {
   const t = p.titleCard
   const people = uniq(p.clips.flatMap(c => c.captions.map(cap => ({ id: nextId(), name: cap.name.trim(), role: cap.role.trim(), says: '' }))), x => x.name)
@@ -159,7 +179,7 @@ export function prefillBrief(p: Project): ArticleBrief {
     people, quotes, context: '', sources: '', category: '', keywords: '',
     format: 'reportage', length: 'moyen', author: t.author.trim(),
     videoUrl: p.youtube ? `https://youtu.be/${p.youtube.videoId}` : '',
-    instructions: '', drive: null,
+    instructions: '', drive: null, transcripts: interviewTranscripts(p),
   }
 }
 
@@ -177,6 +197,7 @@ export function refreshBrief(b: ArticleBrief, p: Project): ArticleBrief {
     quotes: [...b.quotes, ...fresh.quotes.filter(x => !texts.has(x.text.toLowerCase()))],
     videoUrl: b.videoUrl || fresh.videoUrl,
     date: b.date || fresh.date, place: b.place || fresh.place, author: b.author || fresh.author,
+    transcripts: fresh.transcripts,
   }
 }
 
@@ -187,7 +208,8 @@ export const briefStatus = (b: ArticleBrief | null | undefined): 'vide' | 'broui
 export function missingFields(b: ArticleBrief): string[] {
   const m: string[] = []
   if (!b.subject.trim()) m.push('le sujet')
-  if (!b.facts.trim()) m.push('les faits essentiels')
+  // Faits facultatifs quand la vidéo apporte déjà la transcription des interviews.
+  if (!b.facts.trim() && !b.transcripts?.length) m.push('les faits essentiels')
   return m
 }
 
@@ -233,6 +255,8 @@ export function briefJson(b: ArticleBrief, p: Project) {
     credit_photo: (b.photoCredit ?? '').trim(),
     village_en_images: b.village !== false,
     // Réponses de la rédaction aux informations que Claude avait signalées comme manquantes.
+    // Paroles des interviews, transcrites sur l'appareil puis relues (complément des faits).
+    transcriptions_interviews: (b.transcripts ?? []).map(t => ({ video: t.video, personne: t.personne, paroles: t.texte })),
     informations_complementaires: (b.complements ?? []).filter(c => c.answer.trim()).map(c => ({ question: c.question, reponse: c.answer.trim() })),
     // État de la dernière rédaction (renvoyé par le programme) : sans lui, l'article WordPress serait recréé.
     ...(b.redaction?.state ? { redaction: b.redaction.state } : {}),
@@ -261,6 +285,7 @@ export function briefMarkdown(b: ArticleBrief, p: Project): string {
     for (const q of j.citations) out.push(`> « ${q.texte} »${q.auteur ? ` (${q.auteur})` : ''}`, '')
   }
   if (j.contexte) out.push('## Contexte et chiffres', j.contexte, '')
+  if (j.transcriptions_interviews.length) out.push('## Paroles des interviews (transcription relue)', ...j.transcriptions_interviews.flatMap(t => [`**${t.personne || t.video}** :`, `> ${t.paroles}`, '']))
   if (j.informations_complementaires.length) out.push('## Informations complémentaires', ...j.informations_complementaires.map(c => `- **${c.question}** : ${c.reponse}`), '')
   if (j.sources.length) out.push('## Sources', ...j.sources.map(s => `- ${s}`), '')
   if (j.video.chapitres.length) out.push('## Déroulé de la vidéo', ...j.video.chapitres.map(c => `- ${c.temps} ${c.titre}`), '')

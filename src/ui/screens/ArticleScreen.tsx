@@ -177,12 +177,24 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
         </>
       )),
     reseaux: content && role === 'owner' && sec('reseaux', 'Réseaux sociaux', b.social ? 'Textes Facebook et Instagram prêts' : 'Textes pour Facebook et Instagram', <SocialTexts brief={b} />),
-    faits: sec('faits', r ? 'Informations pour Claude' : 'Les faits', firstLine(b.facts) || 'Faits essentiels à saisir', (
+    faits: sec('faits', r ? 'Informations pour Claude' : 'Les faits', firstLine(b.facts) || (b.transcripts?.length ? `Paroles de ${b.transcripts.length} interview${b.transcripts.length > 1 ? 's' : ''}` : 'Faits essentiels à saisir'), (
       <>
         {r && <p className="body-sm muted" style={{ margin: 0 }}>Utilisées quand Claude rédige. Après une modification, « Relancer la rédaction » complète l'article actuel ou le réécrit, au choix.</p>}
         <TextInput label="Angle : le message principal de l'article" value={b.angle} onChange={v => set({ angle: v })} />
-        <TextArea label="Faits essentiels * (qui, quoi, quand, où, pourquoi, comment)" rows={6} value={b.facts} invalid={showMissing && !b.facts.trim()} onChange={v => set({ facts: v })}
-          helper="Une information par ligne suffit, inutile de rédiger." />
+        <TextArea label={`Faits essentiels${b.transcripts?.length ? '' : ' *'} (qui, quoi, quand, où, pourquoi, comment)`} rows={6} value={b.facts} invalid={showMissing && !b.facts.trim() && !b.transcripts?.length} onChange={v => set({ facts: v })}
+          helper={b.transcripts?.length ? 'Facultatifs : les paroles des interviews ci-dessous sont déjà transmises à Claude. Ajoutez ce que la vidéo ne dit pas.' : 'Une information par ligne suffit, inutile de rédiger.'} />
+        {(b.transcripts?.length ?? 0) > 0 && (
+          <div className="card outlined column" style={{ gap: 6, padding: 12 }}>
+            <span className="body-md semi">Paroles des interviews ({b.transcripts!.length}), transmises à Claude</span>
+            <span className="body-sm muted">Tirées des sous-titres (Gestion de la vidéo › Sous-titres, où les corriger). Une nouvelle interview transcrite après la rédaction propose de la relancer.</span>
+            {b.transcripts!.map((t, i) => (
+              <details key={i}>
+                <summary className="body-sm" style={{ cursor: 'pointer' }}>{t.personne || t.video} · {t.texte.split(' ').length} mots</summary>
+                <p className="body-sm" style={{ margin: '6px 0 0', whiteSpace: 'pre-wrap' }}>{t.texte}</p>
+              </details>
+            ))}
+          </div>
+        )}
         <div className="grid-2" style={{ gap: 8 }}>
           <TextInput label="Date" value={b.date} onChange={v => set({ date: v })} />
           <TextInput label="Lieu" value={b.place} onChange={v => set({ place: v })} />
@@ -190,7 +202,7 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
         <TextArea label="Contexte, historique, chiffres" rows={4} value={b.context} onChange={v => set({ context: v })} />
         <TextArea label="Sources et liens (un par ligne)" rows={3} value={b.sources} onChange={v => set({ sources: v })} />
       </>
-    ), showMissing && !b.facts.trim()),
+    ), showMissing && !b.facts.trim() && !b.transcripts?.length),
     personnes: sec('personnes', 'Personnes et citations', `${plural(b.people.length, 'personne')} · ${plural(b.quotes.length, 'citation')}`, (
       <>
         <h3 className="title-sm">Personnes</h3>

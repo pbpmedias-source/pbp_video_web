@@ -42,6 +42,13 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   bandeau en 16:9, au-dessus des boutons en 9:16) dans la boucle d'images de renderer.ts. Correction ligne par ligne, écoute, ajout, annulation.
   « Corriger les noms avec Claude » : action Apps Script `sous_titres` (`subtitleFix_`, `SUBTITLE_PROMPT`, effort low, mêmes numéros de lignes,
   ouverte aux reporters) ← `requestSubtitleFix` (paquets de 150) avec `subtitleContext` (fiche, légendes, générique, cartons).
+  Transcription automatique des interviews (`subtitles/auto.ts`, `SubtitleSettings.auto` défaut vrai) : file relancée par App quand les
+  interviews changent (`scheduleAuto`), plages restantes `untranscribedRanges` (`Clip.subtitleRanges`, `mergeRanges`), sous-titres relus gardés ;
+  modèle téléchargé seul en Wi-Fi seulement (`modelCached`, sinon `needsDownload` + « Lancer la transcription ») ; en pause pendant
+  export/aperçu et transcription manuelle (`pauseAuto`) ; `AutoStatus` dans Gestion de la vidéo et Sous-titres ; échec = pas de nouvel essai
+  pour la même découpe (`retryAuto`). Paroles → fiche : `interviewTranscripts(p)` (parties conservées, personne de la légende) dans
+  `brief.transcripts` (prefill/refresh + `store.setSubtitles`), fiche JSON `transcriptions_interviews`, `ficheSignature` (clé `tr` seulement si
+  présentes ⇒ « Relancer la rédaction » quand une interview est transcrite après l'article), faits facultatifs s'il y en a ; règle dans SYSTEM_PROMPT.
 - Génériques/cartons/légendes : `render/painter.ts` (port fidèle de Painter.kt, maquette 960×540 × s).
 - Fiche article (`article/brief.ts`, `ui/screens/ArticleScreen.tsx`) : infos pour l'article WordPress rédigé par IA,
   pré-remplies depuis le projet ; envoi Drive (`google/drive.ts`, scope drive.file, dossier « Mon Montage – Articles »,

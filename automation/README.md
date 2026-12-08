@@ -202,6 +202,12 @@ rubrique, titre, sous-titre, auteur, date, lieu et crédits des deux générique
 inventer. Aperçu des deux génériques, puis « Appliquer » (annulable). Sans rédaction automatique reliée, les textes sont
 simplement repris de la fiche.
 
+## Paroles des interviews dans la fiche
+Les interviews de la vidéo sont transcrites automatiquement sur le téléphone (Gestion de la vidéo › Sous-titres). Leurs paroles
+sont jointes à la fiche (`transcriptions_interviews`) : Claude s'en sert comme des faits et peut en tirer des citations mot pour
+mot, attribuées à la personne de la légende. Si une interview est transcrite après la rédaction, l'écran Article propose
+« Relancer la rédaction » (compléter l'article). Nécessite la nouvelle version de Code.gs (nouveau déploiement).
+
 ## Sous-titres : correction des noms par Claude
 Gestion de la vidéo › Sous-titres › une vidéo transcrite › **Corriger les noms avec Claude** (action `sous_titres`, ouverte aussi
 aux reporters) : Claude relit les lignes d'après la fiche de l'article, les légendes, le générique et les cartons, corrige

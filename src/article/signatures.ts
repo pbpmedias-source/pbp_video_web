@@ -38,6 +38,8 @@ export function ficheSignature(b: ArticleBrief): string {
     q: b.quotes.map(x => [x.text, x.author]), c: b.context, so: b.sources,
     fo: b.format, l: b.length, i: b.instructions, w: b.writer ?? 'auto',
     co: (b.complements ?? []).filter(c => c.answer.trim()).map(c => [c.question, c.answer.trim()]),
+    // Seulement s'il y en a : les articles publiés sans transcription gardent leur empreinte.
+    ...(b.transcripts?.length ? { tr: b.transcripts.map(t => [t.personne, t.texte]) } : {}),
   }))
 }
 

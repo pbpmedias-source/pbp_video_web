@@ -44,14 +44,40 @@ export interface Clip {
   framing?: Framing
   /** Sous-titres de la vidéo (transcription sur l'appareil, corrigée à la main), en temps de la vidéo d'origine. */
   subtitles?: SubtitleCue[]
+  /** Plages de la vidéo d'origine déjà transcrites [début, fin] en ms (une nouvelle découpe peut en demander d'autres). */
+  subtitleRanges?: [number, number][]
 }
 
 /** Une ligne de sous-titre : temps en ms dans la vidéo d'origine (la découpe et la vitesse sont appliquées au rendu). */
 export interface SubtitleCue { id: number; startMs: number; endMs: number; text: string }
 
 /** Incrustation des sous-titres dans les exports (absent = verticale seulement, là où l'on regarde sans le son). */
-export interface SubtitleSettings { horizontal: boolean; vertical: boolean; model?: 'rapide' | 'precis' }
-export const DEFAULT_SUBTITLE_SETTINGS: SubtitleSettings = { horizontal: false, vertical: true, model: 'rapide' }
+export interface SubtitleSettings { horizontal: boolean; vertical: boolean; model?: 'rapide' | 'precis'; /** transcription automatique des interviews */ auto?: boolean }
+export const DEFAULT_SUBTITLE_SETTINGS: SubtitleSettings = { horizontal: false, vertical: true, model: 'rapide', auto: true }
+
+/**
+ * Parties conservées d'une vidéo pas encore transcrites (morceaux d'au moins 1 s). Anciennes transcriptions sans plages :
+ * considérées comme complètes.
+ */
+export function untranscribedRanges(c: Clip): [number, number][] {
+  if (c.subtitles?.length && !c.subtitleRanges) return []
+  const done = c.subtitleRanges ?? []
+  const out: [number, number][] = []
+  for (const s of c.segments) {
+    let pieces: [number, number][] = [[s.startMs, s.endMs]]
+    for (const [a, b] of done) pieces = pieces.flatMap(([x, y]): [number, number][] => (b <= x || a >= y ? [[x, y]] : [...(a > x ? [[x, a] as [number, number]] : []), ...(b < y ? [[b, y] as [number, number]] : [])]))
+    out.push(...pieces.filter(([x, y]) => y - x >= 1000))
+  }
+  return out
+}
+
+/** Fusionne des plages [début, fin] (triées, sans chevauchement). */
+export function mergeRanges(r: [number, number][]): [number, number][] {
+  const s = [...r].sort((a, b) => a[0] - b[0])
+  const out: [number, number][] = []
+  for (const [a, b] of s) { const last = out[out.length - 1]; if (last && a <= last[1]) last[1] = Math.max(last[1], b); else out.push([a, b]) }
+  return out
+}
 export const subtitleSettings = (p: { subtitles?: SubtitleSettings | null }): SubtitleSettings => ({ ...DEFAULT_SUBTITLE_SETTINGS, ...(p.subtitles ?? {}) })
 
 /** Sous-titre affiché au temps `sourceMs` de la vidéo d'origine. */

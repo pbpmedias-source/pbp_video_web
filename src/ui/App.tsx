@@ -18,6 +18,8 @@ import { SubtitlesScreen } from './screens/SubtitlesScreen'
 import { LoginScreen } from './screens/LoginScreen'
 import { YouTubeConnectScreen, YouTubePublishScreen, YouTubeUploadScreen } from './screens/YouTubeScreens'
 import { useKeepAwake } from './components/keepAwake'
+import { scheduleAuto, useAutoTranscription } from '../subtitles/auto'
+import { subtitleSettings } from '../model/model'
 import { useUploadState } from '../youtube/upload'
 
 type Screen =
@@ -41,7 +43,15 @@ export function App() {
   const previewWorking = useApp(s => s.previewState.kind === 'working')
   const openProjectId = useApp(s => s.project.id)
   const upload = useUploadState(openProjectId)
-  useKeepAwake(exportWorking || previewWorking || upload.kind === 'running' || upload.kind === 'waitingNetwork')
+  const auto = useAutoTranscription()
+  useKeepAwake(exportWorking || previewWorking || upload.kind === 'running' || upload.kind === 'waitingNetwork' || auto.status === 'running')
+  // Transcription automatique des interviews : relancée quand les interviews du projet ouvert changent (ajout, type, découpe).
+  const interviewsKey = useApp(st => {
+    const p = st.project
+    if (!p || !subtitleSettings(p).auto) return ''
+    return p.id + JSON.stringify(p.clips.filter(c => c.type === 'INTERVIEW').map(c => [c.id, c.segments, c.subtitleRanges ?? null, !!c.subtitles?.length]))
+  })
+  useEffect(() => { if (interviewsKey) scheduleAuto() }, [interviewsKey])
   const exportWorkingRef = useRef(exportWorking); exportWorkingRef.current = exportWorking
 
   const setScreen = useCallback((s: Screen) => {

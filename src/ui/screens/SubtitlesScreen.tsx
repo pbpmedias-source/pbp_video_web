@@ -7,6 +7,7 @@ import { store, useApp } from '../../store/app'
 import { mediaUrl } from '../../store/db'
 import type { TranscribeProgress, WhisperQuality } from '../../subtitles/transcribe'
 import { WHISPER_MODELS } from '../../subtitles/transcribe'
+import { pauseAuto, retryAuto, startAutoNow, useAutoTranscription } from '../../subtitles/auto'
 import type { Project } from '../../model/model'
 import { prefillBrief } from '../../article/brief'
 import { getRedactionConfig, requestSubtitleFix } from '../../automation/redaction'
@@ -29,9 +30,12 @@ export function SubtitlesScreen({ onBack }: { onBack: () => void }) {
   useKeepAwake(job !== null)
   const quality: WhisperQuality = settings.model === 'precis' ? 'precis' : 'rapide'
 
+  const auto = useAutoTranscription()
+  const autoBusy = auto.status === 'running'
   const run = async (clips: Clip[]) => {
-    if (!clips.length || job) return
+    if (!clips.length || job || autoBusy) return
     setError(null); cancelled.current = false
+    pauseAuto(true)
     const projectId = project.id
     const { transcribeClip } = await import('../../subtitles/transcribe')
     let done = 0
@@ -39,21 +43,21 @@ export function SubtitlesScreen({ onBack }: { onBack: () => void }) {
       for (let i = 0; i < clips.length; i++) {
         if (cancelled.current) break
         setJob({ clipIds: clips.map(c => c.id), index: i, progress: null })
-        const cues = await transcribeClip(clips[i], quality, p => setJob(j => (j ? { ...j, progress: p } : j)))
+        const r = await transcribeClip(clips[i], quality, p => setJob(j => (j ? { ...j, progress: p } : j)))
         if (cancelled.current) break
-        store.setSubtitles(clips[i].id, cues, projectId)
+        store.setSubtitles(clips[i].id, r.cues, projectId, r.ranges)
         folds.reveal([`clip-${clips[i].id}`])
         done++
       }
       if (!cancelled.current) store.toast(done > 1 ? `${done} vidéos transcrites : relisez les sous-titres.` : 'Vidéo transcrite : relisez les sous-titres.')
     } catch (e) {
       if (!cancelled.current) setError(`Transcription impossible : ${e instanceof Error ? e.message : String(e)}. Vérifiez la connexion (le modèle est téléchargé la première fois) ou essayez la qualité « Rapide ».`)
-    } finally { setJob(null) }
+    } finally { setJob(null); pauseAuto(false) }
   }
   const stop = async () => {
     cancelled.current = true
     const { cancelTranscription } = await import('../../subtitles/transcribe')
-    cancelTranscription(); setJob(null)
+    cancelTranscription(); setJob(null); pauseAuto(false)
   }
 
   return (
@@ -92,10 +96,18 @@ export function SubtitlesScreen({ onBack }: { onBack: () => void }) {
             ))}
           </div>
           <span className="body-sm muted">{WHISPER_MODELS[quality].label} : {WHISPER_MODELS[quality].size}. Gardez l'écran allumé pendant la transcription.</span>
+          <div className="toggle-row" style={{ minHeight: 52 }}>
+            <div className="col grow" style={{ gap: 0 }}>
+              <span className="body-lg">Transcrire automatiquement les interviews</span>
+              <span className="body-sm muted">Dès qu'une interview est ajoutée ou recoupée ; les paroles complètent aussi la fiche de l'article</span>
+            </div>
+            <Switch label="Transcrire automatiquement les interviews" checked={settings.auto !== false} onChange={v => store.setSubtitleSettings({ auto: v })} />
+          </div>
+          <AutoStatus />
           {job ? (
             <JobProgress job={job} clips={project.clips} onStop={() => void stop()} />
           ) : (
-            <button className="btn block" disabled={!interviews.length} onClick={() => void run(interviews)}>
+            <button className="btn-outline block" disabled={!interviews.length || autoBusy} onClick={() => void run(interviews)}>
               {interviews.some(c => c.subtitles?.length) ? 'Retranscrire les interviews' : 'Transcrire les interviews'} ({interviews.length})
             </button>
           )}
@@ -108,7 +120,7 @@ export function SubtitlesScreen({ onBack }: { onBack: () => void }) {
           <FoldSection key={c.id} id={`clip-${c.id}`} title={c.displayName} family={c.type === 'INTERVIEW' ? 'interview' : 'illustration'}
             summary={`${c.subtitles?.length ? `${c.subtitles.length} ligne${c.subtitles.length > 1 ? 's' : ''} de sous-titres` : 'Pas de sous-titres'}`}
             open={folds.isOpen(`clip-${c.id}`)} onToggle={() => folds.toggle(`clip-${c.id}`)}>
-            <ClipSubtitles clip={c} busy={!!job} onTranscribe={() => void run([c])} />
+            <ClipSubtitles clip={c} busy={!!job || autoBusy} onTranscribe={() => void run([c])} />
           </FoldSection>
         ))}
       </main>
@@ -145,6 +157,34 @@ async function fixWithClaude(project: Project, clip: Clip): Promise<number> {
     store.toast(`${changed.size} ligne${changed.size > 1 ? 's' : ''} corrigée${changed.size > 1 ? 's' : ''} par Claude.`, { label: 'Annuler', run: () => store.setSubtitles(clip.id, before, project.id) })
   } else store.toast('Claude n\'a rien trouvé à corriger.')
   return changed.size
+}
+
+/** État de la transcription automatique (aussi affiché dans Gestion de la vidéo). */
+export function AutoStatus() {
+  const auto = useAutoTranscription()
+  if (auto.status === 'idle') return null
+  if (auto.status === 'needsDownload') return (
+    <div className="notice info" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <span>{auto.count > 1 ? `${auto.count} interviews attendent leur` : 'Une interview attend sa'} transcription : le modèle (environ 80 Mo) sera téléchargé une seule fois. Wi-Fi conseillé.</span>
+      <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={startAutoNow}>Lancer la transcription</button>
+    </div>
+  )
+  if (auto.status === 'error') return (
+    <div className="notice" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <span>{auto.message}. Vérifiez la connexion (le modèle est téléchargé la première fois).</span>
+      <button className="btn-outline" style={{ alignSelf: 'flex-start' }} onClick={retryAuto}>Réessayer</button>
+    </div>
+  )
+  const p = auto.progress
+  const text = !p || p.phase === 'audio' ? 'lecture du son…'
+    : p.phase === 'download' ? `téléchargement du modèle${p.pct != null ? ` ${p.pct} %` : '…'}`
+      : `transcription${p.parts > 1 ? ` (partie ${p.part}/${p.parts})` : ''}…`
+  return (
+    <div className="col" style={{ gap: 6 }}>
+      <span className="body-sm"><b>Transcription automatique</b> · {auto.clipName}{auto.left > 1 ? ` (+ ${auto.left - 1} en attente)` : ''} : {text}</span>
+      <Progress value={p?.phase === 'download' ? p.pct : null} />
+    </div>
+  )
 }
 
 function JobProgress({ job, clips, onStop }: { job: Job; clips: Clip[]; onStop: () => void }) {
