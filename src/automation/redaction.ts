@@ -145,6 +145,23 @@ export async function requestCardTexts(c: RedactionConfig, source: object): Prom
   return { debut: r.debut, fin: r.fin }
 }
 
+/** Sous-titres relus par Claude (noms propres, mots mal entendus) d'après le contexte ; même nombre de lignes. */
+export async function requestSubtitleFix(c: RedactionConfig, lignes: string[], contexte: object): Promise<string[]> {
+  const out: string[] = []
+  // Par paquets de 150 lignes : réponses courtes, sans dépasser le temps d'exécution d'Apps Script.
+  for (let i = 0; i < lignes.length; i += 150) {
+    const part = lignes.slice(i, i + 150)
+    const r = await call<{ lignes?: string[] }>(c, { action: 'sous_titres', lignes: part, contexte }, 3 * 60_000).catch((e: unknown) => {
+      // Ancienne version du programme : l'action est inconnue et la requête est prise pour une fiche sans numéro.
+      if (e instanceof Error && /Fiche non précisée/.test(e.message)) return {} as { lignes?: string[] }
+      throw e
+    })
+    if (!Array.isArray(r.lignes)) throw new Error('Le programme de rédaction ne sait pas encore corriger les sous-titres : recollez la nouvelle version de Code.gs puis redéployez.')
+    out.push(...part.map((t, k) => (typeof r.lignes![k] === 'string' && r.lignes![k].trim() ? r.lignes![k] : t)))
+  }
+  return out
+}
+
 // ---------------------------------------------------------------------------------------------
 // Connexion (comptes de la feuille de l'owner)
 // ---------------------------------------------------------------------------------------------

@@ -7,6 +7,9 @@ import { store, useApp } from '../../store/app'
 import { mediaUrl } from '../../store/db'
 import type { TranscribeProgress, WhisperQuality } from '../../subtitles/transcribe'
 import { WHISPER_MODELS } from '../../subtitles/transcribe'
+import type { Project } from '../../model/model'
+import { prefillBrief } from '../../article/brief'
+import { getRedactionConfig, requestSubtitleFix } from '../../automation/redaction'
 import { Progress, Switch, TopBar } from '../components/common'
 import { FoldSection, useFoldState } from '../components/foldSection'
 import { useKeepAwake } from '../components/keepAwake'
@@ -113,6 +116,37 @@ export function SubtitlesScreen({ onBack }: { onBack: () => void }) {
   )
 }
 
+/** Contexte donné à Claude pour corriger les noms : fiche de l'article, légendes, génériques, citations. */
+function subtitleContext(p: Project) {
+  const b = p.article ?? prefillBrief(p)
+  return {
+    sujet: b.subject, lieu: b.place, date: b.date, signature: b.author,
+    personnes: b.people.map(x => ({ nom: x.name, fonction: x.role })),
+    citations: b.quotes.map(q => ({ texte: q.text, auteur: q.author })),
+    faits: b.facts.slice(0, 4000), contexte: b.context.slice(0, 3000), etiquettes: b.keywords,
+    legendes: p.clips.flatMap(c => c.captions.map(x => ({ nom: x.name, fonction: x.role }))),
+    generique: { titre: p.titleCard.title, sous_titre: p.titleCard.subtitle, lieu: p.titleCard.place },
+    cartons: p.clips.filter(c => c.cartonText).map(c => c.cartonText),
+  }
+}
+
+/** Fait relire les sous-titres d'une vidéo par Claude ; renvoie le nombre de lignes modifiées. */
+async function fixWithClaude(project: Project, clip: Clip): Promise<number> {
+  const config = await getRedactionConfig()
+  if (!config) throw new Error("rédaction automatique pas encore reliée à l'appli (Réglages généraux › Rédaction automatique)")
+  const cues = (clip.subtitles ?? []).filter(c => c.text.trim())
+  if (!cues.length) return 0
+  const fixed = await requestSubtitleFix(config, cues.map(c => c.text), subtitleContext(project))
+  const changed = new Map<number, string>()
+  cues.forEach((c, i) => { if (fixed[i] && fixed[i] !== c.text) changed.set(c.id, fixed[i]) })
+  if (changed.size) {
+    const before = clip.subtitles ?? []
+    store.setSubtitles(clip.id, before.map(c => (changed.has(c.id) ? { ...c, text: changed.get(c.id)! } : c)), project.id)
+    store.toast(`${changed.size} ligne${changed.size > 1 ? 's' : ''} corrigée${changed.size > 1 ? 's' : ''} par Claude.`, { label: 'Annuler', run: () => store.setSubtitles(clip.id, before, project.id) })
+  } else store.toast('Claude n\'a rien trouvé à corriger.')
+  return changed.size
+}
+
 function JobProgress({ job, clips, onStop }: { job: Job; clips: Clip[]; onStop: () => void }) {
   const clip = clips.find(c => c.id === job.clipIds[job.index])
   const p = job.progress
@@ -131,6 +165,11 @@ function JobProgress({ job, clips, onStop }: { job: Job; clips: Clip[]; onStop: 
 
 /** Sous-titres d'une vidéo : lecteur (avec le sous-titre en cours), lignes modifiables, ajout et suppression. */
 function ClipSubtitles({ clip, busy, onTranscribe }: { clip: Clip; busy: boolean; onTranscribe: () => void }) {
+  const project = useApp(s => s.project)
+  const [fixing, setFixing] = useState(false)
+  const [fixError, setFixError] = useState<string | null>(null)
+  const [lastFix, setLastFix] = useState<Set<number>>(new Set())
+  useKeepAwake(fixing)
   const ref = useRef<HTMLVideoElement>(null)
   const [url, setUrl] = useState<string | null>(null)
   const [pos, setPos] = useState(0)
@@ -168,21 +207,38 @@ function ClipSubtitles({ clip, busy, onTranscribe }: { clip: Clip; busy: boolean
       </div>
       <div className="row wrap" style={{ gap: 8 }}>
         <button className={cues.length ? 'btn-outline' : 'btn'} disabled={busy} onClick={onTranscribe}>{cues.length ? 'Retranscrire cette vidéo' : 'Transcrire cette vidéo'}</button>
+        {cues.some(c => c.text.trim()) && (
+          <button className="btn-outline" disabled={busy || fixing} onClick={async () => {
+            setFixing(true); setFixError(null)
+            const before = new Map(cues.map(c => [c.id, c.text]))
+            try {
+              await fixWithClaude(project, clip)
+              const now = store.get().project.clips.find(c => c.id === clip.id)?.subtitles ?? []
+              setLastFix(new Set(now.filter(c => before.has(c.id) && before.get(c.id) !== c.text).map(c => c.id)))
+            } catch (e) { setFixError(`Correction impossible : ${e instanceof Error ? e.message : String(e)}`) }
+            finally { setFixing(false) }
+          }}>{fixing ? 'Claude relit les sous-titres…' : 'Corriger les noms avec Claude'}</button>
+        )}
         <button className="btn-outline" disabled={busy || !url} onClick={addHere}>Ajouter une ligne ici ({formatMs(pos)})</button>
         {cues.length > 0 && <button className="btn-text danger" disabled={busy} onClick={() => {
           const before = cues
           save([]); store.toast('Sous-titres effacés.', { label: 'Annuler', run: () => store.setSubtitles(clip.id, before) })
         }}>Tout effacer</button>}
       </div>
-      {cues.length > 0 && <span className="body-sm muted">Touchez l'heure d'une ligne pour l'écouter. Corrigez surtout les noms propres et les lieux.</span>}
+      {fixError && <div className="notice">{fixError}</div>}
+      {cues.length > 0 && <span className="body-sm muted">
+        Touchez l'heure d'une ligne pour l'écouter. « Corriger les noms avec Claude » s'appuie sur la fiche de l'article, les légendes et le
+        générique (pensez à les remplir) ; les lignes modifiées sont surlignées, à vérifier.
+      </span>}
       {cues.map(c => (
-        <div key={c.id} className={`cue-row${current?.id === c.id ? ' current' : ''}${inKept(c) ? '' : ' cut'}`}>
+        <div key={c.id} className={`cue-row${current?.id === c.id ? ' current' : ''}${inKept(c) ? '' : ' cut'}${lastFix.has(c.id) ? ' fixed' : ''}`}>
           <button className="cue-time" onClick={() => play(c)} aria-label={`Écouter de ${formatMs(c.startMs)} à ${formatMs(c.endMs)}`}>
             <IcPlay size={14} /> {formatMs(c.startMs)} → {formatMs(c.endMs)}
           </button>
           <button className="icon-btn sm muted" aria-label="Supprimer cette ligne" onClick={() => save(cues.filter(x => x.id !== c.id))}><IcDelete size={18} /></button>
           <textarea className="textarea" rows={2} value={c.text} aria-label={`Sous-titre à ${formatMs(c.startMs)}`}
             placeholder={inKept(c) ? 'Texte du sous-titre' : ''} onChange={e => update(c.id, { text: e.target.value })} />
+          {lastFix.has(c.id) && <span className="body-sm cue-note" style={{ color: 'var(--music)' }}>Corrigée par Claude</span>}
           {!inKept(c) && <span className="body-sm muted cue-note">Hors de la découpe : n'apparaîtra pas.</span>}
         </div>
       ))}

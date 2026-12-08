@@ -202,6 +202,12 @@ rubrique, titre, sous-titre, auteur, date, lieu et crédits des deux générique
 inventer. Aperçu des deux génériques, puis « Appliquer » (annulable). Sans rédaction automatique reliée, les textes sont
 simplement repris de la fiche.
 
+## Sous-titres : correction des noms par Claude
+Gestion de la vidéo › Sous-titres › une vidéo transcrite › **Corriger les noms avec Claude** (action `sous_titres`, ouverte aussi
+aux reporters) : Claude relit les lignes d'après la fiche de l'article, les légendes, le générique et les cartons, corrige
+l'orthographe des noms propres, des lieux et les mots mal entendus, sans reformuler ni changer les temps. Les lignes modifiées
+sont surlignées ; « Annuler » remet le texte d'avant. Nécessite la nouvelle version de Code.gs (nouveau déploiement).
+
 ## Équipe : profils Owner et Reporter
 L'appli demande une connexion (identifiant + mot de passe). Les comptes sont dans une **feuille Google** de l'owner,
 lue uniquement par le programme (jamais par l'appli, qui est publique).

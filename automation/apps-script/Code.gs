@@ -156,6 +156,7 @@ function doPost(e) {
     if (req.action === 'mes_envois') return json_({ ok: true, envois: submissions_(who.role === 'owner' ? null : who.login) })
     if (req.action === 'taxonomie') return json_(Object.assign({ ok: true }, siteTaxonomy_()))
     if (req.action === 'generique') return json_(Object.assign({ ok: true }, cardTexts_(req.source || {})))
+    if (req.action === 'sous_titres') return json_(Object.assign({ ok: true }, subtitleFix_(req.lignes || [], req.contexte || {})))
     // Tout le reste (rédaction, publication, réception des projets) est réservé à l'owner.
     if (who.role !== 'owner') return json_({ ok: false, error: 'Action réservée au profil Owner.' })
     if (req.action === 'a_valider') return json_({ ok: true, envois: submissions_(null) })
@@ -912,6 +913,40 @@ const CARD_SCHEMA = {
 function cardTexts_(source) {
   const text = 'Voici la source (article publié si disponible, sinon fiche). Rédige les textes des deux génériques.\n\n' + JSON.stringify(source, null, 2).slice(0, 30000)
   return claude_(CARD_PROMPT, [{ type: 'text', text: text }], CARD_SCHEMA, 3000, 'low')
+}
+
+const SUBTITLE_PROMPT = `Tu relis des sous-titres produits par une transcription automatique (Whisper) d'une vidéo
+d'information locale (PBP Médias). Le contexte fourni (fiche de l'article, légendes, génériques) donne les noms des
+personnes, des lieux, des associations et des événements.
+Corrige uniquement :
+- l'orthographe des noms propres (personnes, communes, lieux-dits, associations, événements), d'après le contexte ;
+- les mots mal entendus évidents (homophones, mots coupés) quand le sens ne laisse aucun doute ;
+- les majuscules, les accents et la ponctuation.
+Règles :
+- garde exactement les mots prononcés : ne reformule pas, ne résume pas, n'ajoute rien, ne retire rien (le style oral reste) ;
+- une ligne reste une ligne : renvoie chaque ligne avec son numéro « n », même inchangée ;
+- en cas de doute, laisse la ligne telle quelle ;
+- écris toujours « Plounéour-Brignogan-Plages » ainsi (trois majuscules, traits d'union), sans mention du département ;
+- typographie française (espace avant « : ; ? ! », guillemets « »), pas d'emoji.`
+
+const SUBTITLE_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['lignes'],
+  properties: {
+    lignes: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['n', 'texte'], properties: { n: { type: 'integer' }, texte: { type: 'string' } } } },
+  },
+}
+
+/** Sous-titres corrigés (noms propres, mots mal entendus), ligne par ligne ; une ligne absente de la réponse reste inchangée. */
+function subtitleFix_(lines, context) {
+  if (!Array.isArray(lines) || !lines.length) return { lignes: [] }
+  if (lines.length > 400) throw new Error('Trop de lignes de sous-titres en une fois (400 au plus).')
+  const numbered = lines.map(function (t, i) { return { n: i + 1, texte: String(t || '') } })
+  const text = 'Contexte :\n' + JSON.stringify(context, null, 2).slice(0, 20000) +
+    '\n\nSous-titres à relire (renvoie toutes les lignes, avec leur numéro) :\n' + JSON.stringify(numbered)
+  const r = claude_(SUBTITLE_PROMPT, [{ type: 'text', text: text }], SUBTITLE_SCHEMA, Math.min(32000, 2000 + lines.length * 120), 'low')
+  const byN = {}
+  ;(r.lignes || []).forEach(function (l) { if (l && l.n >= 1 && l.n <= lines.length && typeof l.texte === 'string' && l.texte.trim()) byN[l.n] = l.texte.trim() })
+  return { lignes: lines.map(function (t, i) { return byN[i + 1] || t }) }
 }
 
 // ---------------------------------------------------------------------------------------------

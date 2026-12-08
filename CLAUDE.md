@@ -40,6 +40,8 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   `Clip.subtitles` = `SubtitleCue[]` en temps de la vidéo d'origine (`cueAt`), `Project.subtitles` = `SubtitleSettings` {horizontal, vertical
   (défaut), model} (compris dans `videoSignature`). Rendu : `drawSubtitle` (painter.ts, 2 lignes équilibrées coupées aux espaces, sous le
   bandeau en 16:9, au-dessus des boutons en 9:16) dans la boucle d'images de renderer.ts. Correction ligne par ligne, écoute, ajout, annulation.
+  « Corriger les noms avec Claude » : action Apps Script `sous_titres` (`subtitleFix_`, `SUBTITLE_PROMPT`, effort low, mêmes numéros de lignes,
+  ouverte aux reporters) ← `requestSubtitleFix` (paquets de 150) avec `subtitleContext` (fiche, légendes, générique, cartons).
 - Génériques/cartons/légendes : `render/painter.ts` (port fidèle de Painter.kt, maquette 960×540 × s).
 - Fiche article (`article/brief.ts`, `ui/screens/ArticleScreen.tsx`) : infos pour l'article WordPress rédigé par IA,
   pré-remplies depuis le projet ; envoi Drive (`google/drive.ts`, scope drive.file, dossier « Mon Montage – Articles »,
