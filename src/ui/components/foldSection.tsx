@@ -1,4 +1,4 @@
-// Section repliable (écran Article) : un en-tête cliquable (titre + résumé d'une ligne) et son contenu,
+// Section repliable (écrans Article, média, publication) : un en-tête cliquable (titre + résumé d'une ligne) et son contenu,
 // affiché seulement quand la section est ouverte. Les sections ouvertes sont mémorisées sur l'appareil.
 import type { ReactNode } from 'react'
 import { useState } from 'react'
@@ -11,6 +11,14 @@ export const FOLD_FAMILIES = {
   medias: { label: 'Médias', color: '#F2B36D' },
   claude: { label: 'Pour Claude', color: '#7FD1B9' },
   suivi: { label: 'Suivi', color: '#FF8A80' },
+  // Écran d'un média
+  habillage: { label: 'Habillage', color: '#6F9BFF' },
+  son: { label: 'Son', color: '#7FD1B9' },
+  image: { label: 'Image', color: '#C39BFF' },
+  // Gestion de la publication
+  article: { label: 'Article', color: '#6F9BFF' },
+  video: { label: 'Vidéo', color: '#F2B36D' },
+  diffusion: { label: 'Diffusion', color: '#FF8A80' },
 } as const
 export type FoldFamily = keyof typeof FOLD_FAMILIES
 

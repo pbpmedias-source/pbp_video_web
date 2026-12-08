@@ -8,6 +8,7 @@ import type { KitColors } from '../../render/painter'
 import { drawCaption, drawCarton, kitColors } from '../../render/painter'
 import { Field, Slider, Switch, TopBar, TypeTag } from '../components/common'
 import { PainterCanvas, useLogoUrl } from '../components/painted'
+import { FoldSection, useFoldState, type FoldFamily } from '../components/foldSection'
 import { IcDelete, IcPause, IcPlay, IcScissors } from '../icons'
 
 export function ClipEditScreen({ clipId, onBack }: { clipId: number; onBack: () => void }) {
@@ -20,11 +21,17 @@ export function ClipEditScreen({ clipId, onBack }: { clipId: number; onBack: () 
   const logoUrl = useLogoUrl(kit)
   /** Dernière légende modifiée : montrée dans l'aperçu tant qu'aucune autre n'est à l'écran. */
   const [focusedId, setFocusedId] = useState<number | null>(null)
-  const [optionsOpen, setOptionsOpen] = useState(false)
+  const folds = useFoldState('media', ['legendes'])
+  /** Position de lecture de la vidéo (temps source), lue au clic sur « Apparaît ici » / « Disparaît ici ». */
+  const sourcePos = useRef(0)
   if (!clip) return null
   if (isCarton(clip)) return <CartonEditScreen clip={clip} style={project.cardStyle} colors={colors} onBack={onBack} />
   const focused = clip.captions.find(c => c.id === focusedId) ?? null
   const video = isVideo(clip)
+  const fold = (id: string, title: string, summary: string, children: React.ReactNode) => (
+    <FoldSection key={id} id={id} title={title} summary={summary} family={MEDIA_FAMILY[id]} open={folds.isOpen(id)} onToggle={() => folds.toggle(id)}>{children}</FoldSection>
+  )
+  const playhead = video ? () => SegmentOps.editedTimeAt(clip.segments, sourcePos.current, clipSpeed(clip)) : undefined
 
   return (
     <div className="screen">
@@ -34,48 +41,25 @@ export function ClipEditScreen({ clipId, onBack }: { clipId: number; onBack: () 
           <section className="col sticky" style={{ gap: 14 }}>
             <h2 className="title-md ellipsis">{clip.displayName}</h2>
             {video
-              ? <VideoTrimEditor clip={clip} onSegmentsChange={s => store.setSegments(clip.id, s)}
+              ? <VideoTrimEditor clip={clip} positionRef={sourcePos} onSegmentsChange={s => store.setSegments(clip.id, s)}
                   overlay={pos => <MediaOverlay clip={clip} editedMs={SegmentOps.editedTimeAt(clip.segments, pos, clipSpeed(clip))} fallback={focused} logoUrl={logoUrl} colors={colors} />} />
               : <PhotoEditor clip={clip} overlay={<MediaOverlay clip={clip} editedMs={null} fallback={focused ?? clip.captions[0] ?? null} logoUrl={logoUrl} colors={colors} />}
                   onDuration={ms => store.updateClip({ ...clip, photoDurationMs: ms })} />}
             <p className="body-sm muted" style={{ margin: 0 }}>L'aperçu simule le rendu final : légende façon JT et logo en miniature à leur place réelle.</p>
           </section>
           <section className="col" style={{ gap: 14 }}>
-            {video ? (
+            {/* Réglages du média, rangés par famille dans des sections repliables (titre + résumé quand fermé). */}
+            {fold('legendes', 'Légendes', clip.captions.length ? `${plural(clip.captions.length, 'légende')} : ${clip.captions.map(c => c.name).join(', ')}` : 'Aucune légende',
+              <CaptionsEditor captions={clip.captions} clipDurationMs={editedDurationMs(clip)} onChange={c => store.setCaptions(clip.id, c)} onFocus={setFocusedId} playhead={playhead} />)}
+            {fold('logo', 'Logo', clip.showLogo ? 'Logo en miniature affiché' : 'Sans logo', <LogoOnClip clip={clip} />)}
+            {video && fold('son', 'Type et son', soundSummary(clip), (
               <>
-                {/* Vidéo : seule la découpe est visible ; les autres réglages sont regroupés derrière ce bouton. */}
-                <button className="card" aria-expanded={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)}>
-                  <div className="col grow" style={{ gap: 2 }}>
-                    <span className="body-lg semi">Options de la vidéo</span>
-                    <span className="body-sm muted">{optionsSummary(clip)}</span>
-                  </div>
-                  <span className="label-lg link">{optionsOpen ? 'Masquer' : 'Afficher'}</span>
-                </button>
-                {optionsOpen && (
-                  <>
-                    <TypeEditor clip={clip} />
-                    {clip.type === 'ILLUSTRATION' && <><hr className="divider" /><AmbienceEditor clip={clip} /></>}
-                    <hr className="divider" />
-                    <SpeedEditor clip={clip} />
-                    <hr className="divider" />
-                    <FramingEditor clip={clip} />
-                    <hr className="divider" />
-                    <LogoOnClip clip={clip} />
-                    <hr className="divider" />
-                    <CaptionsEditor captions={clip.captions} clipDurationMs={editedDurationMs(clip)} onChange={c => store.setCaptions(clip.id, c)} onFocus={setFocusedId} />
-                  </>
-                )}
+                <TypeEditor clip={clip} />
+                {clip.type === 'ILLUSTRATION' && <><hr className="divider" /><AmbienceEditor clip={clip} /></>}
               </>
-            ) : (
-              <>
-                <hr className="divider" />
-                <FramingEditor clip={clip} />
-                <hr className="divider" />
-                <LogoOnClip clip={clip} />
-                <hr className="divider" />
-                <CaptionsEditor captions={clip.captions} clipDurationMs={editedDurationMs(clip)} onChange={c => store.setCaptions(clip.id, c)} onFocus={setFocusedId} />
-              </>
-            )}
+            ))}
+            {fold('cadrage', 'Cadrage', framingSummary(clip), <FramingEditor clip={clip} />)}
+            {video && fold('vitesse', 'Vitesse', `${speedLabel(clipSpeed(clip))} · ${formatMs(editedDurationMs(clip))} dans le montage`, <SpeedEditor clip={clip} />)}
           </section>
         </div>
       </main>
@@ -128,7 +112,7 @@ function PhotoEditor({ clip, overlay, onDuration }: { clip: Clip; overlay: React
  * on ajuste début/fin du segment sélectionné, ou on supprime un segment (portion retirée).
  * « Lire la découpe » rejoue uniquement les segments conservés, enchaînés.
  */
-function VideoTrimEditor({ clip, onSegmentsChange, overlay }: { clip: Clip; onSegmentsChange: (s: Segment[]) => void; overlay: (sourcePosMs: number) => React.ReactNode }) {
+function VideoTrimEditor({ clip, positionRef, onSegmentsChange, overlay }: { clip: Clip; positionRef?: React.MutableRefObject<number>; onSegmentsChange: (s: Segment[]) => void; overlay: (sourcePosMs: number) => React.ReactNode }) {
   const url = useMediaUrl(clip.mediaId)
   const ref = useRef<HTMLVideoElement>(null)
   const segments = clip.segments
@@ -195,6 +179,7 @@ function VideoTrimEditor({ clip, onSegmentsChange, overlay }: { clip: Clip; onSe
         }
       }
       setPositionMs(Math.round(v.currentTime * 1000))
+      if (positionRef) positionRef.current = v.currentTime * 1000
       setPlaying(!v.paused)
       raf = requestAnimationFrame(tick)
     }
@@ -296,21 +281,27 @@ function SegmentBar({ durationMs, segments, selected, positionMs, onTap }: { dur
   )
 }
 
-function CaptionsEditor({ captions, clipDurationMs, onChange, onFocus }: { captions: Caption[]; clipDurationMs: number; onChange: (c: Caption[]) => void; onFocus: (id: number) => void }) {
+function CaptionsEditor({ captions, clipDurationMs, onChange, onFocus, playhead }: {
+  captions: Caption[]; clipDurationMs: number; onChange: (c: Caption[]) => void; onFocus: (id: number) => void
+  /** Vidéo : position de lecture dans le média monté (null hors de la partie conservée). */
+  playhead?: () => number | null
+}) {
   return (
     <>
-      <h2 className="title-md">Légendes (bandeau façon journal télévisé)</h2>
       <p className="body-sm muted" style={{ margin: 0 }}>
-        Le bandeau apparaît au moment choisi, compté dans la partie conservée du média. Dans l'aperçu, il s'affiche quand la lecture atteint ce moment, ou dès que vous le modifiez.
+        Bandeau façon journal télévisé. Il apparaît au moment choisi, compté dans la partie conservée du média. Dans l'aperçu, il s'affiche quand la lecture atteint ce moment, ou dès que vous le modifiez.
+        {playhead && " Le plus simple : arrêtez la vidéo au bon moment puis touchez « Apparaît ici », et de même « Disparaît ici »."}
       </p>
       {captions.map(c => (
-        <CaptionCard key={c.id} caption={c} clipDurationMs={clipDurationMs}
+        <CaptionCard key={c.id} caption={c} clipDurationMs={clipDurationMs} playhead={playhead}
           onUpdate={u => { onFocus(u.id); onChange(captions.map(x => (x.id === u.id ? u : x))) }}
           onDelete={() => onChange(captions.filter(x => x.id !== c.id))} />
       ))}
       <button className="btn-outline block" style={{ height: 44 }} disabled={clipDurationMs < 1000}
         onClick={() => {
-          const start = clipDurationMs > 3000 ? 1000 : 0
+          // Vidéo arrêtée dans la partie conservée : la légende part de là ; sinon à 1 s.
+          const here = playhead?.()
+          const start = here != null && here < clipDurationMs - 1000 ? Math.round(here / 100) * 100 : clipDurationMs > 3000 ? 1000 : 0
           const added: Caption = { id: nextId(), name: 'Prénom Nom', role: 'Fonction', startMs: start, durationMs: Math.min(5000, clipDurationMs - start) }
           onFocus(added.id)
           onChange([...captions, added])
@@ -357,7 +348,7 @@ function TimeAdjust({ label, text, value, min, max, onChange }: { label: string;
   )
 }
 
-function CaptionCard({ caption, clipDurationMs, onUpdate, onDelete }: { caption: Caption; clipDurationMs: number; onUpdate: (c: Caption) => void; onDelete: () => void }) {
+function CaptionCard({ caption, clipDurationMs, playhead, onUpdate, onDelete }: { caption: Caption; clipDurationMs: number; playhead?: () => number | null; onUpdate: (c: Caption) => void; onDelete: () => void }) {
   const maxStartS = Math.max(0, (clipDurationMs - 500) / 1000)
   const startS = Math.min(maxStartS, Math.max(0, caption.startMs / 1000))
   const maxDurS = Math.min(30, (clipDurationMs - caption.startMs) / 1000)
@@ -373,6 +364,26 @@ function CaptionCard({ caption, clipDurationMs, onUpdate, onDelete }: { caption:
       }} />
       <TimeAdjust label="Durée d'affichage de la légende" text={`Durée d'affichage : ${fmt(durS)} s`} value={durS} min={0.5} max={Math.max(0.5, maxDurS)}
         onChange={v => onUpdate({ ...caption, durationMs: Math.round(v * 1000) })} />
+      {playhead && (
+        <div className="row wrap" style={{ gap: 8 }}>
+          <button className="btn-outline grow" style={{ height: 44 }} onClick={() => {
+            const at = playhead()
+            if (at == null) { store.toast('Placez la lecture dans une partie conservée de la vidéo.'); return }
+            const ns = Math.min(Math.round(at / 100) * 100, Math.max(0, clipDurationMs - 500))
+            const end = caption.startMs + caption.durationMs
+            // La fin est gardée si elle reste après le nouveau début ; sinon durée d'avant, dans la limite du média.
+            const dur = end - ns >= 500 ? end - ns : Math.max(500, Math.min(caption.durationMs, clipDurationMs - ns))
+            onUpdate({ ...caption, startMs: ns, durationMs: dur })
+          }}>Apparaît ici</button>
+          <button className="btn-outline grow" style={{ height: 44 }} onClick={() => {
+            const at = playhead()
+            if (at == null) { store.toast('Placez la lecture dans une partie conservée de la vidéo.'); return }
+            const end = Math.min(Math.round(at / 100) * 100, clipDurationMs)
+            if (end - caption.startMs < 500) { store.toast("La fin doit venir au moins 0,5 s après l'apparition de la légende."); return }
+            onUpdate({ ...caption, durationMs: end - caption.startMs })
+          }}>Disparaît ici</button>
+        </div>
+      )}
       <button className="btn-text" style={{ alignSelf: 'flex-start' }} onClick={onDelete}><IcDelete size={20} /> Supprimer la légende</button>
     </div>
   )
@@ -499,7 +510,6 @@ function FramingEditor({ clip }: { clip: Clip }) {
   const url = useMediaUrl(clip.mediaId)
   return (
     <div className="col" style={{ gap: 12 }}>
-      <h2 className="title-md">Cadrage</h2>
       {/* Aperçu collé aux réglages (et qui reste visible pendant qu'on les fait défiler) : on voit l'image en zoomant. */}
       <div className="framing-preview">
         <FramedMedia kind={isVideo(clip) ? 'video' : 'image'} url={url} clip={clip} label={`Cadrage de ${clip.displayName}`} still />
@@ -544,7 +554,6 @@ function SpeedEditor({ clip }: { clip: Clip }) {
   const speed = clipSpeed(clip)
   return (
     <>
-      <h2 className="title-md">Vitesse</h2>
       <div className="chips" role="radiogroup" aria-label="Vitesse de la vidéo">
         {SPEEDS.map(v => (
           <button key={v} role="radio" aria-checked={speed === v} className={`chip${speed === v ? ' sel' : ''}`} onClick={() => store.setClipSpeed(clip.id, v)}>
@@ -589,16 +598,20 @@ function AmbienceEditor({ clip }: { clip: Clip }) {
   )
 }
 
-/** Résumé des réglages d'une vidéo, affiché sur le bouton « Options de la vidéo ». */
-function optionsSummary(clip: Clip): string {
-  const parts = [clip.type === 'INTERVIEW' ? 'Interview' : 'Illustration']
-  if (clip.type === 'ILLUSTRATION') parts.push(clipSourceVolume(clip) > 0 ? `ambiance ${Math.round(clipSourceVolume(clip) * 100)} %` : 'son coupé')
-  parts.push(`vitesse ${speedLabel(clipSpeed(clip))}`)
+/** Famille (couleur) de chaque section de réglages d'un média. */
+const MEDIA_FAMILY: Record<string, FoldFamily> = { legendes: 'habillage', logo: 'habillage', son: 'son', cadrage: 'image', vitesse: 'image' }
+
+const plural = (n: number, w: string) => `${n} ${w}${n > 1 ? 's' : ''}`
+
+function soundSummary(clip: Clip): string {
+  if (clip.type === 'INTERVIEW') return 'Interview · voix gardée, musique coupée'
+  return clipSourceVolume(clip) > 0 ? `Illustration · ambiance ${Math.round(clipSourceVolume(clip) * 100)} %` : 'Illustration · son coupé'
+}
+
+function framingSummary(clip: Clip): string {
   const f = clipFraming(clip)
-  parts.push(isDefaultFraming(f) ? 'image entière' : f.mode === 'fill' ? 'plein cadre' : 'recadré')
-  if (clip.showLogo) parts.push('logo')
-  parts.push(clip.captions.length ? `${clip.captions.length} légende(s)` : 'sans légende')
-  return parts.join(' · ')
+  if (isDefaultFraming(f)) return 'Image entière'
+  return `${f.mode === 'fill' ? 'Plein cadre' : 'Image entière'}${f.zoom > 1.001 ? ` · zoom ${Math.round(f.zoom * 100)} %` : ''}`
 }
 
 /** Type d'une vidéo : illustration (musique, ambiance) ou interview (voix gardée, musique coupée). */

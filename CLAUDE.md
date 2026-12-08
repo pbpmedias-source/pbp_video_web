@@ -66,6 +66,10 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   champ obligatoire vide ⇒ sa section s'ouvre. Couleur par famille (`FOLD_FAMILIES`, `SECTION_FAMILY` : Contenu bleu, Classement violet,
   Médias orange, Pour Claude vert, Suivi rouge ; bande à gauche + étiquette). Groupes : À compléter, Texte, L'essentiel/Classement, Photos et vidéo, Réseaux, Faits,
   Personnes et citations, Consignes de rédaction, État.
+- Mêmes sections repliables ailleurs : écran d'un média (`ClipEditScreen`, `MEDIA_FAMILY` : Légendes, Logo = Habillage ; Type et son ;
+  Cadrage, Vitesse = Image) et Gestion de la publication (Article, Vidéo MP4, Vidéo verticale, YouTube = Diffusion).
+  Légendes d'une vidéo : « Apparaît ici » / « Disparaît ici » d'après la position de lecture (`positionRef` de VideoTrimEditor →
+  `SegmentOps.editedTimeAt`), nouvelle légende placée à la position de lecture ; `TimeAdjust` = curseur 0,5 s + boutons ±0,1 s.
 - Écran Article, aides : titres proposés (`article.variantes_titre`, puces sous le Titre) ; « À compléter » = `redaction.missing`
   avec réponses dans `brief.complements` (fiche JSON `informations_complementaires`, compris dans `ficheSig`) ; historique
   `brief.history` (5 versions : avant relance = écran, avant republication = version publiée ; `restoreVersion` remet dans

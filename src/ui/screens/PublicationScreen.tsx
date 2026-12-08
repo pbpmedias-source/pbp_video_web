@@ -1,5 +1,6 @@
 // Gestion de la publication : vidéo (aperçu 480p, export MP4 1080p, téléchargement, partage), YouTube (non répertoriée)
 // et résumé de l'article (sa préparation, sa publication et ses corrections se font dans l'écran Article).
+import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import type { ArticleBrief } from '../../article/brief'
 import { prefillBrief, refreshBrief } from '../../article/brief'
@@ -13,6 +14,7 @@ import { YouTubeCard } from './HomeScreen'
 import { ThumbnailLine } from '../components/thumbnailLine'
 import { ValidationPanel } from '../components/validation'
 import { pendingChanges, PublishedStatus } from './ArticleActions'
+import { FoldSection, useFoldState, type FoldFamily } from '../components/foldSection'
 import { IcDownload, IcPlay, IcShare } from '../icons'
 
 export function PublicationScreen(p: { onBack: () => void; onPreview: () => void; onExport: () => void; onYouTube: () => void; onUploadProgress: () => void; onArticle: () => void; onExportVertical: () => void }) {
@@ -25,24 +27,35 @@ export function PublicationScreen(p: { onBack: () => void; onPreview: () => void
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const branding = useApp(st => st.branding)
+  const sig = videoSignature(project, branding)
+  const mp4Outdated = !!project.lastExport?.signature && project.lastExport.signature !== sig
+  const verticalOutdated = !!project.verticalExport?.signature && project.verticalExport.signature !== sig
+  const folds = useFoldState('publication', ['article', 'mp4', 'youtube'])
+  const fold = (id: string, title: string, family: FoldFamily, summary: string, children: ReactNode) => (
+    <FoldSection key={id} id={id} title={title} summary={summary} family={family} open={folds.isOpen(id)} onToggle={() => folds.toggle(id)}>{children}</FoldSection>
+  )
+
   return (
     <div className="screen">
       <TopBar wide title="Gestion de la publication" subtitle={project.name} onBack={p.onBack} backLabel="Retour au projet" />
       <main className="content wide">
         <div className="split">
           <section className="col" style={{ gap: 12 }}>
-            <h2 className="title-md">Article et WordPress</h2>
-            {project.article && <ArticleSummary brief={project.article} onArticle={p.onArticle} />}
+            {fold('article', 'Article et WordPress', 'article', articleSummary(project.article), project.article && <ArticleSummary brief={project.article} onArticle={p.onArticle} />)}
           </section>
           <section className="col" style={{ gap: 12 }}>
-            <h2 className="title-md">Vidéo</h2>
-            <VideoExportBlock hasClips={hasClips} onPreview={p.onPreview} onExport={p.onExport} />
-            <h2 className="title-md" style={{ marginTop: 8 }}>Vidéo verticale 9:16</h2>
-            <VerticalExportBlock hasClips={hasClips} onExport={p.onExportVertical} />
-            <h2 className="title-md" style={{ marginTop: 8 }}>YouTube</h2>
-            <YouTubeCard hasClips={hasClips} onPublish={p.onYouTube} onExport={p.onExport} onProgress={p.onUploadProgress} />
-            <ThumbnailLine />
-            <p className="body-sm muted" style={{ margin: 0 }}>Toujours en non répertoriée. La rédaction de l'article publie aussi la vidéo si elle n'est pas encore sur YouTube.</p>
+            {fold('mp4', 'Vidéo MP4 (1080p)', 'video', exportSummary(project.lastExport, mp4Outdated),
+              <VideoExportBlock hasClips={hasClips} onPreview={p.onPreview} onExport={p.onExport} />)}
+            {fold('vertical', 'Vidéo verticale 9:16', 'video', exportSummary(project.verticalExport, verticalOutdated),
+              <VerticalExportBlock hasClips={hasClips} onExport={p.onExportVertical} />)}
+            {fold('youtube', 'YouTube', 'diffusion', project.youtube ? `En ligne (non répertoriée) · envoyée ${relative(project.youtube.publishedAt)}` : 'Pas encore sur YouTube', (
+              <>
+                <YouTubeCard hasClips={hasClips} onPublish={p.onYouTube} onExport={p.onExport} onProgress={p.onUploadProgress} />
+                <ThumbnailLine />
+                <p className="body-sm muted" style={{ margin: 0 }}>Toujours en non répertoriée. La rédaction de l'article publie aussi la vidéo si elle n'est pas encore sur YouTube.</p>
+              </>
+            ))}
           </section>
         </div>
       </main>
@@ -120,6 +133,18 @@ function VideoExportBlock({ hasClips, onPreview, onExport }: { hasClips: boolean
       )}
     </div>
   )
+}
+
+/** Résumés d'une ligne des sections fermées. */
+function articleSummary(b: ArticleBrief | null | undefined): string {
+  if (!b?.redaction) return 'Pas encore rédigé'
+  if (b.redaction.draft) return 'Rédigé, à relire et publier'
+  const st = b.redaction.wp?.status
+  return st === 'publish' ? 'En ligne sur le site' : st === 'future' ? 'Programmé sur le site' : 'Brouillon WordPress, à valider'
+}
+function exportSummary(exp: { exportedAt: number; durationMs: number } | null | undefined, outdated: boolean): string {
+  if (!exp) return 'Pas encore exportée'
+  return `Exportée ${relative(exp.exportedAt)} · ${formatShort(exp.durationMs)}${outdated ? ' · à refaire (montage modifié)' : ''}`
 }
 
 /** Résumé de l'article : tout se gère dans l'écran Article. */
