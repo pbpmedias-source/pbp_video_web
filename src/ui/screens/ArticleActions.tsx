@@ -26,6 +26,22 @@ type Mode = 'publish' | 'republish' | 'draft' | 'publishDraft'
 const missingCount = (list: string[]) => list.filter(m => !/^(Plume remplacée|Compte WordPress de la plume)/i.test(m)).length
 const when = (t: number) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 
+/** Situation d'un article rédigé ou publié : résumé d'une ligne et action en attente (publier, republier, relancer). */
+export function articleSituation(b: ArticleBrief | null | undefined): { summary: string; needsAction: boolean } {
+  const r = b?.redaction
+  if (!b || !r) return { summary: '', needsAction: false }
+  const ch = pendingChanges(b)
+  const toPublish = !r.draft && (ch.content || ch.media)
+  return {
+    summary: [
+      r.draft ? 'Rédigé, pas encore publié' : r.wp ? `Sur le site : ${wpStatusLabel(r.wp)}` : 'Envoyé dans WordPress',
+      toPublish && 'modifications à republier',
+      ch.fiche && 'fiche modifiée depuis la rédaction',
+    ].filter(Boolean).join(' · '),
+    needsAction: !!r.draft || toPublish || ch.fiche,
+  }
+}
+
 /** Ce qui a changé depuis la dernière publication. */
 export function pendingChanges(b: ArticleBrief) {
   const r = b.redaction

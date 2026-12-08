@@ -7,10 +7,10 @@ import { useEffect, useRef, useState } from 'react'
 import type { ArticleBrief, BriefPerson, BriefQuote, GalleryPhoto } from '../../article/brief'
 import { WRITER_PROFILES, writerInfo, ARTICLE_FORMATS, ARTICLE_LENGTHS, MAX_GALLERY, prefillBrief, refreshBrief } from '../../article/brief'
 import { migrateBrief } from '../../article/pipeline'
-import { refreshWpStatus, wpStatusLabel } from '../../article/wpStatus'
+import { refreshWpStatus } from '../../article/wpStatus'
 import type { WpTaxonomy } from '../../automation/redaction'
 import { cachedTaxonomy, categoryTree, fetchTaxonomy, getRedactionConfig } from '../../automation/redaction'
-import { ArticleActions, PublishedStatus, pendingChanges } from './ArticleActions'
+import { ArticleActions, PublishedStatus, articleSituation } from './ArticleActions'
 import { ArticlePreview } from '../components/articlePreview'
 import { SocialTexts } from '../components/socialTexts'
 import { QuoteSuggestions } from '../components/quoteSuggestions'
@@ -53,15 +53,7 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
   const published = !!project.article?.redaction
   const folds = useFoldState(published ? 'article' : 'fiche', published ? ['situation', 'completer', 'texte'] : ['essentiel', 'faits'])
   // Situation de l'article (rédigé ou publié) : état, modifications en attente et boutons Publier / Republier / Relancer.
-  const ch = b ? pendingChanges(b) : null
-  const sr = b?.redaction
-  const toPublish = !!ch && !sr?.draft && (ch.content || ch.media)
-  const needsAction = !!sr && (!!sr.draft || toPublish || !!ch?.fiche)
-  const situationSummary = !sr ? '' : [
-    sr.draft ? 'Rédigé, pas encore publié' : sr.wp ? `Sur le site : ${wpStatusLabel(sr.wp)}` : 'Envoyé dans WordPress',
-    toPublish && 'modifications à republier',
-    ch?.fiche && 'fiche modifiée depuis la rédaction',
-  ].filter(Boolean).join(' · ')
+  const { summary: situationSummary, needsAction } = articleSituation(b)
   // Une action attend (publier, republier, relancer) : la section s'ouvre à l'arrivée sur l'écran.
   const situationShown = useRef(false)
   useEffect(() => {

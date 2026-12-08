@@ -1,5 +1,5 @@
 // Projet : accueil à trois espaces (article, vidéo, publication) et écran « Gestion de la vidéo » (portage de HomeScreen.kt).
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Clip, ClipType } from '../../model/model'
 import { cardStyleLabel, clipFraming, clipSourceVolume, clipSpeed, editedDurationMs, isDefaultFraming, speedLabel, formatShort, isCarton, isVideo, musicLabel, subtitleSettings, transitionLabel } from '../../model/model'
 import { store, useApp } from '../../store/app'
@@ -8,6 +8,7 @@ import { briefStatus } from '../../article/brief'
 import { pendingChanges } from './ArticleActions'
 import { SubmitPanel } from '../components/submit'
 import { RushesCard } from '../components/rushes'
+import { FoldSection, useFoldState } from '../components/foldSection'
 import { BottomSheet, SheetAction, DurationBadge, IconTile, MediaThumbnail, Progress, RenameDialog, TopBar, TypeTag } from '../components/common'
 import { AutoStatus } from './SubtitlesScreen'
 import { IcAdd, IcArticle, IcDelete, IcDown, IcDrag, IcImage, IcLines, IcMusic, IcTitle, IcTransition, IcSubtitles, IcUp, IcVideo, IcYouTube } from '../icons'
@@ -34,6 +35,21 @@ export function VideoScreen(p: {
   const totalMs = useMemo(() => planTimeline(project).totalMs, [project])
   const hasClips = project.clips.length > 0
   const t = project.titleCard, e = project.endCard
+  // Rushes (photos, vidéos, cartons) et leur archive Drive, dans une section repliable, rouverte à chaque ajout de média.
+  const folds = useFoldState('video', ['rushes'])
+  const clipCount = project.clips.length
+  const lastCount = useRef(clipCount)
+  useEffect(() => {
+    if (clipCount > lastCount.current && !folds.isOpen('rushes')) folds.reveal(['rushes'])
+    lastCount.current = clipCount
+  }, [clipCount]) // eslint-disable-line react-hooks/exhaustive-deps
+  const nPhotos = project.clips.filter(c => !isVideo(c) && !isCarton(c)).length
+  const nVideos = project.clips.filter(isVideo).length
+  const nCartons = project.clips.filter(isCarton).length
+  const rushesSummary = clipCount ? [
+    nVideos && `${nVideos} vidéo${nVideos > 1 ? 's' : ''}`, nPhotos && `${nPhotos} photo${nPhotos > 1 ? 's' : ''}`,
+    nCartons && `${nCartons} carton${nCartons > 1 ? 's' : ''}`, project.archive && 'archivés dans Drive',
+  ].filter(Boolean).join(' · ') : 'Aucun média : ajoutez des photos et des vidéos'
 
   return (
     <div className="screen">
@@ -48,25 +64,24 @@ export function VideoScreen(p: {
           <SectionCard icon={<IcTitle size={20} />} title="Générique de début"
             subtitle={t.enabled ? `${cardStyleLabel(project.cardStyle)} · ${t.title.trim() || '(sans titre)'} · ${Math.floor(t.durationMs / 1000)} s` : 'Désactivé'}
             onClick={p.onEditTitle} />
-          <div className="section-head">
-            <h3 className="title-sm grow">Séquences</h3>
-            <span className="label-md muted">{project.clips.length} élément(s)</span>
-          </div>
-          {!hasClips && (
-            <p className="body-md muted" style={{ margin: 0, padding: '0 4px' }}>
-              Ajoutez des photos et des vidéos depuis votre appareil avec le bouton ci-dessous. Elles s'enchaînent dans l'ordre de la liste.
-            </p>
-          )}
-          {project.clips.length > 1 && <span className="body-sm muted" style={{ padding: '0 4px' }}>Maintenez la poignée ⠿ et glissez pour changer l'ordre.</span>}
-          {project.clips.map((clip, index) => (
-            <ClipRow key={clip.id} clip={clip} index={index} count={project.clips.length} drag={drag}
-              onEdit={() => p.onEditClip(clip.id)}
-              onUp={() => store.moveClip(clip.id, -1)} onDown={() => store.moveClip(clip.id, +1)}
-              onDelete={() => store.removeClip(clip.id)} onType={tp => store.setClipType(clip.id, tp)} />
-          ))}
-          <button className="btn-outline block" onClick={() => p.onEditClip(store.addCarton())}>
-            <IcAdd size={18} /> Ajouter un carton (intertitre ou citation)
-          </button>
+          <FoldSection id="rushes" family="rushes" title="Rushes et séquences" summary={rushesSummary} open={folds.isOpen('rushes')} onToggle={() => folds.toggle('rushes')}>
+            {!hasClips && (
+              <p className="body-md muted" style={{ margin: 0, padding: '0 4px' }}>
+                Ajoutez des photos et des vidéos depuis votre appareil avec le bouton ci-dessous. Elles s'enchaînent dans l'ordre de la liste.
+              </p>
+            )}
+            {project.clips.length > 1 && <span className="body-sm muted" style={{ padding: '0 4px' }}>Maintenez la poignée ⠿ et glissez pour changer l'ordre.</span>}
+            {project.clips.map((clip, index) => (
+              <ClipRow key={clip.id} clip={clip} index={index} count={project.clips.length} drag={drag}
+                onEdit={() => p.onEditClip(clip.id)}
+                onUp={() => store.moveClip(clip.id, -1)} onDown={() => store.moveClip(clip.id, +1)}
+                onDelete={() => store.removeClip(clip.id)} onType={tp => store.setClipType(clip.id, tp)} />
+            ))}
+            <button className="btn-outline block" onClick={() => p.onEditClip(store.addCarton())}>
+              <IcAdd size={18} /> Ajouter un carton (intertitre ou citation)
+            </button>
+            {role === 'owner' && <RushesCard />}
+          </FoldSection>
           <SectionCard icon={<IcLines size={20} />} title="Générique de fin"
             subtitle={e.enabled ? `${cardStyleLabel(project.cardStyle)} · ${Math.floor(e.durationMs / 1000)} s` : 'Désactivé'}
             onClick={p.onEditEnd} />
@@ -85,7 +100,6 @@ export function VideoScreen(p: {
               onClick={p.onSubtitles} />
           })()}
           <AutoStatus />
-          {role === 'owner' && <RushesCard />}
         </section>
       </main>
       <button className="fab" onClick={() => (IS_ANDROID ? setSourceSheet(true) : picker.current?.click())}><IcAdd /> Ajouter des médias</button>

@@ -1,7 +1,7 @@
 // Gestion de la publication : vidéo (aperçu 480p, export MP4 1080p, téléchargement, partage), YouTube (non répertoriée)
 // et résumé de l'article (sa préparation, sa publication et ses corrections se font dans l'écran Article).
 import type { ReactNode } from 'react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ArticleBrief } from '../../article/brief'
 import { prefillBrief, refreshBrief } from '../../article/brief'
 import { formatShort } from '../../model/model'
@@ -13,7 +13,7 @@ import { relative, TopBar } from '../components/common'
 import { YouTubeCard } from './HomeScreen'
 import { ThumbnailLine } from '../components/thumbnailLine'
 import { ValidationPanel } from '../components/validation'
-import { pendingChanges, PublishedStatus } from './ArticleActions'
+import { articleSituation, pendingChanges, PublishedStatus } from './ArticleActions'
 import { FoldSection, useFoldState, type FoldFamily } from '../components/foldSection'
 import { IcDownload, IcPlay, IcShare } from '../icons'
 
@@ -31,10 +31,18 @@ export function PublicationScreen(p: { onBack: () => void; onPreview: () => void
   const sig = videoSignature(project, branding)
   const mp4Outdated = !!project.lastExport?.signature && project.lastExport.signature !== sig
   const verticalOutdated = !!project.verticalExport?.signature && project.verticalExport.signature !== sig
-  const folds = useFoldState('publication', ['article', 'mp4', 'youtube'])
-  const fold = (id: string, title: string, family: FoldFamily, summary: string, children: ReactNode) => (
-    <FoldSection key={id} id={id} title={title} summary={summary} family={family} open={folds.isOpen(id)} onToggle={() => folds.toggle(id)}>{children}</FoldSection>
+  const folds = useFoldState('publication', ['situation', 'mp4', 'youtube'])
+  const fold = (id: string, title: string, family: FoldFamily, summary: string, children: ReactNode, accent?: boolean) => (
+    <FoldSection key={id} id={id} title={title} summary={summary} family={family} accent={accent} open={folds.isOpen(id)} onToggle={() => folds.toggle(id)}>{children}</FoldSection>
   )
+  // Situation de l'article : état sur le site, validation, modifications en attente. Ouverte d'office si une action attend.
+  const situation = articleSituation(project.article)
+  const situationShown = useRef(false)
+  useEffect(() => {
+    if (situationShown.current || !situation.needsAction) return
+    situationShown.current = true
+    if (!folds.isOpen('situation')) folds.reveal(['situation'])
+  }, [situation.needsAction]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="screen">
@@ -42,7 +50,8 @@ export function PublicationScreen(p: { onBack: () => void; onPreview: () => void
       <main className="content wide">
         <div className="split">
           <section className="col" style={{ gap: 12 }}>
-            {fold('article', 'Article et WordPress', 'article', articleSummary(project.article), project.article && <ArticleSummary brief={project.article} onArticle={p.onArticle} />)}
+            {fold('situation', "Situation de l'article", 'suivi', situation.summary || articleSummary(project.article),
+              project.article && <ArticleSummary brief={project.article} onArticle={p.onArticle} />, situation.needsAction)}
           </section>
           <section className="col" style={{ gap: 12 }}>
             {fold('mp4', 'Vidéo MP4 (1080p)', 'video', exportSummary(project.lastExport, mp4Outdated),
