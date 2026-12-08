@@ -86,7 +86,12 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
     <FoldSection key={id} id={id} family={SECTION_FAMILY[id]} title={title} summary={summary} accent={accent} open={folds.isOpen(id)} onToggle={() => folds.toggle(id)}>{children}</FoldSection>
   )
   const invalid = () => { setShowMissing(true); folds.reveal(['essentiel', 'texte', 'faits']) }
-  const actionsBlock = <ArticleActions brief={b} onInvalid={invalid} />
+  /** Liste de contrôle : ouvre la section à corriger et la fait défiler à l'écran. */
+  const reveal = (id: string) => {
+    folds.reveal([id])
+    setTimeout(() => document.getElementById(`fold-${id}`)?.parentElement?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
+  }
+  const actionsBlock = <ArticleActions brief={b} onInvalid={invalid} onReveal={reveal} />
 
   const titleFields = (
     <>

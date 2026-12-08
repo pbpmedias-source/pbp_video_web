@@ -11,6 +11,7 @@ import { AuthError, connect, connectedEmail, describeAuthError, getAccessToken, 
 import type { RedactionConfig } from '../../automation/redaction'
 import { getRedactionConfig } from '../../automation/redaction'
 import type { PipelineProgress, PipelineStep } from '../../article/pipeline'
+import { PublishChecklist } from '../components/checklist'
 import { mediaPending, needsYouTube, NeedsAuth, restoreVersion, runDraft, runPipeline, runPublishDraft, runRepublish, videoIncluded, videoOutdated } from '../../article/pipeline'
 import { briefSignature, contentSignature, ficheSignature, textSignature } from '../../article/signatures'
 import { BottomSheet, SheetAction } from '../components/common'
@@ -73,7 +74,7 @@ export function PublishedStatus({ brief: b, site = false }: { brief: ArticleBrie
 }
 
 /** Profil Reporter : pas de rédaction ni de publication, l'owner s'en charge après validation. */
-export function ArticleActions(props: { brief: ArticleBrief; onInvalid: () => void }) {
+export function ArticleActions(props: { brief: ArticleBrief; onInvalid: () => void; onReveal?: (section: string) => void }) {
   const role = useApp(s => s.role)
   if (role === 'reporter') return (
     <div className="col" style={{ gap: 8 }}>
@@ -84,7 +85,7 @@ export function ArticleActions(props: { brief: ArticleBrief; onInvalid: () => vo
   return <OwnerArticleActions {...props} />
 }
 
-function OwnerArticleActions({ brief: b, onInvalid }: { brief: ArticleBrief; onInvalid: () => void }) {
+function OwnerArticleActions({ brief: b, onInvalid, onReveal }: { brief: ArticleBrief; onInvalid: () => void; onReveal?: (section: string) => void }) {
   const project = useApp(s => s.project)
   const [config, setConfig] = useState<RedactionConfig | null | undefined>(undefined)
   const [progress, setProgress] = useState<PipelineProgress | null>(null)
@@ -184,6 +185,7 @@ function OwnerArticleActions({ brief: b, onInvalid }: { brief: ArticleBrief; onI
           <div className="notice info">
             <b>Article rédigé, pas encore publié.</b> Relisez et corrigez le titre, le chapô, le texte et les légendes ci-dessous, puis publiez.
           </div>
+          {onReveal && <PublishChecklist brief={b} onReveal={onReveal} />}
           <button className="btn lg block" disabled={busy || !config} onClick={() => void run('publishDraft')}>
             {progress && mode === 'publishDraft' ? 'Publication en cours…' : videoIncluded() ? 'Publier : vidéo sur YouTube et article dans WordPress' : "Publier l'article dans WordPress"}
           </button>
@@ -211,6 +213,7 @@ function OwnerArticleActions({ brief: b, onInvalid }: { brief: ArticleBrief; onI
               {videoOutdated() && <span>Le montage a changé : la vidéo sera réexportée et envoyée sur YouTube (nouveau lien), l'ancienne passera en privée.</span>}
             </div>
           )}
+          {ch.editable && changes.length > 0 && onReveal && <PublishChecklist brief={b} onReveal={onReveal} />}
           {ch.editable ? (
             <button className={changes.length ? 'btn lg block' : 'btn-outline block'} disabled={busy || !config || !changes.length} onClick={() => void run('republish')}>
               {progress && mode === 'republish' ? 'Republication en cours…' : 'Republier mes modifications'}
