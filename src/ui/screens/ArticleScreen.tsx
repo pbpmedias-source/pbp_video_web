@@ -19,7 +19,7 @@ import { FoldSection, useFoldState, type FoldFamily } from '../components/foldSe
 /** Famille (couleur) de chaque section repliable. */
 const SECTION_FAMILY: Record<string, FoldFamily> = {
   completer: 'contenu', texte: 'contenu',
-  essentiel: 'classement', classement: 'classement',
+  essentiel: 'contenu', classement: 'classement',
   medias: 'medias', reseaux: 'medias',
   faits: 'claude', personnes: 'claude', redaction: 'claude',
   etat: 'suivi',
@@ -150,16 +150,15 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
         <TextArea label="Extrait (résumé affiché dans les listes d'articles)" rows={2} value={content.extrait} onChange={v => setContent({ extrait: v })} />
       </>
     )),
-    essentiel: !r && sec('essentiel', "L'essentiel", [b.subject || 'Sujet à saisir', b.category].filter(Boolean).join(' · '), (
+    essentiel: !r && sec('essentiel', "L'essentiel", b.subject || 'Sujet à saisir', (
       <>
         <p className="body-sm muted" style={{ margin: 0 }}>Pré-remplie avec le montage (générique, légendes, citations). Claude n'utilise que ce qui est écrit ici : soyez précis sur les faits, les noms et les chiffres.</p>
         {titleFields}
-        {classementFields}
       </>
     )),
-    classement: r && sec('classement', 'Classement et signature', classementSummary, (
+    classement: sec('classement', 'Classement et signature', classementSummary, (
       <>
-        <p className="body-sm muted" style={{ margin: 0 }}>Titre, catégorie, étiquettes, signature et légendes des photos sont communs à la fiche et à l'article publié.</p>
+        {r && <p className="body-sm muted" style={{ margin: 0 }}>Titre, catégorie, étiquettes, signature et légendes des photos sont communs à la fiche et à l'article publié.</p>}
         {classementFields}
       </>
     )),
@@ -256,12 +255,12 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
         <div className="split">
           <div className="col" style={{ gap: 10 }}>
             {r && actionsBlock}
-            {r
-              ? <>{sections.completer}{sections.texte}{sections.classement}{sections.medias}{sections.reseaux}</>
-              : <>{sections.essentiel}{sections.medias}</>}
+            {r ? <>{sections.completer}{sections.texte}</> : sections.essentiel}
+            {sections.faits}{sections.personnes}{sections.redaction}
           </div>
           <div className="col" style={{ gap: 10 }}>
-            {sections.faits}{sections.personnes}{sections.redaction}
+            {sections.medias}{sections.reseaux}
+            {sections.classement}
             {!r && actionsBlock}
             {sections.etat}
           </div>
