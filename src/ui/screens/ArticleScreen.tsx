@@ -13,6 +13,7 @@ import { cachedTaxonomy, categoryTree, fetchTaxonomy, getRedactionConfig } from 
 import { ArticleActions, PublishedStatus } from './ArticleActions'
 import { ArticlePreview } from '../components/articlePreview'
 import { SocialTexts } from '../components/socialTexts'
+import { FoldSection, useFoldState } from '../components/foldSection'
 import { isCarton, isVideo, nextId } from '../../model/model'
 import { store, useApp } from '../../store/app'
 import { importGalleryFiles, missingPublishedPhotos, recoverPublishedPhotos } from '../../article/send'
@@ -38,12 +39,14 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
   const [showMissing, setShowMissing] = useState(false)
   const [preview, setPreview] = useState(false)
   const role = useApp(s => s.role)
+  // Sections ouvertes par défaut : la fiche (avant rédaction) ou le texte de l'article (après).
+  const published = !!project.article?.redaction
+  const folds = useFoldState(published ? 'article' : 'fiche', published ? ['completer', 'texte'] : ['essentiel', 'faits'])
   if (!b) return null
   const set = (patch: Partial<ArticleBrief>) => store.setArticle({ ...b, ...patch })
   const r = b.redaction
   const content = r?.content
   const setContent = (patch: Partial<NonNullable<typeof content>>) => r && content && store.setArticle({ ...b, redaction: { ...r, content: { ...content, ...patch } } })
-  const actions = <ArticleActions brief={b} onInvalid={() => setShowMissing(true)} />
   // Titres proposés par Claude (titre d'origine et variantes), sauf celui déjà choisi.
   const titleIdeas = r?.article ? [r.article.titre, ...(r.article.variantes_titre ?? [])]
     .map(t => (t ?? '').trim()).filter((t, i, all) => t && t !== b.subject.trim() && all.indexOf(t) === i) : []
@@ -61,124 +64,179 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
   const plumeLabel = r?.profile || (b.writer && b.writer !== 'auto' ? b.writer : '')
   const olderAnswers = complements.filter(c => c.answer.trim() && !missingNow.includes(c.question))
 
+  // Sections repliables : regroupées par usage, ouvertes au clic (résumé d'une ligne quand elles sont fermées).
+  const gallery = b.gallery ?? []
+  const withVideo = b.withVideo !== false
+  const tagCount = b.keywords.split(',').map(t => t.trim()).filter(Boolean).length
+  const plural = (n: number, w: string) => `${n} ${w}${n > 1 ? 's' : ''}`
+  const formatLabel = ARTICLE_FORMATS.find(f => f.id === b.format)?.label ?? b.format
+  const lengthLabel = ARTICLE_LENGTHS.find(l => l.id === b.length)?.label ?? ''
+  const writerLabel = !b.writer || b.writer === 'auto' ? 'plume automatique' : `plume ${b.writer}`
+  const firstLine = (t: string) => t.split('\n').map(x => x.trim()).find(Boolean) ?? ''
+  const sec = (id: string, title: string, summary: ReactNode, children: ReactNode, accent?: boolean) => (
+    <FoldSection key={id} id={id} title={title} summary={summary} accent={accent} open={folds.isOpen(id)} onToggle={() => folds.toggle(id)}>{children}</FoldSection>
+  )
+  const invalid = () => { setShowMissing(true); folds.reveal(['essentiel', 'texte', 'faits']) }
+  const actionsBlock = <ArticleActions brief={b} onInvalid={invalid} />
+
+  const titleFields = (
+    <>
+      <TextInput label={r ? `Titre *${plumeLabel ? ` · plume : ${plumeLabel}` : ''}` : 'Sujet (titre provisoire) *'} value={b.subject} invalid={showMissing && !b.subject.trim()} onChange={v => set({ subject: v })} />
+      {plumeNotes.map(n => <span key={n} className="body-sm" style={{ color: '#FFD2AE' }}>{n}</span>)}
+      {titleIdeas.length > 0 && (
+        <div className="col" style={{ gap: 6 }}>
+          <span className="body-sm muted">Autres titres proposés par Claude (touchez pour choisir) :</span>
+          {titleIdeas.map(t => (
+            <button key={t} className="chip" style={{ height: 'auto', minHeight: 36, padding: '8px 12px', textAlign: 'left', whiteSpace: 'normal', lineHeight: 1.3 }} onClick={() => set({ subject: t })}>{t}</button>
+          ))}
+        </div>
+      )}
+    </>
+  )
+  const classementFields = (
+    <>
+      <CategoryField value={b.category} onChange={v => set({ category: v })} published={!!r} />
+      <TextInput label="Étiquettes (séparées par des virgules)" value={b.keywords} onChange={v => set({ keywords: v })} />
+      <SiteTags value={b.keywords} onChange={v => set({ keywords: v })} />
+      <TextInput label="Signature" value={b.author} onChange={v => set({ author: v })} />
+    </>
+  )
+  const classementSummary = [b.category || 'Sans catégorie', plural(tagCount, 'étiquette'), b.author].filter(Boolean).join(' · ')
+
+  const sections = {
+    completer: (missingNow.length > 0 || olderAnswers.length > 0) && sec('completer', 'À compléter',
+      missingNow.length ? `${plural(missingNow.length, 'question')} de Claude` : 'Compléments déjà donnés', (
+        <>
+          <span className="body-sm muted">Informations que Claude n'a pas trouvées dans la fiche. Répondez ici, puis « Relancer la rédaction › Compléter l'article actuel » pour les intégrer.</span>
+          {missingNow.map(q => (
+            <Field key={q} label={q} id={`q-${q.slice(0, 30).replace(/\W+/g, '-')}`}>
+              <textarea id={`q-${q.slice(0, 30).replace(/\W+/g, '-')}`} className="textarea" rows={2} placeholder="Votre réponse (laisser vide si inconnue)" value={answerOf(q)} onChange={e => setAnswer(q, e.target.value)} />
+            </Field>
+          ))}
+          {olderAnswers.length > 0 && (
+            <>
+              <span className="field-label">Compléments déjà donnés</span>
+              {olderAnswers.map(c => (
+                <Field key={c.question} label={c.question} id={`q-${c.question.slice(0, 30).replace(/\W+/g, '-')}`}>
+                  <textarea id={`q-${c.question.slice(0, 30).replace(/\W+/g, '-')}`} className="textarea" rows={2} value={c.answer} onChange={e => setAnswer(c.question, e.target.value)} />
+                </Field>
+              ))}
+            </>
+          )}
+        </>
+      ), missingNow.length > 0),
+    texte: content && sec('texte', "Texte de l'article", b.subject || 'Titre à saisir', (
+      <>
+        {titleFields}
+        <button className="btn-outline block" onClick={() => setPreview(true)}>Aperçu de l'article (tel que sur le site)</button>
+        <TextArea label="Chapô (en gras en tête d'article, et en description YouTube)" rows={3} value={content.chapo} onChange={v => setContent({ chapo: v })} />
+        <TextArea label="Texte de l'article" rows={16} value={content.corps} onChange={v => setContent({ corps: v })}
+          helper={<>Ligne vide = nouveau paragraphe · <b>## </b>intertitre · <b>&gt; </b>citation · <b>- </b>liste · <b>**gras**</b> · <b>*italique*</b> · [texte](https://lien)</>} />
+        <TextArea label="Extrait (résumé affiché dans les listes d'articles)" rows={2} value={content.extrait} onChange={v => setContent({ extrait: v })} />
+      </>
+    )),
+    essentiel: !r && sec('essentiel', "L'essentiel", [b.subject || 'Sujet à saisir', b.category].filter(Boolean).join(' · '), (
+      <>
+        <p className="body-sm muted" style={{ margin: 0 }}>Pré-remplie avec le montage (générique, légendes, citations). Claude n'utilise que ce qui est écrit ici : soyez précis sur les faits, les noms et les chiffres.</p>
+        {titleFields}
+        {classementFields}
+      </>
+    )),
+    classement: r && sec('classement', 'Classement et signature', classementSummary, (
+      <>
+        <p className="body-sm muted" style={{ margin: 0 }}>Titre, catégorie, étiquettes, signature et légendes des photos sont communs à la fiche et à l'article publié.</p>
+        {classementFields}
+      </>
+    )),
+    medias: sec('medias', 'Photos et vidéo',
+      [plural(gallery.length, 'photo'), withVideo ? 'avec vidéo' : 'sans vidéo', b.village !== false ? 'Village en images' : 'hors Village en images'].join(' · '), (
+        <>
+          <VideoChoice brief={b} onChange={set} />
+          <GallerySection brief={b} onChange={set} />
+          <div className="toggle-row">
+            <div className="col grow" style={{ gap: 0 }}>
+              <span className="body-md">Afficher dans « Village en images »</span>
+              <span className="body-sm muted">Titre de l'article et 6 photos au plus, sous le mois de publication, une fois l'article en ligne sur le site.</span>
+            </div>
+            <Switch label="Afficher dans Village en images" checked={b.village !== false} onChange={v => set({ village: v })} />
+          </div>
+        </>
+      )),
+    reseaux: content && role === 'owner' && sec('reseaux', 'Réseaux sociaux', b.social ? 'Textes Facebook et Instagram prêts' : 'Textes pour Facebook et Instagram', <SocialTexts brief={b} />),
+    faits: sec('faits', r ? 'Informations pour Claude' : 'Les faits', firstLine(b.facts) || 'Faits essentiels à saisir', (
+      <>
+        {r && <p className="body-sm muted" style={{ margin: 0 }}>Utilisées quand Claude rédige. Après une modification, « Relancer la rédaction » complète l'article actuel ou le réécrit, au choix.</p>}
+        <TextInput label="Angle : le message principal de l'article" value={b.angle} onChange={v => set({ angle: v })} />
+        <TextArea label="Faits essentiels * (qui, quoi, quand, où, pourquoi, comment)" rows={6} value={b.facts} invalid={showMissing && !b.facts.trim()} onChange={v => set({ facts: v })}
+          helper="Une information par ligne suffit, inutile de rédiger." />
+        <div className="grid-2" style={{ gap: 8 }}>
+          <TextInput label="Date" value={b.date} onChange={v => set({ date: v })} />
+          <TextInput label="Lieu" value={b.place} onChange={v => set({ place: v })} />
+        </div>
+        <TextArea label="Contexte, historique, chiffres" rows={4} value={b.context} onChange={v => set({ context: v })} />
+        <TextArea label="Sources et liens (un par ligne)" rows={3} value={b.sources} onChange={v => set({ sources: v })} />
+      </>
+    ), showMissing && !b.facts.trim()),
+    personnes: sec('personnes', 'Personnes et citations', `${plural(b.people.length, 'personne')} · ${plural(b.quotes.length, 'citation')}`, (
+      <>
+        <h3 className="title-sm">Personnes</h3>
+        {b.people.map(x => <PersonCard key={x.id} person={x} onChange={u => set({ people: b.people.map(p => (p.id === u.id ? u : p)) })} onDelete={() => set({ people: b.people.filter(p => p.id !== x.id) })} />)}
+        <button className="btn-outline block" style={{ height: 44 }} onClick={() => set({ people: [...b.people, { id: nextId(), name: '', role: '', says: '' }] })}><IcAdd size={18} /> Ajouter une personne</button>
+        <h3 className="title-sm" style={{ marginTop: 8 }}>Citations exactes</h3>
+        {b.quotes.length === 0 && <p className="body-sm muted" style={{ margin: 0 }}>Les cartons « citation » du montage apparaissent ici automatiquement.</p>}
+        {b.quotes.map(x => <QuoteCard key={x.id} quote={x} onChange={u => set({ quotes: b.quotes.map(q => (q.id === u.id ? u : q)) })} onDelete={() => set({ quotes: b.quotes.filter(q => q.id !== x.id) })} />)}
+        <button className="btn-outline block" style={{ height: 44 }} onClick={() => set({ quotes: [...b.quotes, { id: nextId(), text: '', author: '' }] })}><IcAdd size={18} /> Ajouter une citation</button>
+      </>
+    )),
+    redaction: sec('redaction', 'Consignes de rédaction', [formatLabel, lengthLabel, writerLabel].filter(Boolean).join(' · '), (
+      <>
+        <Field label="Format de l'article" id="art-format">
+          <select id="art-format" className="select" value={b.format} onChange={e => set({ format: e.target.value as ArticleBrief['format'] })}>
+            {ARTICLE_FORMATS.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
+          </select>
+        </Field>
+        <span className="field-label">Longueur</span>
+        <div className="chips" role="radiogroup" aria-label="Longueur">
+          {ARTICLE_LENGTHS.map(l => <button key={l.id} role="radio" aria-checked={b.length === l.id} className={`chip${b.length === l.id ? ' sel' : ''}`} onClick={() => set({ length: l.id })}>{l.label}</button>)}
+        </div>
+        <span className="field-label">Plume (style d'écriture virtuel, généré avec l'IA)</span>
+        <div className="chips" role="radiogroup" aria-label="Plume">
+          {WRITER_PROFILES.map(w => (
+            <button key={w.id} role="radio" aria-checked={(b.writer ?? 'auto') === w.id} title={w.description}
+              className={`chip${(b.writer ?? 'auto') === w.id ? ' sel' : ''}`} onClick={() => set({ writer: w.id })}>{w.label}</button>
+          ))}
+        </div>
+        <span className="body-sm muted">
+          {writerInfo(b.writer)?.description ?? `Ancien profil « ${b.writer} » : traduit automatiquement en plume lors de la rédaction.`}.
+          {' '}Signature : « Par [plume], plume IA de PBP Médias. » ; l'article est attribué au compte WordPress de la plume.
+        </span>
+        <TextArea label="Consignes pour Claude (facultatif)" rows={3} value={b.instructions} onChange={v => set({ instructions: v })}
+          helper="Ex. : ton chaleureux, mettre en avant l'association, finir par les horaires d'ouverture." />
+      </>
+    )),
+    etat: r && sec('etat', r.draft ? "État de l'article" : 'Dernière publication', r.draft ? 'Rédigé, pas encore publié' : 'Détails de la dernière publication', <PublishedStatus brief={b} />),
+  }
+
   return (
     <div className="screen">
       <TopBar wide title="Article" subtitle={r?.draft ? 'Rédigé · relisez, corrigez puis publiez' : r ? 'Publié · modifiez puis republiez' : "Fiche pour l'article du site, rédigé par Claude"} onBack={onBack} />
       <main className="content wide">
+        <div className="row" style={{ justifyContent: 'flex-end', gap: 8, marginBottom: 8 }}>
+          <button className="btn-text" onClick={() => folds.setAll(Object.keys(sections))}>Tout déplier</button>
+          <button className="btn-text" onClick={() => folds.setAll([])}>Tout replier</button>
+        </div>
         <div className="split">
-          <section className="col" style={{ gap: 12 }}>
-            {r && actions}
-
-            <h2 className="title-md" style={{ marginTop: r ? 8 : 0 }}>{r ? "L'article" : "L'essentiel"}</h2>
+          <div className="col" style={{ gap: 10 }}>
+            {r && actionsBlock}
             {r
-              ? <p className="body-sm muted" style={{ margin: 0 }}>Titre, catégorie, étiquettes, signature et légendes des photos sont communs à la fiche et à l'article publié.</p>
-              : <p className="body-sm muted" style={{ margin: 0 }}>Pré-remplie avec le montage (générique, légendes, citations). Claude n'utilise que ce qui est écrit ici : soyez précis sur les faits, les noms et les chiffres.</p>}
-            <TextInput label={r ? `Titre *${plumeLabel ? ` · plume : ${plumeLabel}` : ''}` : 'Sujet (titre provisoire) *'} value={b.subject} invalid={showMissing && !b.subject.trim()} onChange={v => set({ subject: v })} />
-            {plumeNotes.map(n => <span key={n} className="body-sm" style={{ color: '#FFD2AE' }}>{n}</span>)}
-            {titleIdeas.length > 0 && (
-              <div className="col" style={{ gap: 6 }}>
-                <span className="body-sm muted">Autres titres proposés par Claude (touchez pour choisir) :</span>
-                {titleIdeas.map(t => (
-                  <button key={t} className="chip" style={{ height: 'auto', minHeight: 36, padding: '8px 12px', textAlign: 'left', whiteSpace: 'normal', lineHeight: 1.3 }} onClick={() => set({ subject: t })}>{t}</button>
-                ))}
-              </div>
-            )}
-            {content && (
-              <>
-                <button className="btn-outline block" onClick={() => setPreview(true)}>Aperçu de l'article (tel que sur le site)</button>
-                <TextArea label="Chapô (en gras en tête d'article, et en description YouTube)" rows={3} value={content.chapo} onChange={v => setContent({ chapo: v })} />
-                <TextArea label="Texte de l'article" rows={16} value={content.corps} onChange={v => setContent({ corps: v })}
-                  helper={<>Ligne vide = nouveau paragraphe · <b>## </b>intertitre · <b>&gt; </b>citation · <b>- </b>liste · <b>**gras**</b> · <b>*italique*</b> · [texte](https://lien)</>} />
-                <TextArea label="Extrait (résumé affiché dans les listes d'articles)" rows={2} value={content.extrait} onChange={v => setContent({ extrait: v })} />
-              </>
-            )}
-            <CategoryField value={b.category} onChange={v => set({ category: v })} published={!!r} />
-            <TextInput label="Signature" value={b.author} onChange={v => set({ author: v })} />
-            <TextInput label="Étiquettes (séparées par des virgules)" value={b.keywords} onChange={v => set({ keywords: v })} />
-            <SiteTags value={b.keywords} onChange={v => set({ keywords: v })} />
-            <GallerySection brief={b} onChange={set} />
-            {content && role === 'owner' && <SocialTexts brief={b} />}
-            <div className="toggle-row">
-              <div className="col grow" style={{ gap: 0 }}>
-                <span className="body-md">Afficher dans « Village en images »</span>
-                <span className="body-sm muted">Titre de l'article et 6 photos au plus, sous le mois de publication, une fois l'article en ligne sur le site.</span>
-              </div>
-              <Switch label="Afficher dans Village en images" checked={b.village !== false} onChange={v => set({ village: v })} />
-            </div>
-            <VideoChoice brief={b} onChange={set} />
-          </section>
-
-          <section className="col" style={{ gap: 12 }}>
-            {(missingNow.length > 0 || olderAnswers.length > 0) && (
-              <div className="card column" style={{ gap: 10, borderColor: 'var(--accent)' }}>
-                <h2 className="title-md">À compléter</h2>
-                <span className="body-sm muted">Informations que Claude n'a pas trouvées dans la fiche. Répondez ici, puis « Relancer la rédaction › Compléter l'article actuel » pour les intégrer.</span>
-                {missingNow.map(q => (
-                  <Field key={q} label={q} id={`q-${q.slice(0, 30).replace(/\W+/g, '-')}`}>
-                    <textarea id={`q-${q.slice(0, 30).replace(/\W+/g, '-')}`} className="textarea" rows={2} placeholder="Votre réponse (laisser vide si inconnue)" value={answerOf(q)} onChange={e => setAnswer(q, e.target.value)} />
-                  </Field>
-                ))}
-                {olderAnswers.length > 0 && (
-                  <>
-                    <span className="field-label">Compléments déjà donnés</span>
-                    {olderAnswers.map(c => (
-                      <Field key={c.question} label={c.question} id={`q-${c.question.slice(0, 30).replace(/\W+/g, '-')}`}>
-                        <textarea id={`q-${c.question.slice(0, 30).replace(/\W+/g, '-')}`} className="textarea" rows={2} value={c.answer} onChange={e => setAnswer(c.question, e.target.value)} />
-                      </Field>
-                    ))}
-                  </>
-                )}
-              </div>
-            )}
-            <h2 className="title-md">{r ? 'Informations pour Claude' : 'Les faits'}</h2>
-            {r && <p className="body-sm muted" style={{ margin: 0 }}>Utilisées quand Claude rédige. Après une modification, « Relancer la rédaction » complète l'article actuel ou le réécrit, au choix.</p>}
-            <TextInput label="Angle : le message principal de l'article" value={b.angle} onChange={v => set({ angle: v })} />
-            <TextArea label="Faits essentiels * (qui, quoi, quand, où, pourquoi, comment)" rows={6} value={b.facts} invalid={showMissing && !b.facts.trim()} onChange={v => set({ facts: v })}
-              helper="Une information par ligne suffit, inutile de rédiger." />
-            <div className="grid-2" style={{ gap: 8 }}>
-              <TextInput label="Date" value={b.date} onChange={v => set({ date: v })} />
-              <TextInput label="Lieu" value={b.place} onChange={v => set({ place: v })} />
-            </div>
-
-            <h3 className="title-sm" style={{ marginTop: 8 }}>Personnes</h3>
-            {b.people.map(x => <PersonCard key={x.id} person={x} onChange={u => set({ people: b.people.map(p => (p.id === u.id ? u : p)) })} onDelete={() => set({ people: b.people.filter(p => p.id !== x.id) })} />)}
-            <button className="btn-outline block" style={{ height: 44 }} onClick={() => set({ people: [...b.people, { id: nextId(), name: '', role: '', says: '' }] })}><IcAdd size={18} /> Ajouter une personne</button>
-
-            <h3 className="title-sm" style={{ marginTop: 8 }}>Citations exactes</h3>
-            {b.quotes.length === 0 && <p className="body-sm muted" style={{ margin: 0 }}>Les cartons « citation » du montage apparaissent ici automatiquement.</p>}
-            {b.quotes.map(x => <QuoteCard key={x.id} quote={x} onChange={u => set({ quotes: b.quotes.map(q => (q.id === u.id ? u : q)) })} onDelete={() => set({ quotes: b.quotes.filter(q => q.id !== x.id) })} />)}
-            <button className="btn-outline block" style={{ height: 44 }} onClick={() => set({ quotes: [...b.quotes, { id: nextId(), text: '', author: '' }] })}><IcAdd size={18} /> Ajouter une citation</button>
-
-            <TextArea label="Contexte, historique, chiffres" rows={4} value={b.context} onChange={v => set({ context: v })} />
-            <TextArea label="Sources et liens (un par ligne)" rows={3} value={b.sources} onChange={v => set({ sources: v })} />
-
-            <h3 className="title-sm" style={{ marginTop: 8 }}>Consignes de rédaction</h3>
-            <Field label="Format de l'article" id="art-format">
-              <select id="art-format" className="select" value={b.format} onChange={e => set({ format: e.target.value as ArticleBrief['format'] })}>
-                {ARTICLE_FORMATS.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
-              </select>
-            </Field>
-            <div className="chips" role="radiogroup" aria-label="Longueur">
-              {ARTICLE_LENGTHS.map(l => <button key={l.id} role="radio" aria-checked={b.length === l.id} className={`chip${b.length === l.id ? ' sel' : ''}`} onClick={() => set({ length: l.id })}>{l.label}</button>)}
-            </div>
-            <span className="field-label">Plume (style d'écriture virtuel, généré avec l'IA)</span>
-            <div className="chips" role="radiogroup" aria-label="Plume">
-              {WRITER_PROFILES.map(w => (
-                <button key={w.id} role="radio" aria-checked={(b.writer ?? 'auto') === w.id} title={w.description}
-                  className={`chip${(b.writer ?? 'auto') === w.id ? ' sel' : ''}`} onClick={() => set({ writer: w.id })}>{w.label}</button>
-              ))}
-            </div>
-            <span className="body-sm muted">
-              {writerInfo(b.writer)?.description ?? `Ancien profil « ${b.writer} » : traduit automatiquement en plume lors de la rédaction.`}.
-              {' '}Signature : « Par [plume], plume IA de PBP Médias. » ; l'article est attribué au compte WordPress de la plume.
-            </span>
-            <TextArea label="Consignes pour Claude (facultatif)" rows={3} value={b.instructions} onChange={v => set({ instructions: v })}
-              helper="Ex. : ton chaleureux, mettre en avant l'association, finir par les horaires d'ouverture." />
-
-            {!r && actions}
-            {r && <h3 className="title-sm" style={{ marginTop: 8 }}>{r.draft ? "État de l'article" : 'Dernière publication'}</h3>}
-            {r && <PublishedStatus brief={b} />}
-          </section>
+              ? <>{sections.completer}{sections.texte}{sections.classement}{sections.medias}{sections.reseaux}</>
+              : <>{sections.essentiel}{sections.medias}</>}
+          </div>
+          <div className="col" style={{ gap: 10 }}>
+            {sections.faits}{sections.personnes}{sections.redaction}
+            {!r && actionsBlock}
+            {sections.etat}
+          </div>
         </div>
       </main>
       {preview && b.redaction?.content && <ArticlePreview brief={b} onClose={() => setPreview(false)} />}
@@ -280,7 +338,7 @@ function GallerySection({ brief, onChange }: { brief: ArticleBrief; onChange: (p
   }
   return (
     <>
-      <h2 className="title-md" style={{ marginTop: 8 }}>Galerie photo</h2>
+      <h3 className="title-sm" style={{ marginTop: 4 }}>Galerie photo</h3>
       <p className="body-sm muted" style={{ margin: 0 }}>
         Publiée en fin d'article ; la première photo devient l'image à la une. Les légendes sont rédigées par Claude d'après les photos. {gallery.length}/{MAX_GALLERY}.
       </p>
