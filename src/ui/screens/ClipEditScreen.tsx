@@ -319,6 +319,44 @@ function CaptionsEditor({ captions, clipDurationMs, onChange, onFocus }: { capti
   )
 }
 
+/**
+ * Réglage d'un temps de légende : curseur par pas de 0,5 s (moins sensible au doigt) et boutons − / + au dixième
+ * de seconde (appui long = répétition) pour l'ajustement fin.
+ */
+function TimeAdjust({ label, text, value, min, max, onChange }: { label: string; text: string; value: number; min: number; max: number; onChange: (v: number) => void }) {
+  const latest = useRef({ value, onChange })
+  latest.current = { value, onChange }
+  const timer = useRef<number | null>(null)
+  const stop = () => { if (timer.current !== null) { clearTimeout(timer.current); timer.current = null } }
+  useEffect(() => stop, [])
+  const clamp = (v: number) => Math.round(Math.min(max, Math.max(min, v)) * 10) / 10
+  const nudge = (d: number) => { const { value: v, onChange: f } = latest.current; const n = clamp(v + d); if (n !== v) f(n) }
+  const press = (d: number) => {
+    stop(); nudge(d)
+    const repeat = () => { nudge(d); timer.current = window.setTimeout(repeat, 110) }
+    timer.current = window.setTimeout(repeat, 450)
+  }
+  const disabled = max - min < 0.05
+  const btn = (d: number, sign: string, aria: string) => (
+    <button type="button" className="icon-btn time-step" aria-label={aria} disabled={disabled || (d < 0 ? value <= min : value >= max)}
+      onPointerDown={e => { e.preventDefault(); press(d) }} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
+      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); nudge(d) } }}
+      onContextMenu={e => e.preventDefault()}>{sign}</button>
+  )
+  return (
+    <div className="col" style={{ gap: 4 }}>
+      <span>{text}</span>
+      <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+        {btn(-0.1, '−', `${label} : moins 0,1 seconde`)}
+        <div className="grow" style={{ minWidth: 0 }}>
+          <Slider label={label} value={value} min={min} max={Math.max(max, min + 0.1)} step={0.5} onChange={v => onChange(clamp(v))} />
+        </div>
+        {btn(0.1, '+', `${label} : plus 0,1 seconde`)}
+      </div>
+    </div>
+  )
+}
+
 function CaptionCard({ caption, clipDurationMs, onUpdate, onDelete }: { caption: Caption; clipDurationMs: number; onUpdate: (c: Caption) => void; onDelete: () => void }) {
   const maxStartS = Math.max(0, (clipDurationMs - 500) / 1000)
   const startS = Math.min(maxStartS, Math.max(0, caption.startMs / 1000))
@@ -329,15 +367,12 @@ function CaptionCard({ caption, clipDurationMs, onUpdate, onDelete }: { caption:
     <div className="card outlined column" style={{ padding: 12, gap: 8, borderRadius: 14 }}>
       <Field label="Nom" id={`cn-${caption.id}`}><input id={`cn-${caption.id}`} className="input" value={caption.name} onChange={e => onUpdate({ ...caption, name: e.target.value })} /></Field>
       <Field label="Fonction" id={`cr-${caption.id}`}><input id={`cr-${caption.id}`} className="input" value={caption.role} onChange={e => onUpdate({ ...caption, role: e.target.value })} /></Field>
-      <span>Apparition à {fmt(startS)} s</span>
-      {maxStartS > 0 && (
-        <Slider label="Apparition" value={startS} min={0} max={maxStartS} step={0.1} onChange={v => {
-          const ns = Math.round(v * 1000)
-          onUpdate({ ...caption, startMs: ns, durationMs: Math.max(500, Math.min(caption.durationMs, clipDurationMs - ns)) })
-        }} />
-      )}
-      <span>Durée d'affichage : {fmt(durS)} s</span>
-      {maxDurS > 0.6 && <Slider label="Durée d'affichage de la légende" value={durS} min={0.5} max={maxDurS} step={0.1} onChange={v => onUpdate({ ...caption, durationMs: Math.round(v * 1000) })} />}
+      <TimeAdjust label="Apparition" text={`Apparition à ${fmt(startS)} s`} value={startS} min={0} max={maxStartS} onChange={v => {
+        const ns = Math.round(v * 1000)
+        onUpdate({ ...caption, startMs: ns, durationMs: Math.max(500, Math.min(caption.durationMs, clipDurationMs - ns)) })
+      }} />
+      <TimeAdjust label="Durée d'affichage de la légende" text={`Durée d'affichage : ${fmt(durS)} s`} value={durS} min={0.5} max={Math.max(0.5, maxDurS)}
+        onChange={v => onUpdate({ ...caption, durationMs: Math.round(v * 1000) })} />
       <button className="btn-text" style={{ alignSelf: 'flex-start' }} onClick={onDelete}><IcDelete size={20} /> Supprimer la légende</button>
     </div>
   )

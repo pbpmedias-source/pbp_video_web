@@ -145,6 +145,9 @@ img { max-width: 100%; display: block; }
 .icon-btn:disabled { opacity: .35; }
 .icon-btn.sm { width: 36px; height: 36px; }
 .icon-btn.muted { color: var(--muted); }
+/* Boutons − / + des temps de légende : bien visibles, pas de sélection ni de menu à l'appui long. */
+.time-step { background: var(--track); font-size: 22px; font-weight: 600; line-height: 1; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.time-step:hover:not(:disabled) { background: #313846; }
 .fab {
   position: fixed; right: max(16px, calc((100vw - 760px) / 2 + 16px)); bottom: calc(20px + var(--safe-bottom)); z-index: 15;
   display: inline-flex; align-items: center; gap: 10px; height: 56px; padding: 0 20px 0 16px;
