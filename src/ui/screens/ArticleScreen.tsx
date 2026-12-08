@@ -13,7 +13,16 @@ import { cachedTaxonomy, categoryTree, fetchTaxonomy, getRedactionConfig } from 
 import { ArticleActions, PublishedStatus } from './ArticleActions'
 import { ArticlePreview } from '../components/articlePreview'
 import { SocialTexts } from '../components/socialTexts'
-import { FoldSection, useFoldState } from '../components/foldSection'
+import { FoldSection, useFoldState, type FoldFamily } from '../components/foldSection'
+
+/** Famille (couleur) de chaque section repliable. */
+const SECTION_FAMILY: Record<string, FoldFamily> = {
+  completer: 'contenu', texte: 'contenu',
+  essentiel: 'classement', classement: 'classement',
+  medias: 'medias', reseaux: 'medias',
+  faits: 'claude', personnes: 'claude', redaction: 'claude',
+  etat: 'suivi',
+}
 import { isCarton, isVideo, nextId } from '../../model/model'
 import { store, useApp } from '../../store/app'
 import { importGalleryFiles, missingPublishedPhotos, recoverPublishedPhotos } from '../../article/send'
@@ -74,7 +83,7 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
   const writerLabel = !b.writer || b.writer === 'auto' ? 'plume automatique' : `plume ${b.writer}`
   const firstLine = (t: string) => t.split('\n').map(x => x.trim()).find(Boolean) ?? ''
   const sec = (id: string, title: string, summary: ReactNode, children: ReactNode, accent?: boolean) => (
-    <FoldSection key={id} id={id} title={title} summary={summary} accent={accent} open={folds.isOpen(id)} onToggle={() => folds.toggle(id)}>{children}</FoldSection>
+    <FoldSection key={id} id={id} family={SECTION_FAMILY[id]} title={title} summary={summary} accent={accent} open={folds.isOpen(id)} onToggle={() => folds.toggle(id)}>{children}</FoldSection>
   )
   const invalid = () => { setShowMissing(true); folds.reveal(['essentiel', 'texte', 'faits']) }
   const actionsBlock = <ArticleActions brief={b} onInvalid={invalid} />

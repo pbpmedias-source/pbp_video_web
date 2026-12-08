@@ -63,7 +63,8 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   (brief.ts), anciennes valeurs non migrées, plume affichée à côté du titre, messages « Plume remplacée » hors « À compléter ».
 - Écran Article en sections repliables (`ui/components/foldSection.tsx` : `FoldSection` = titre + résumé d'une ligne fermé,
   `useFoldState(mode, défauts)` mémorise les sections ouvertes par mode « fiche »/« article » dans localStorage) ; « Tout déplier/replier » ;
-  champ obligatoire vide ⇒ sa section s'ouvre. Groupes : À compléter, Texte, L'essentiel/Classement, Photos et vidéo, Réseaux, Faits,
+  champ obligatoire vide ⇒ sa section s'ouvre. Couleur par famille (`FOLD_FAMILIES`, `SECTION_FAMILY` : Contenu bleu, Classement violet,
+  Médias orange, Pour Claude vert, Suivi rouge ; bande à gauche + étiquette). Groupes : À compléter, Texte, L'essentiel/Classement, Photos et vidéo, Réseaux, Faits,
   Personnes et citations, Consignes de rédaction, État.
 - Écran Article, aides : titres proposés (`article.variantes_titre`, puces sous le Titre) ; « À compléter » = `redaction.missing`
   avec réponses dans `brief.complements` (fiche JSON `informations_complementaires`, compris dans `ficheSig`) ; historique

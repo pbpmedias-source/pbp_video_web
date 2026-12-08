@@ -4,8 +4,19 @@ import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { IcDown } from '../icons'
 
-export function FoldSection({ id, title, summary, open, onToggle, accent, children }: {
+/** Grandes familles de fonctions, chacune avec sa couleur (bande à gauche, étiquette au-dessus du titre). */
+export const FOLD_FAMILIES = {
+  contenu: { label: 'Contenu', color: '#6F9BFF' },
+  classement: { label: 'Classement', color: '#C39BFF' },
+  medias: { label: 'Médias', color: '#F2B36D' },
+  claude: { label: 'Pour Claude', color: '#7FD1B9' },
+  suivi: { label: 'Suivi', color: '#FF8A80' },
+} as const
+export type FoldFamily = keyof typeof FOLD_FAMILIES
+
+export function FoldSection({ id, title, summary, open, onToggle, accent, family, children }: {
   id: string
+  family?: FoldFamily
   title: string
   /** Résumé affiché sous le titre quand la section est fermée (ex. « 4 photos · vidéo YouTube »). */
   summary?: ReactNode
@@ -16,9 +27,11 @@ export function FoldSection({ id, title, summary, open, onToggle, accent, childr
   children: ReactNode
 }) {
   return (
-    <section className={`fold${open ? ' open' : ''}${accent ? ' accent' : ''}`}>
+    <section className={`fold${open ? ' open' : ''}${accent ? ' accent' : ''}${family ? ' fam' : ''}`}
+      style={family ? { ['--fam' as string]: FOLD_FAMILIES[family].color } : undefined}>
       <button className="fold-head" aria-expanded={open} aria-controls={`fold-${id}`} onClick={onToggle}>
         <span className="col grow" style={{ gap: 2, minWidth: 0 }}>
+          {family && <span className="fold-family">{FOLD_FAMILIES[family].label}</span>}
           <span className="title-md">{title}</span>
           {!open && summary && <span className="body-sm muted fold-summary">{summary}</span>}
         </span>
