@@ -7,10 +7,10 @@ import { useEffect, useRef, useState } from 'react'
 import type { ArticleBrief, BriefPerson, BriefQuote, GalleryPhoto } from '../../article/brief'
 import { WRITER_PROFILES, writerInfo, ARTICLE_FORMATS, ARTICLE_LENGTHS, MAX_GALLERY, prefillBrief, refreshBrief } from '../../article/brief'
 import { migrateBrief } from '../../article/pipeline'
-import { refreshWpStatus } from '../../article/wpStatus'
+import { refreshWpStatus, wpStatusLabel } from '../../article/wpStatus'
 import type { WpTaxonomy } from '../../automation/redaction'
 import { cachedTaxonomy, categoryTree, fetchTaxonomy, getRedactionConfig } from '../../automation/redaction'
-import { ArticleActions, PublishedStatus } from './ArticleActions'
+import { ArticleActions, PublishedStatus, pendingChanges } from './ArticleActions'
 import { ArticlePreview } from '../components/articlePreview'
 import { SocialTexts } from '../components/socialTexts'
 import { QuoteSuggestions } from '../components/quoteSuggestions'
@@ -22,7 +22,7 @@ const SECTION_FAMILY: Record<string, FoldFamily> = {
   essentiel: 'contenu', classement: 'classement',
   medias: 'medias', reseaux: 'medias',
   faits: 'claude', personnes: 'claude', redaction: 'claude',
-  etat: 'suivi',
+  situation: 'suivi', etat: 'suivi',
 }
 import { isCarton, isVideo, nextId } from '../../model/model'
 import { store, useApp } from '../../store/app'
@@ -51,7 +51,24 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
   const role = useApp(s => s.role)
   // Sections ouvertes par défaut : la fiche (avant rédaction) ou le texte de l'article (après).
   const published = !!project.article?.redaction
-  const folds = useFoldState(published ? 'article' : 'fiche', published ? ['completer', 'texte'] : ['essentiel', 'faits'])
+  const folds = useFoldState(published ? 'article' : 'fiche', published ? ['situation', 'completer', 'texte'] : ['essentiel', 'faits'])
+  // Situation de l'article (rédigé ou publié) : état, modifications en attente et boutons Publier / Republier / Relancer.
+  const ch = b ? pendingChanges(b) : null
+  const sr = b?.redaction
+  const toPublish = !!ch && !sr?.draft && (ch.content || ch.media)
+  const needsAction = !!sr && (!!sr.draft || toPublish || !!ch?.fiche)
+  const situationSummary = !sr ? '' : [
+    sr.draft ? 'Rédigé, pas encore publié' : sr.wp ? `Sur le site : ${wpStatusLabel(sr.wp)}` : 'Envoyé dans WordPress',
+    toPublish && 'modifications à republier',
+    ch?.fiche && 'fiche modifiée depuis la rédaction',
+  ].filter(Boolean).join(' · ')
+  // Une action attend (publier, republier, relancer) : la section s'ouvre à l'arrivée sur l'écran.
+  const situationShown = useRef(false)
+  useEffect(() => {
+    if (situationShown.current || !needsAction) return
+    situationShown.current = true
+    if (!folds.isOpen('situation')) folds.reveal(['situation'])
+  }, [needsAction]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!b) return null
   const set = (patch: Partial<ArticleBrief>) => store.setArticle({ ...b, ...patch })
   const r = b.redaction
@@ -249,12 +266,13 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
       <TopBar wide title="Article" subtitle={r?.draft ? 'Rédigé · relisez, corrigez puis publiez' : r ? 'Publié · modifiez puis republiez' : "Fiche pour l'article du site, rédigé par Claude"} onBack={onBack} />
       <main className="content wide">
         <div className="row" style={{ justifyContent: 'flex-end', gap: 8, marginBottom: 8 }}>
-          <button className="btn-text" onClick={() => folds.setAll(Object.keys(sections))}>Tout déplier</button>
+          <button className="btn-text" onClick={() => folds.setAll([...Object.keys(sections), 'situation'])}>Tout déplier</button>
           <button className="btn-text" onClick={() => folds.setAll([])}>Tout replier</button>
         </div>
         <div className="split">
           <div className="col" style={{ gap: 10 }}>
-            {r && actionsBlock}
+            {r && <FoldSection key="situation" id="situation" family="suivi" title="Situation de l'article" summary={situationSummary}
+              accent={needsAction} open={folds.isOpen('situation')} onToggle={() => folds.toggle('situation')}>{actionsBlock}</FoldSection>}
             {r ? <>{sections.completer}{sections.texte}</> : sections.essentiel}
             {sections.faits}{sections.personnes}{sections.redaction}
           </div>

@@ -84,7 +84,8 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
 - Écran Article en sections repliables (`ui/components/foldSection.tsx` : `FoldSection` = titre + résumé d'une ligne fermé,
   `useFoldState(mode, défauts)` mémorise les sections ouvertes par mode « fiche »/« article » dans localStorage) ; « Tout déplier/replier » ;
   champ obligatoire vide ⇒ sa section s'ouvre. Couleur par famille (`FOLD_FAMILIES`, `SECTION_FAMILY` : Contenu bleu, Classement violet,
-  Médias orange, Pour Claude vert, Suivi rouge ; bande à gauche + étiquette). Ordre : À compléter, Texte (ou L'essentiel = sujet, fiche), Faits,
+  Médias orange, Pour Claude vert, Suivi rouge ; bande à gauche + étiquette). Article rédigé/publié : en tête « Situation de l'article » (id `situation`, famille Suivi,
+  état + boutons Publier/Republier/Relancer d'`ArticleActions`, résumé, ouverte d'office si une action attend). Ordre : À compléter, Texte (ou L'essentiel = sujet, fiche), Faits,
   Personnes et citations, Consignes de rédaction, puis Photos et vidéo, Réseaux, Classement (catégorie, étiquettes, signature), État.
 - Mêmes sections repliables ailleurs : écran d'un média (`ClipEditScreen`, `MEDIA_FAMILY` : Légendes, Logo = Habillage ; Type et son ;
   Cadrage, Vitesse = Image) et Gestion de la publication (Article, Vidéo MP4, Vidéo verticale, YouTube = Diffusion).
