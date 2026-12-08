@@ -9,7 +9,7 @@ import { pendingChanges } from './ArticleActions'
 import { SubmitPanel } from '../components/submit'
 import { RushesCard } from '../components/rushes'
 import { BottomSheet, SheetAction, DurationBadge, IconTile, MediaThumbnail, Progress, RenameDialog, TopBar, TypeTag } from '../components/common'
-import { IcAdd, IcDelete, IcDown, IcDrag, IcImage, IcLines, IcMusic, IcTitle, IcTransition, IcUp, IcYouTube } from '../icons'
+import { IcAdd, IcArticle, IcDelete, IcDown, IcDrag, IcImage, IcLines, IcMusic, IcTitle, IcTransition, IcUp, IcVideo, IcYouTube } from '../icons'
 import { useDragReorder } from '../components/dragReorder'
 import { useUploadState } from '../../youtube/upload'
 import { relative } from '../components/common'
@@ -124,9 +124,9 @@ export function HomeScreen(p: { onArticle: () => void; onVideo: () => void; onPu
       <TopBar onBack={p.onBack} backLabel="Retour à mes projets" title={project.name} subtitle="enregistré automatiquement"
         onTitleClick={() => setRenaming(true)} titleLabel="Renommer le projet" />
       <main className="content" style={{ gap: 12, paddingTop: 12 }}>
-        <HubButton icon={<IcLines size={24} />} tint="var(--on-accent)" bg="var(--accent)" title="Gestion de l'article"
+        <HubButton icon={<IcArticle size={24} />} tint="var(--on-accent)" bg="var(--accent)" title="Gestion de l'article"
           detail={a?.subject?.trim() || "Fiche, publication et corrections de l'article"} status={articleStatus} onClick={p.onArticle} highlight />
-        <HubButton icon={<IcTitle size={24} />} tint="var(--link)" bg="var(--title-bg)" title="Gestion de la vidéo"
+        <HubButton icon={<IcVideo size={24} />} tint="var(--link)" bg="var(--title-bg)" title="Gestion de la vidéo"
           detail={`${formatShort(totalMs)} · ${project.clips.length} élément(s) · ${musicLabel(project.music)}`} status="Génériques, séquences, cartons, musique, transitions" onClick={p.onVideo} />
         {role === 'reporter' ? <SubmitPanel /> : (
           <HubButton icon={<IcYouTube size={24} />} tint="#FF8A80" bg="#3A1A1A" title="Gestion de la publication"

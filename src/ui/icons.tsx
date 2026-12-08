@@ -17,6 +17,10 @@ function Svg({ size = 24, style, title, children }: P & { children: React.ReactN
 // ---- Icônes de la maquette (au trait) ----
 export const IcMusic = (p: P) => <Svg {...p}><g {...stroke}><path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></g></Svg>
 export const IcTitle = (p: P) => <Svg {...p}><g {...stroke}><path d="M4 7V5h16v2M12 5v14M9 19h6" /></g></Svg>
+/** Journal (espace Article). */
+export const IcArticle = (p: P) => <Svg {...p}><g {...stroke}><path d="M4 5h13v13a2 2 0 0 0 2 2H6a2 2 0 0 1-2-2z" /><path d="M17 9h3v9a2 2 0 0 1-2 2" /><path d="M7 9h7M7 13h7M7 16h4" /></g></Svg>
+/** Caméra (espace Vidéo). */
+export const IcVideo = (p: P) => <Svg {...p}><g {...stroke}><rect x="3" y="6" width="13" height="12" rx="2" /><path d="M16 10.5 21 7.5v9l-5-3z" /></g></Svg>
 export const IcLines = (p: P) => <Svg {...p}><g {...stroke}><path d="M5 7h14M5 12h14M5 17h9" /></g></Svg>
 export const IcScissors = (p: P) => <Svg {...p}><g {...stroke}><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12" /></g></Svg>
 export const IcPause = (p: P) => <Svg {...p}><path fill="currentColor" d="M7 5h4v14H7zM13 5h4v14h-4z" /></Svg>
