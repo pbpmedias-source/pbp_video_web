@@ -89,7 +89,10 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   Personnes et citations, Consignes de rédaction, puis Photos et vidéo, Réseaux, Classement (catégorie, étiquettes, signature), État.
 - Mêmes sections repliables ailleurs : écran d'un média (`ClipEditScreen`, `MEDIA_FAMILY` : Légendes, Logo = Habillage ; Type et son ;
   Cadrage, Vitesse = Image) et Gestion de la publication (« Situation de l'article » = Suivi, `articleSituation` partagé avec l'écran Article, ouverte d'office
-  si une action attend ; Vidéo MP4, Vidéo verticale ; YouTube = Diffusion). Gestion de la vidéo : « Rushes et séquences » (famille Rushes,
+  si une action attend ; Vidéo MP4, Vidéo verticale ; YouTube = Diffusion). Encadrés de suivi (« Situation de l'article », « État ») : rouge « Suivi · à traiter »
+  si des modifications attendent, vert « Suivi · OK » si la version publiée est à jour (`articleSituation().state`, `followUpFamily`) ;
+  « Vu, non retenu » = `redaction.ack` {key: `followUpKey` (empreintes fiche/contenu/médias/vidéo), at} → vert tant que rien d'autre ne change ;
+  « Relancer le diagnostic de suivi » efface `ack` et relit le statut WordPress (`FollowUpControls`). Gestion de la vidéo : « Rushes et séquences » (famille Rushes,
   liste des médias + cartons + archive Drive `RushesCard`, rouverte à chaque ajout de média).
   Légendes d'une vidéo : « Apparaît ici » / « Disparaît ici » d'après la position de lecture (`positionRef` de VideoTrimEditor →
   `SegmentOps.editedTimeAt`), nouvelle légende placée à la position de lecture ; `TimeAdjust` = curseur 0,5 s + boutons ±0,1 s.

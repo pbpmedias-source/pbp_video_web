@@ -5,7 +5,7 @@ import { cardStyleLabel, clipFraming, clipSourceVolume, clipSpeed, editedDuratio
 import { store, useApp } from '../../store/app'
 import { planTimeline } from '../../render/timeline'
 import { briefStatus } from '../../article/brief'
-import { pendingChanges } from './ArticleActions'
+import { articleSituation, pendingChanges } from './ArticleActions'
 import { SubmitPanel } from '../components/submit'
 import { RushesCard } from '../components/rushes'
 import { FoldSection, useFoldState } from '../components/foldSection'
@@ -134,7 +134,7 @@ export function HomeScreen(p: { onArticle: () => void; onVideo: () => void; onPu
   const [renaming, setRenaming] = useState(false)
   const totalMs = useMemo(() => planTimeline(project).totalMs, [project])
   const a = project.article
-  const ch = a ? pendingChanges(a) : null
+  const ch = a && articleSituation(a).state === 'pending' ? pendingChanges(a) : null
   const articleStatus = a?.redaction?.wp && !a.redaction.draft ? `${a.redaction.wp.status === 'publish' ? 'En ligne sur le site' : a.redaction.wp.status === 'future' ? 'Programmé sur le site' : 'Brouillon WordPress à valider'}${ch && (ch.content || ch.media || ch.fiche) ? ' · modifications à republier' : ''}`
     : a?.redaction?.draft ? 'Rédigé · à relire puis publier' : a?.redaction ? `Publié${a.redaction.wpEditUrl ? ' dans WordPress' : ''}${ch && (ch.content || ch.media || ch.fiche) ? ' · modifications à republier' : ''}`
     : briefStatus(a) === 'vide' ? 'Fiche à préparer' : (a?.facts.trim() ? 'Fiche prête' : 'Fiche à compléter')

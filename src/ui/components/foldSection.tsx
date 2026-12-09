@@ -10,7 +10,8 @@ export const FOLD_FAMILIES = {
   classement: { label: 'Classement', color: '#C39BFF' },
   medias: { label: 'Médias', color: '#F2B36D' },
   claude: { label: 'Pour Claude', color: '#7FD1B9' },
-  suivi: { label: 'Suivi', color: '#FF8A80' },
+  suivi: { label: 'Suivi · à traiter', color: '#FF8A80' },
+  suiviOk: { label: 'Suivi · OK', color: '#7BD88F' },
   // Écran d'un média
   habillage: { label: 'Habillage', color: '#6F9BFF' },
   son: { label: 'Son', color: '#7FD1B9' },

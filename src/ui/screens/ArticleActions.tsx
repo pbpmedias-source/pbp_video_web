@@ -13,10 +13,10 @@ import { getRedactionConfig } from '../../automation/redaction'
 import type { PipelineProgress, PipelineStep } from '../../article/pipeline'
 import { PublishChecklist } from '../components/checklist'
 import { mediaPending, needsYouTube, NeedsAuth, restoreVersion, runDraft, runPipeline, runPublishDraft, runRepublish, videoIncluded, videoOutdated } from '../../article/pipeline'
-import { briefSignature, contentSignature, ficheSignature, textSignature } from '../../article/signatures'
+import { briefSignature, contentSignature, ficheSignature, hash, mediaSignature, textSignature } from '../../article/signatures'
 import { BottomSheet, SheetAction } from '../components/common'
 import { IcCheck, IcCopy, IcEdit, IcLines } from '../icons'
-import { wpStatusLabel } from '../../article/wpStatus'
+import { refreshWpStatus, wpStatusLabel } from '../../article/wpStatus'
 import { SubmitPanel } from '../components/submit'
 import { awakeHint, useKeepAwake } from '../components/keepAwake'
 
@@ -26,20 +26,65 @@ type Mode = 'publish' | 'republish' | 'draft' | 'publishDraft'
 const missingCount = (list: string[]) => list.filter(m => !/^(Plume remplacée|Compte WordPress de la plume)/i.test(m)).length
 const when = (t: number) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 
-/** Situation d'un article rédigé ou publié : résumé d'une ligne et action en attente (publier, republier, relancer). */
-export function articleSituation(b: ArticleBrief | null | undefined): { summary: string; needsAction: boolean } {
+/** Empreinte de ce qui reste à publier (fiche, contenu, médias, vidéo) : une validation à la main ne vaut que pour cet état-là. */
+export function followUpKey(b: ArticleBrief): string {
+  return hash(JSON.stringify([ficheSignature(b), contentSignature(b), mediaSignature(b, videoIncluded()), needsYouTube(), videoOutdated()]))
+}
+
+/**
+ * Situation d'un article rédigé ou publié : résumé d'une ligne et état du suivi.
+ * pending = une action attend (publier, republier, relancer) → encadré rouge ; ok = version publiée à jour ;
+ * ack = modifications vues mais non retenues (validées à la main) → encadré vert.
+ */
+export function articleSituation(b: ArticleBrief | null | undefined): { summary: string; needsAction: boolean; state: 'none' | 'pending' | 'ok' | 'ack' } {
   const r = b?.redaction
-  if (!b || !r) return { summary: '', needsAction: false }
+  if (!b || !r) return { summary: '', needsAction: false, state: 'none' }
   const ch = pendingChanges(b)
   const toPublish = !r.draft && (ch.content || ch.media)
+  const changed = !!r.draft || toPublish || ch.fiche
+  const acked = changed && !r.draft && !!r.ack && r.ack.key === followUpKey(b)
+  const where = r.draft ? 'Rédigé, pas encore publié' : r.wp ? `Sur le site : ${wpStatusLabel(r.wp)}` : 'Envoyé dans WordPress'
   return {
-    summary: [
-      r.draft ? 'Rédigé, pas encore publié' : r.wp ? `Sur le site : ${wpStatusLabel(r.wp)}` : 'Envoyé dans WordPress',
-      toPublish && 'modifications à republier',
-      ch.fiche && 'fiche modifiée depuis la rédaction',
-    ].filter(Boolean).join(' · '),
-    needsAction: !!r.draft || toPublish || ch.fiche,
+    summary: acked
+      ? `${where} · OK · modifications vues, non retenues (${when(r.ack!.at)})`
+      : [where, toPublish && 'modifications à republier', ch.fiche && 'fiche modifiée depuis la rédaction', !changed && 'OK, à jour'].filter(Boolean).join(' · '),
+    needsAction: changed && !acked,
+    state: acked ? 'ack' : changed ? 'pending' : 'ok',
   }
+}
+
+/** Famille de couleur des encadrés de suivi : rouge s'il reste des modifications à prendre en compte, vert sinon. */
+export const followUpFamily = (state: ReturnType<typeof articleSituation>['state']) => (state === 'pending' ? 'suivi' : 'suiviOk') as 'suivi' | 'suiviOk'
+
+/**
+ * Validation à la main du suivi : « Vu, non retenu » quand des modifications attendent, puis « Relancer le diagnostic »
+ * (efface la validation et relit le statut de l'article sur le site).
+ */
+export function FollowUpControls({ brief: b }: { brief: ArticleBrief }) {
+  const [checking, setChecking] = useState(false)
+  const r = b.redaction
+  const sit = articleSituation(b)
+  if (!r || r.draft) return null
+  if (sit.state === 'pending') return (
+    <button className="btn-text" style={{ alignSelf: 'flex-start', paddingLeft: 0 }}
+      onClick={() => { store.setArticle({ ...b, redaction: { ...r, ack: { key: followUpKey(b), at: Date.now() } } }); store.toast('Suivi validé : modifications vues, non retenues.') }}>
+      <IcCheck size={18} /> Vu, non retenu : valider le suivi tel quel
+    </button>
+  )
+  return (
+    <div className="col" style={{ gap: 6 }}>
+      {sit.state === 'ack' && <div className="notice ok">Suivi validé à la main le {when(r.ack!.at)} : modifications vues, non retenues dans la version publiée.</div>}
+      <button className="btn-text" style={{ alignSelf: 'flex-start', paddingLeft: 0 }} disabled={checking} onClick={async () => {
+        setChecking(true)
+        const cur = store.get().project.article
+        if (cur?.redaction?.ack) store.setArticle({ ...cur, redaction: { ...cur.redaction, ack: null } })
+        try { await refreshWpStatus() } catch { /* statut du site non relu : le diagnostic local suffit */ }
+        const now = articleSituation(store.get().project.article)
+        store.toast(now.state === 'pending' ? `Diagnostic : ${now.summary}.` : 'Diagnostic : la version publiée est à jour.')
+        setChecking(false)
+      }}>{checking ? 'Diagnostic en cours…' : 'Relancer le diagnostic de suivi'}</button>
+    </div>
+  )
 }
 
 /** Ce qui a changé depuis la dernière publication. */
@@ -168,6 +213,7 @@ function OwnerArticleActions({ brief: b, onInvalid, onReveal }: { brief: Article
   }
 
   const changes = [ch.content && 'texte ou champs communs', ch.media && 'photos ou vidéo'].filter(Boolean) as string[]
+  const acked = articleSituation(b).state === 'ack'
   return (
     <div className="card column" style={{ gap: 10 }}>
       {config === null && (
@@ -221,7 +267,7 @@ function OwnerArticleActions({ brief: b, onInvalid, onReveal }: { brief: Article
         </>
       ) : (
         <>
-          {(changes.length > 0 || ch.fiche) && (
+          {(changes.length > 0 || ch.fiche) && articleSituation(b).state === 'pending' && (
             <div className="notice info" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <b>Modifications non publiées</b>
               {changes.length > 0 && <span>{changes.join(' et ')[0].toUpperCase() + changes.join(' et ').slice(1)} : « Republier » les met en ligne sans réécrire l'article.</span>}
@@ -229,15 +275,15 @@ function OwnerArticleActions({ brief: b, onInvalid, onReveal }: { brief: Article
               {videoOutdated() && <span>Le montage a changé : la vidéo sera réexportée et envoyée sur YouTube (nouveau lien), l'ancienne passera en privée.</span>}
             </div>
           )}
-          {ch.editable && changes.length > 0 && onReveal && <PublishChecklist brief={b} onReveal={onReveal} />}
+          {ch.editable && changes.length > 0 && !acked && onReveal && <PublishChecklist brief={b} onReveal={onReveal} />}
           {ch.editable ? (
-            <button className={changes.length ? 'btn lg block' : 'btn-outline block'} disabled={busy || !config || !changes.length} onClick={() => void run('republish')}>
+            <button className={changes.length && !acked ? 'btn lg block' : 'btn-outline block'} disabled={busy || !config || !changes.length} onClick={() => void run('republish')}>
               {progress && mode === 'republish' ? 'Republication en cours…' : 'Republier mes modifications'}
             </button>
           ) : (
             <span className="body-sm muted">Article publié avec une version précédente de l'appli : relancez une fois la rédaction pour pouvoir ensuite modifier son texte ici.</span>
           )}
-          <button className={ch.fiche && !changes.length ? 'btn lg block' : 'btn-outline block'} disabled={busy || !config}
+          <button className={ch.fiche && !changes.length && !acked ? 'btn lg block' : 'btn-outline block'} disabled={busy || !config}
             onClick={() => (ch.editable ? setChoosing(true) : void run('publish', undefined, false))}>
             {progress && mode === 'publish' ? (complete ? 'Claude complète l\'article…' : 'Rédaction en cours…') : 'Relancer la rédaction par Claude'}
           </button>
@@ -246,6 +292,7 @@ function OwnerArticleActions({ brief: b, onInvalid, onReveal }: { brief: Article
               Revenir à une version précédente ({b.history!.length})
             </button>
           )}
+          <FollowUpControls brief={b} />
           <span className="body-sm muted">L'article WordPress est mis à jour sans changer son statut (un brouillon reste un brouillon, un article en ligne est corrigé en ligne). Les retouches faites directement dans WordPress seront remplacées.</span>
         </>
       )}

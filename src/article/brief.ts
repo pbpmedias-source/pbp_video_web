@@ -141,6 +141,8 @@ export interface ArticleBrief {
     draft?: boolean
     /** Date de la dernière republication après modification à la main. */
     manualAt?: number
+    /** Modifications vues mais non retenues (validation à la main) : empreinte de l'état vu (`followUpKey`) et date. */
+    ack?: { key: string; at: number } | null
     /** État gardé par le programme de rédaction (article WordPress, photos déjà envoyées…), remis dans la fiche à chaque envoi. */
     state?: Record<string, unknown> | null
   } | null

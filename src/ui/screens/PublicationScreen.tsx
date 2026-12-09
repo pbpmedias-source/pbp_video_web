@@ -13,7 +13,7 @@ import { relative, TopBar } from '../components/common'
 import { YouTubeCard } from './HomeScreen'
 import { ThumbnailLine } from '../components/thumbnailLine'
 import { ValidationPanel } from '../components/validation'
-import { articleSituation, pendingChanges, PublishedStatus } from './ArticleActions'
+import { articleSituation, FollowUpControls, followUpFamily, pendingChanges, PublishedStatus } from './ArticleActions'
 import { FoldSection, useFoldState, type FoldFamily } from '../components/foldSection'
 import { IcDownload, IcPlay, IcShare } from '../icons'
 
@@ -50,7 +50,7 @@ export function PublicationScreen(p: { onBack: () => void; onPreview: () => void
       <main className="content wide">
         <div className="split">
           <section className="col" style={{ gap: 12 }}>
-            {fold('situation', "Situation de l'article", 'suivi', situation.summary || articleSummary(project.article),
+            {fold('situation', "Situation de l'article", project.article?.redaction ? followUpFamily(situation.state) : 'suivi', situation.summary || articleSummary(project.article),
               project.article && <ArticleSummary brief={project.article} onArticle={p.onArticle} />, situation.needsAction)}
           </section>
           <section className="col" style={{ gap: 12 }}>
@@ -159,7 +159,8 @@ function exportSummary(exp: { exportedAt: number; durationMs: number } | null | 
 /** Résumé de l'article : tout se gère dans l'écran Article. */
 function ArticleSummary({ brief: b, onArticle }: { brief: ArticleBrief; onArticle: () => void }) {
   const ch = pendingChanges(b)
-  const pending = b.redaction?.draft ? [] : [ch.content && 'texte', ch.media && 'photos ou vidéo', ch.fiche && 'informations pour Claude'].filter(Boolean)
+  const acked = articleSituation(b).state === 'ack'
+  const pending = b.redaction?.draft || acked ? [] : [ch.content && 'texte', ch.media && 'photos ou vidéo', ch.fiche && 'informations pour Claude'].filter(Boolean)
   return (
     <>
       {b.redaction ? <PublishedStatus brief={b} site /> : (
@@ -170,6 +171,7 @@ function ArticleSummary({ brief: b, onArticle }: { brief: ArticleBrief; onArticl
       )}
       {b.redaction && <ValidationPanel brief={b} />}
       {pending.length > 0 && <div className="notice info">Modifications non publiées : {pending.join(', ')}.</div>}
+      {b.redaction && <FollowUpControls brief={b} />}
       <button className={b.redaction && !b.redaction.draft && !pending.length ? 'btn-outline block' : 'btn lg block'} onClick={onArticle}>
         {b.redaction?.draft ? "Relire et publier l'article" : b.redaction ? (pending.length ? "Ouvrir l'article et republier" : "Ouvrir l'article") : "Préparer et publier l'article"}
       </button>

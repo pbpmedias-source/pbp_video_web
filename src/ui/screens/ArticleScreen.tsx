@@ -10,7 +10,7 @@ import { migrateBrief } from '../../article/pipeline'
 import { refreshWpStatus } from '../../article/wpStatus'
 import type { WpTaxonomy } from '../../automation/redaction'
 import { cachedTaxonomy, categoryTree, fetchTaxonomy, getRedactionConfig } from '../../automation/redaction'
-import { ArticleActions, PublishedStatus, articleSituation } from './ArticleActions'
+import { ArticleActions, PublishedStatus, articleSituation, followUpFamily } from './ArticleActions'
 import { ArticlePreview } from '../components/articlePreview'
 import { SocialTexts } from '../components/socialTexts'
 import { QuoteSuggestions } from '../components/quoteSuggestions'
@@ -53,7 +53,7 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
   const published = !!project.article?.redaction
   const folds = useFoldState(published ? 'article' : 'fiche', published ? ['situation', 'completer', 'texte'] : ['essentiel', 'faits'])
   // Situation de l'article (rédigé ou publié) : état, modifications en attente et boutons Publier / Republier / Relancer.
-  const { summary: situationSummary, needsAction } = articleSituation(b)
+  const { summary: situationSummary, needsAction, state: followUp } = articleSituation(b)
   // Une action attend (publier, republier, relancer) : la section s'ouvre à l'arrivée sur l'écran.
   const situationShown = useRef(false)
   useEffect(() => {
@@ -93,7 +93,7 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
   const writerLabel = !b.writer || b.writer === 'auto' ? 'plume automatique' : `plume ${b.writer}`
   const firstLine = (t: string) => t.split('\n').map(x => x.trim()).find(Boolean) ?? ''
   const sec = (id: string, title: string, summary: ReactNode, children: ReactNode, accent?: boolean) => (
-    <FoldSection key={id} id={id} family={SECTION_FAMILY[id]} title={title} summary={summary} accent={accent} open={folds.isOpen(id)} onToggle={() => folds.toggle(id)}>{children}</FoldSection>
+    <FoldSection key={id} id={id} family={id === 'etat' ? followUpFamily(followUp) : SECTION_FAMILY[id]} title={title} summary={summary} accent={accent} open={folds.isOpen(id)} onToggle={() => folds.toggle(id)}>{children}</FoldSection>
   )
   const invalid = () => { setShowMissing(true); folds.reveal(['essentiel', 'texte', 'faits']) }
   /** Liste de contrôle : ouvre la section à corriger et la fait défiler à l'écran. */
@@ -263,7 +263,7 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
         </div>
         <div className="split">
           <div className="col" style={{ gap: 10 }}>
-            {r && <FoldSection key="situation" id="situation" family="suivi" title="Situation de l'article" summary={situationSummary}
+            {r && <FoldSection key="situation" id="situation" family={followUpFamily(followUp)} title="Situation de l'article" summary={situationSummary}
               accent={needsAction} open={folds.isOpen('situation')} onToggle={() => folds.toggle('situation')}>{actionsBlock}</FoldSection>}
             {r ? <>{sections.completer}{sections.texte}</> : sections.essentiel}
             {sections.faits}{sections.personnes}{sections.redaction}
