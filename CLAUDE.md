@@ -53,6 +53,12 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   candidates locales `localQuoteCandidates` (article/quotes.ts, phrases notées) ou Claude (action Apps Script `citations`, `quoteIdeas_`,
   `QUOTES_PROMPT` ← `requestQuoteIdeas`), gardées dans `brief.quoteIdeas` (clé `transcriptKey`) ; tout passage vérifié `isVerbatim` ;
   interview « déjà citée » si une citation de la fiche en est tirée ; auteur `quoteAuthor` (nom de la légende).
+- Niveau d'utilisation de l'IA (page « Éthique IA » du site, phare de Pontusval) : `article/aiLevel.ts` (`AI_LEVELS` 1 Fait main, 2 Plume relue,
+  3 Montage assisté, 4 Part non relue ; `phareSvg` = lanterne éteinte au 1, « IA » + 1 à 3 faisceaux), `brief.aiLevel` (absent = 4) + `aiDetail`,
+  réglage `AiLevelField` (section Classement), aperçu `PhareBlock` ; envoyé en `niveau_ia` (fiche JSON et article de `articleFromBrief`), compté
+  dans `contentSignature` seulement s'il est réglé. Code.gs : `phareBlock_` après `AI_NOTICE` (articles de l'appli, réécriture = niveau 4) :
+  groupe `monmontage-phare-ia` (« Utilisation de l'IA : niveau N sur 4 », image liée à `ethiqueUrl_` (`ETHIQUE_IA_URL`), détail, échelle) ;
+  PNG `PHARE_PNG` envoyés une fois dans la médiathèque (`phareMedia_`, propriété `phare:v1:<n>`), exclus de Village en images (`phareMediaIds_`).
 - Génériques/cartons/légendes : `render/painter.ts` (port fidèle de Painter.kt, maquette 960×540 × s).
 - Fiche article (`article/brief.ts`, `ui/screens/ArticleScreen.tsx`) : infos pour l'article WordPress rédigé par IA,
   pré-remplies depuis le projet ; envoi Drive (`google/drive.ts`, scope drive.file, dossier « Mon Montage – Articles »,

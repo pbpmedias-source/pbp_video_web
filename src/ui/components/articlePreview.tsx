@@ -6,6 +6,7 @@ import { articleFromBrief, videoIncluded } from '../../article/pipeline'
 import { useApp } from '../../store/app'
 import { mediaUrl } from '../../store/db'
 import { IcClose, IcPlay } from '../icons'
+import { PhareBlock } from './aiLevel'
 
 const AI_NOTICE = "Article rédigé avec l'aide de l'IA et relu par l'équipe de PBP Médias."
 
@@ -80,6 +81,7 @@ export function ArticlePreview({ brief: b, onClose }: { brief: ArticleBrief; onC
         )}
         <p><em>{a.signature}</em></p>
         <p className="ap-small">{AI_NOTICE}</p>
+        <PhareBlock brief={b} />
         {(a.etiquettes ?? []).length > 0 && <p className="ap-tags">{a.etiquettes.map(t => <span key={t}>{t}</span>)}</p>}
       </article>
     </div>

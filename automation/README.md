@@ -221,6 +221,15 @@ ou **Choisir les citations avec Claude** (action `citations`, ouverte aussi aux 
 interview, recopiés mot pour mot ; l'appli écarte tout passage qui ne figure pas tel quel dans la transcription.
 Nécessite la nouvelle version de Code.gs (nouveau déploiement) pour le bouton Claude ; les propositions locales marchent sans.
 
+## Niveau d'utilisation de l'IA (phare)
+En bas de chaque article publié par l'appli, après la mention sur l'IA : « Utilisation de l'IA : niveau N sur 4 », le phare
+(lanterne éteinte au niveau 1, « IA » et 1 à 3 faisceaux aux niveaux 2 à 4), une phrase de détail et l'échelle des quatre niveaux,
+avec un lien « Comprendre le phare » vers la page Éthique IA (propriété facultative `ETHIQUE_IA_URL`, sinon
+`/index.php/ethique-ia/` du site). Niveau 4 par défaut ; réglage dans l'écran Article › Classement et signature (changer
+le niveau = « Republier mes modifications »). Les quatre images sont envoyées une seule fois dans la médiathèque
+(propriétés `phare:v1:1` à `phare:v1:4`) et ne sont jamais reprises dans « Village en images ». Les articles réécrits par les
+plumes reçoivent le niveau 4. Nécessite la nouvelle version de Code.gs (nouveau déploiement).
+
 ## Équipe : profils Owner et Reporter
 L'appli demande une connexion (identifiant + mot de passe). Les comptes sont dans une **feuille Google** de l'owner,
 lue uniquement par le programme (jamais par l'appli, qui est publique).

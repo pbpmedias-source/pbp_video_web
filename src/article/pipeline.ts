@@ -7,6 +7,7 @@
 // la chaîne s'arrête sur NeedsAuth et l'écran propose « Autoriser … et continuer ». Relancée, elle reprend
 // là où elle en était (les étapes déjà faites sont sautées).
 
+import { aiLevelPayload } from './aiLevel'
 import type { ArticleBrief, ArticleText, ArticleVersion } from './brief'
 import { store } from '../store/app'
 import { buildDescription } from '../youtube/description'
@@ -136,6 +137,7 @@ export function articleFromBrief(b: ArticleBrief): ArticleText {
     etiquettes: b.keywords.split(',').map(x => x.trim()).filter(Boolean),
     chapo: c.chapo.trim(), corps_html: textToHtml(c.corps), extrait: c.extrait.trim(),
     galerie: (b.gallery ?? []).filter(g => g.driveId).map(g => ({ legende: (g.caption ?? '').trim(), texte_alternatif: (g.alt ?? '').trim(), fichier_id: g.driveId })),
+    niveau_ia: aiLevelPayload(b),
   }
 }
 

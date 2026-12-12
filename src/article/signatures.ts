@@ -51,6 +51,8 @@ export function contentSignature(b: ArticleBrief): string {
     ch: c?.chapo.trim() ?? '', co: c?.corps.trim() ?? '', ex: c?.extrait.trim() ?? '',
     // Légendes saisies (une nouvelle photo sans légende relève des médias, pas du texte).
     g: (b.gallery ?? []).filter(x => (x.caption ?? '').trim() || (x.alt ?? '').trim()).map(x => [x.mediaId, (x.caption ?? '').trim(), (x.alt ?? '').trim()]),
+    // Niveau d'utilisation de l'IA : compté seulement s'il a été réglé (les empreintes existantes restent valables).
+    ...(b.aiLevel || (b.aiDetail ?? '').trim() ? { ia: [b.aiLevel ?? 4, (b.aiDetail ?? '').trim()] } : {}),
   }))
 }
 

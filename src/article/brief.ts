@@ -2,6 +2,7 @@
 // publié sur le site (WordPress), à côté de la vidéo. La fiche est pré-remplie avec ce que le montage
 // contient déjà, puis exportée en JSON (pour l'automatisation) et en texte lisible (Google Doc, copier-coller).
 
+import { aiLevelPayload } from './aiLevel'
 import type { Project } from '../model/model'
 import { creditPairs, formatShort, nextId } from '../model/model'
 import { planTimeline } from '../render/timeline'
@@ -68,6 +69,8 @@ export interface ArticleText {
   variantes_titre?: string[]
   /** Légende de chaque photo, rattachée à la photo par son identifiant Drive. */
   galerie?: { legende: string; texte_alternatif: string; fichier_id?: string }[]
+  /** Niveau d'utilisation de l'IA (phare en bas de l'article), envoyé par l'appli. */
+  niveau_ia?: { niveau: number; nom: string; detail: string }
 }
 
 /** Version précédente de l'article (pour revenir en arrière après une relance ou une republication). */
@@ -114,6 +117,10 @@ export interface ArticleBrief {
    * informations en plus pour Claude. Une transcription arrivée après la rédaction propose de la relancer.
    */
   transcripts?: InterviewTranscript[]
+  /** Niveau d'utilisation de l'IA affiché en bas de l'article (phare, page « Éthique IA ») ; absent = 4. */
+  aiLevel?: 1 | 2 | 3 | 4
+  /** Phrase de détail sous le phare (vide = phrase type du niveau). */
+  aiDetail?: string
   /** Citations choisies par Claude dans chaque interview (clé : transcriptKey), proposées dans « Personnes et citations ». */
   quoteIdeas?: Record<string, string[]>
   /** Réponses aux informations manquantes signalées par Claude (transmises dans la fiche). */
@@ -258,6 +265,8 @@ export function briefJson(b: ArticleBrief, p: Project) {
     galerie: (b.gallery ?? []).filter(g => g.driveId).map((g, i) => ({ fichier_id: g.driveId!, nom: g.name, ordre: i + 1 })),
     credit_photo: (b.photoCredit ?? '').trim(),
     village_en_images: b.village !== false,
+    // Niveau d'utilisation de l'IA (phare en bas de l'article).
+    niveau_ia: aiLevelPayload(b),
     // Réponses de la rédaction aux informations que Claude avait signalées comme manquantes.
     // Paroles des interviews, transcrites sur l'appareil puis relues (complément des faits).
     transcriptions_interviews: (b.transcripts ?? []).map(t => ({ video: t.video, personne: t.personne, paroles: t.texte })),

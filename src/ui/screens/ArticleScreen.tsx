@@ -14,6 +14,8 @@ import { ArticleActions, PublishedStatus, articleSituation, followUpFamily } fro
 import { ArticlePreview } from '../components/articlePreview'
 import { SocialTexts } from '../components/socialTexts'
 import { QuoteSuggestions } from '../components/quoteSuggestions'
+import { AiLevelField } from '../components/aiLevel'
+import { aiLevelOf } from '../../article/aiLevel'
 import { FoldSection, useFoldState, type FoldFamily } from '../components/foldSection'
 
 /** Famille (couleur) de chaque section repliable. */
@@ -123,9 +125,10 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
       <TextInput label="Étiquettes (séparées par des virgules)" value={b.keywords} onChange={v => set({ keywords: v })} />
       <SiteTags value={b.keywords} onChange={v => set({ keywords: v })} />
       <TextInput label="Signature" value={b.author} onChange={v => set({ author: v })} />
+      <AiLevelField brief={b} onChange={set} />
     </>
   )
-  const classementSummary = [b.category || 'Sans catégorie', plural(tagCount, 'étiquette'), b.author].filter(Boolean).join(' · ')
+  const classementSummary = [b.category || 'Sans catégorie', plural(tagCount, 'étiquette'), b.author, `IA niveau ${aiLevelOf(b)}`].filter(Boolean).join(' · ')
 
   const sections = {
     completer: (missingNow.length > 0 || olderAnswers.length > 0) && sec('completer', 'À compléter',
