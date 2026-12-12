@@ -1,4 +1,5 @@
 import type { ArticleBrief } from '../article/brief'
+import { timingSignature } from '../subtitles/srt'
 import { interviewTranscripts } from '../article/brief'
 // État de l'application : portage web de MontageViewModel (un seul « ViewModel », abonnement React).
 
@@ -413,7 +414,8 @@ class AppStore {
   /** vertical : export 9:16 pour les réseaux sociaux (gardé à part : la vidéo YouTube reste l'export 16:9). */
   startExport(vertical = false) {
     // Empreinte du montage exporté : sert à repérer les corrections faites après l'export.
-    const signature = videoSignature(this.state.project, this.state.branding)
+    const signature = videoSignature(this.state.project, this.state.branding, vertical)
+    const timing = timingSignature(this.state.project)
     this.set({ exportVertical: vertical })
     this.launchRender(vertical ? VERTICAL_SPEC : EXPORT_SPEC, 'exportState', false, async blob => {
       const d = new Date(), pad = (n: number) => String(n).padStart(2, '0')
@@ -421,7 +423,7 @@ class AppStore {
       const old = vertical ? this.state.project.verticalExport : this.state.project.lastExport
       const mediaId = await db.putMedia(new File([blob], name, { type: 'video/mp4' }), name)
       const total = planTimeline(this.state.project).totalMs
-      const info = { exportMediaId: mediaId, fileName: name, exportedAt: Date.now(), durationMs: total, signature }
+      const info = { exportMediaId: mediaId, fileName: name, exportedAt: Date.now(), durationMs: total, signature, timing }
       this.updateProject(p => (vertical ? { ...p, verticalExport: info } : { ...p, lastExport: info }))
       if (old) void db.deleteMedia(old.exportMediaId) // on ne garde que le dernier export du projet (de chaque format)
       return { kind: 'exported', mediaId, fileName: name, url: URL.createObjectURL(blob) }
@@ -533,14 +535,27 @@ class AppStore {
     if (p?.youtube) await db.saveProject({ ...p, youtube: { ...p.youtube, thumbnail } })
   }
 
+  async setYouTubeCaptions(projectId: string, captions: NonNullable<YouTubeInfo['captions']>) {
+    if (this.editing && this.state.project.id === projectId) { this.updateProject(p => (p.youtube ? { ...p, youtube: { ...p.youtube, captions } } : p)); return }
+    const p = await db.loadProject(projectId)
+    if (p?.youtube) await db.saveProject({ ...p, youtube: { ...p.youtube, captions } })
+  }
+
   async setYouTubeInfo(projectId: string, info: YouTubeInfo) {
     // La vidéo envoyée est le dernier export : on reprend son empreinte.
     // La miniature déjà envoyée pour cette même vidéo est gardée.
     const keep = (p: Project) => (info.thumbnail ?? (p.youtube?.videoId === info.videoId ? p.youtube?.thumbnail : undefined))
-    if (this.editing && this.state.project.id === projectId) this.updateProject(p => ({ ...p, youtube: { ...info, signature: info.signature ?? p.lastExport?.signature, thumbnail: keep(p) } }))
+    const same = (p: Project) => p.youtube?.videoId === info.videoId
+    // Horaires : ceux de l'export envoyé (noté à l'export), sinon ceux du montage actuel.
+    const yt = (p: Project): YouTubeInfo => ({
+      ...info, signature: info.signature ?? p.lastExport?.signature, thumbnail: keep(p),
+      captions: info.captions ?? (same(p) ? p.youtube?.captions : undefined),
+      timing: info.timing ?? (same(p) ? p.youtube?.timing : undefined) ?? p.lastExport?.timing ?? timingSignature(p),
+    })
+    if (this.editing && this.state.project.id === projectId) this.updateProject(p => ({ ...p, youtube: yt(p) }))
     else {
       const p = await db.loadProject(projectId)
-      if (p) await db.saveProject({ ...p, youtube: { ...info, signature: info.signature ?? p.lastExport?.signature, thumbnail: keep(p) } })
+      if (p) await db.saveProject({ ...p, youtube: yt(p) })
     }
     await this.refreshProjects()
   }

@@ -17,7 +17,7 @@ import { hasDriveToken } from '../google/drive'
 import { sendBriefWithGallery } from './send'
 import type { RedactionConfig, RedactionResult } from '../automation/redaction'
 import { requestArticle, requestDraft, requestRepublish } from '../automation/redaction'
-import { briefSignature, contentSignature, ficheSignature, mediaSignature, textSignature, videoSignature } from './signatures'
+import { briefSignature, contentSignature, ficheSignature, mediaSignature, textSignature, videoSignature, videoStale } from './signatures'
 import { htmlToText, textToHtml } from './textFormat'
 
 export type PipelineStep = 'export' | 'youtube' | 'drive' | 'writing'
@@ -76,7 +76,7 @@ async function exportAndUpload(onProgress: (p: PipelineProgress) => void, forceE
   let project = store.get().project
   const projectId = project.id
   // Export absent ou antérieur à une modification du montage : nouvel export.
-  const stale = !!project.lastExport?.signature && project.lastExport.signature !== videoSignature(project, store.get().branding)
+  const stale = videoStale(project.lastExport?.signature, project, store.get().branding)
   if (forceExport || !project.lastExport || stale) {
     onProgress({ step: 'export', pct: null })
     store.startExport()
@@ -119,7 +119,7 @@ async function pushBrief(onProgress: (p: PipelineProgress) => void): Promise<Art
 /** Le montage a-t-il changé depuis sa publication sur YouTube (vidéo à remplacer) ? */
 export function videoOutdated(): boolean {
   const { project, branding } = store.get()
-  return videoIncluded() && !!project.youtube?.signature && project.youtube.signature !== videoSignature(project, branding)
+  return videoIncluded() && videoStale(project.youtube?.signature, project, branding)
 }
 
 /** Photos ou vidéo à mettre à jour dans l'article publié (galerie, crédit, vidéo ajoutée, retirée ou corrigée). */

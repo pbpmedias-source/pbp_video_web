@@ -1,7 +1,8 @@
 // Portage web de youtube/YouTubeAuth.kt.
 //
 // Autorisation Google (Google Identity Services, modèle « jeton ») limitée à :
-//  - youtube.upload : envoyer des vidéos (ni lecture, ni modification, ni suppression) ;
+//  - youtube.upload : envoyer des vidéos ;
+//  - youtube.force-ssl : gérer les sous-titres (piste CC) des vidéos envoyées (seul ce scope de YouTube le permet) ;
 //  - email : afficher quel compte est connecté.
 // Aucun mot de passe ni jeton n'est stocké : le jeton d'une heure reste en mémoire seulement,
 // et Google garde l'accord ; après expiration ou rechargement de la page, un nouveau jeton est
@@ -18,9 +19,11 @@ import { DEFAULT_GOOGLE_CLIENT_ID } from '../config'
 
 const SCOPES = [
   'https://www.googleapis.com/auth/youtube.upload',
+  'https://www.googleapis.com/auth/youtube.force-ssl',
   'https://www.googleapis.com/auth/userinfo.email',
 ]
 const UPLOAD_SCOPE = SCOPES[0]
+const CAPTIONS_SCOPE = SCOPES[1]
 const GSI_SRC = 'https://accounts.google.com/gsi/client'
 const EMAIL_KEY = 'youtube.email'
 const CLIENT_ID_KEY = 'youtubeClientId'
@@ -117,7 +120,7 @@ export async function prepareAuth(): Promise<void> {
 
 // ---------- Jeton (en mémoire seulement) ----------
 
-let token: { value: string; expiresAt: number } | null = null
+let token: { value: string; expiresAt: number; captions: boolean } | null = null
 let pending: Promise<string> | null = null
 
 const validToken = () => (token && Date.now() < token.expiresAt - EXPIRY_MARGIN_MS ? token.value : null)
@@ -145,7 +148,8 @@ function requestToken(prompt: '' | 'consent' | 'select_account'): Promise<string
             // Accord partiel (cases décochées dans l'écran Google) : l'envoi serait refusé.
             if (!oauth2.hasGrantedAllScopes(r, UPLOAD_SCOPE)) { reject(new AuthError('scope_missing')); return }
             const seconds = Number(r.expires_in) || 3600
-            token = { value: r.access_token, expiresAt: Date.now() + seconds * 1000 }
+            // Sous-titres : accord facultatif (case décochable) ; sans lui, la piste CC ne peut pas être envoyée.
+            token = { value: r.access_token, expiresAt: Date.now() + seconds * 1000, captions: oauth2.hasGrantedAllScopes(r, CAPTIONS_SCOPE) }
             resolve(r.access_token)
           },
           error_callback: e => reject(new AuthError(e.type || 'unknown', e.message)),
@@ -171,6 +175,19 @@ export async function getAccessToken(interactive = false): Promise<string> {
   if (t) return t
   if (!interactive) throw new AuthError('needs_reconnect')
   return requestToken('')
+}
+
+/**
+ * Jeton qui permet de gérer les sous-titres. Un jeton obtenu avant cet accord (ou avec la case décochée) n'y suffit pas :
+ * depuis un clic, un nouveau jeton est demandé (Google affiche l'accord manquant une fois).
+ */
+export async function getCaptionsToken(interactive = false): Promise<string> {
+  const t = validToken()
+  if (t && token?.captions) return t
+  if (!interactive) throw new AuthError(t ? 'captions_scope_missing' : 'needs_reconnect')
+  const v = await requestToken(t ? 'consent' : '')
+  if (!token?.captions) throw new AuthError('captions_scope_missing')
+  return v
 }
 
 /** Jeton refusé par le serveur (401) : on l'oublie pour en demander un neuf. */
@@ -247,6 +264,8 @@ export function describeAuthError(e: unknown): string {
       return "Accès refusé. Si l'application est « en test » chez Google, ajoutez votre adresse Gmail dans les utilisateurs test."
     case 'scope_missing':
       return "L'autorisation d'envoyer des vidéos n'a pas été accordée : reconnectez-vous et cochez « Envoyer des vidéos sur votre chaîne »."
+    case 'captions_scope_missing':
+      return "L'autorisation de gérer les sous-titres de vos vidéos n'a pas été accordée : touchez à nouveau le bouton et cochez la case « Afficher, modifier et supprimer… vos vidéos YouTube » dans la fenêtre Google."
     case 'invalid_client':
     case 'unauthorized_client':
       return "Identifiant du client Google refusé : vérifiez qu'il s'agit bien d'un client OAuth de type « Application Web »."

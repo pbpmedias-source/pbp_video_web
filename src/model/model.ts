@@ -202,12 +202,18 @@ export interface TransitionSettings { style: TransitionStyle; durationMs: number
 
 /** Dernier export : le MP4 est gardé dans le stockage du navigateur (exportMediaId). */
 /** signature : empreinte du montage au moment de l'export (pour savoir s'il a été modifié depuis). */
-export interface ExportInfo { exportMediaId: string; fileName: string; exportedAt: number; durationMs: number; signature?: string }
+export interface ExportInfo { exportMediaId: string; fileName: string; exportedAt: number; durationMs: number; signature?: string
+  /** Empreinte des horaires du montage exporté (piste de sous-titres YouTube). */
+  timing?: string }
 /** signature : empreinte du montage de la vidéo envoyée sur YouTube. */
 export interface YouTubeInfo {
   videoId: string; privacy: string; publishedAt: number; signature?: string
   /** Miniature tirée du générique : envoyée (ok) ou refusée (message, ex. chaîne non vérifiée). */
   thumbnail?: { ok: boolean; message?: string; at: number }
+  /** Piste de sous-titres (CC) envoyée à YouTube : résultat, empreinte des sous-titres envoyés, n° de la piste. */
+  captions?: { ok: boolean; message?: string; at: number; signature?: string; trackId?: string; lines?: number }
+  /** Empreinte des horaires du montage envoyé (les sous-titres sont calés dessus). */
+  timing?: string
 }
 
 export interface Project {

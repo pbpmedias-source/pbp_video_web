@@ -1,5 +1,6 @@
 // Sous-titres incrustés : transcription des vidéos sur l'appareil (Whisper), correction ligne par ligne,
 // choix des exports où ils apparaissent. Les temps sont gardés dans la vidéo d'origine : la découpe peut changer ensuite.
+import { CaptionsLine } from '../components/captionsLine'
 import { useEffect, useRef, useState } from 'react'
 import type { Clip, SubtitleCue } from '../../model/model'
 import { cueAt, formatMs, isVideo, nextId, subtitleSettings } from '../../model/model'
@@ -81,11 +82,13 @@ export function SubtitlesScreen({ onBack }: { onBack: () => void }) {
           <div className="toggle-row" style={{ minHeight: 52 }}>
             <div className="col grow" style={{ gap: 0 }}>
               <span className="body-lg">La vidéo 16:9</span>
-              <span className="body-sm muted">YouTube et article (YouTube propose aussi ses sous-titres automatiques)</span>
+              <span className="body-sm muted">Inutile pour YouTube : les sous-titres relus y sont envoyés en piste « CC », mise à jour sans renvoyer la vidéo</span>
             </div>
             <Switch label="Sous-titres dans la vidéo 16:9" checked={settings.horizontal} onChange={v => store.setSubtitleSettings({ horizontal: v })} />
           </div>
         </div>
+
+        <CaptionsLine />
 
         <div className="card column" style={{ gap: 10 }}>
           <span className="title-sm">Transcription</span>

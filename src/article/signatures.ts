@@ -1,7 +1,7 @@
 // Empreintes du montage et de la fiche : elles permettent de savoir si la vidéo ou la fiche ont été corrigées
 // depuis le dernier export, la publication YouTube ou la rédaction de l'article (et de proposer une mise à jour).
 import type { Branding, Project } from '../model/model'
-import { kitFor } from '../model/model'
+import { kitFor, subtitleSettings } from '../model/model'
 import type { ArticleBrief } from './brief'
 
 /** Empreinte courte (FNV-1a 32 bits) d'un texte. */
@@ -12,13 +12,28 @@ export function hash(text: string): string {
 }
 
 /** Tout ce qui change l'image ou le son de la vidéo exportée. */
-export function videoSignature(p: Project, b: Branding): string {
+/**
+ * Empreinte d'une vidéo exportée. Les sous-titres n'y comptent que s'ils sont incrustés dans ce format (vertical ou 16:9) :
+ * sinon (piste CC YouTube), les corriger ne rend pas la vidéo périmée.
+ */
+export function videoSignature(p: Project, b: Branding, vertical = false): string {
+  const st = subtitleSettings(p)
+  const burned = vertical ? st.vertical : st.horizontal
+  return signatureOf(p, b, burned ? p.clips : p.clips.map(({ subtitles: _s, subtitleRanges: _r, ...c }) => c))
+}
+
+function signatureOf(p: Project, b: Branding, clips: unknown): string {
   const kit = b.kits.length ? kitFor(b, p) : null
   return hash(JSON.stringify({
-    clips: p.clips, music: p.music, transition: p.transition, cardStyle: p.cardStyle, kb: !!p.kenBurns, st: p.subtitles ? [p.subtitles.horizontal, p.subtitles.vertical] : null,
+    clips, music: p.music, transition: p.transition, cardStyle: p.cardStyle, kb: !!p.kenBurns, st: p.subtitles ? [p.subtitles.horizontal, p.subtitles.vertical] : null,
     titleCard: p.titleCard, endCard: p.endCard, bg: p.cardBackgroundMediaId,
     kit: kit && { accent: kit.accent, primary: kit.primary, dark: kit.dark, logo: kit.logoMediaId },
   }))
+}
+
+/** La vidéo d'empreinte sig est-elle périmée ? (Les exports d'avant la piste CC comptaient toujours les sous-titres.) */
+export function videoStale(sig: string | undefined | null, p: Project, b: Branding, vertical = false): boolean {
+  return !!sig && sig !== videoSignature(p, b, vertical) && sig !== signatureOf(p, b, p.clips)
 }
 
 /** Contenu de la fiche (sans les informations d'envoi et de rédaction). */

@@ -63,7 +63,8 @@ d'un **client OAuth de type « Application Web »**, autorisé pour l'adresse du
 3. **Google Auth Platform** (écran de consentement OAuth), comme pour Android :
    * **Branding** : nom de l'application, e-mail d'assistance ; dans **Domaines autorisés**, `pbpmedias-source.github.io` (pas `github.io` seul, que Google refuse : c'est un domaine partagé) ;
    * **Audience** : type **Externe**, ajoutez l'adresse Gmail de la chaîne dans **Utilisateurs test** ;
-   * **Accès aux données** : champs d'application `.../auth/youtube.upload` et `.../auth/userinfo.email`.
+   * **Accès aux données** : champs d'application `.../auth/youtube.upload`, `.../auth/youtube.force-ssl` (sous-titres envoyés
+     en piste « CC », mis à jour sans renvoyer la vidéo) et `.../auth/userinfo.email`.
 4. **Clients › Créer un client** › type **Application Web** › nom « Mon Montage Web » :
    * **Origines JavaScript autorisées** : `https://pbpmedias-source.github.io` (sans chemin ni barre finale) ;
      ajoutez `http://localhost:5173` si vous lancez l'appli sur votre ordinateur ;

@@ -179,5 +179,12 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   publication) ; reprises réseau (`waitOnline`, 6 à 8 essais) dans `collab/submissions.ts` et `uploadLarge`.
 - Miniature YouTube (`youtube/thumbnail.ts`) : générique de début dessiné en 1280×720 JPEG, `thumbnails.set` après chaque envoi
   (upload.ts) ; résultat dans `YouTubeInfo.thumbnail` (403 = chaîne non vérifiée), `ThumbnailLine` dans Gestion de la publication.
+- Piste de sous-titres YouTube (CC) : `subtitles/srt.ts` (`projectCues` = lignes relues ramenées dans le temps du montage, coupées aux
+  découpes, vitesse ; `toSrt` ; `timingSignature` notée à l'export (`ExportInfo.timing`) puis dans `YouTubeInfo.timing` ; `captionsSignature`),
+  `youtube/captions.ts` (API captions : liste, POST/PUT multipart SRT, piste « Français (relu par PBP Médias) », retirée si vide ;
+  `applyCaptions` → `YouTubeInfo.captions` {ok, signature, trackId, lines} ; `captionsState` none/mismatch/todo/outdated/failed/ok),
+  envoyée seule après chaque envoi de vidéo (upload.ts) ; `CaptionsLine` (rouge à traiter / vert OK) dans YouTube (publication) et Sous-titres.
+  Scope `youtube.force-ssl` en plus (`getCaptionsToken`, accord facultatif `captions_scope_missing`). `videoSignature(p, b, vertical)` ne compte
+  les sous-titres que s'ils sont incrustés dans ce format ; `videoStale` accepte aussi l'ancienne empreinte (sous-titres toujours comptés).
 - YouTube : Google Identity Services (client OAuth « Application Web », ID collé dans l'appli), envoi reprenable 8 Mo.
 - Vérifier sur navigateur réel (Playwright) : Chromium Linux n'encode pas l'AAC (repli Opus attendu).

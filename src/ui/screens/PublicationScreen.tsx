@@ -8,10 +8,11 @@ import { formatShort } from '../../model/model'
 import { store, useApp } from '../../store/app'
 import { mediaUrl } from '../../store/db'
 import { prepareAuth } from '../../youtube/auth'
-import { videoSignature } from '../../article/signatures'
+import { videoStale } from '../../article/signatures'
 import { relative, TopBar } from '../components/common'
 import { YouTubeCard } from './HomeScreen'
 import { ThumbnailLine } from '../components/thumbnailLine'
+import { CaptionsLine } from '../components/captionsLine'
 import { ValidationPanel } from '../components/validation'
 import { articleSituation, FollowUpControls, followUpFamily, pendingChanges, PublishedStatus } from './ArticleActions'
 import { FoldSection, useFoldState, type FoldFamily } from '../components/foldSection'
@@ -28,9 +29,8 @@ export function PublicationScreen(p: { onBack: () => void; onPreview: () => void
   }, [])
 
   const branding = useApp(st => st.branding)
-  const sig = videoSignature(project, branding)
-  const mp4Outdated = !!project.lastExport?.signature && project.lastExport.signature !== sig
-  const verticalOutdated = !!project.verticalExport?.signature && project.verticalExport.signature !== sig
+  const mp4Outdated = videoStale(project.lastExport?.signature, project, branding)
+  const verticalOutdated = videoStale(project.verticalExport?.signature, project, branding, true)
   const folds = useFoldState('publication', ['situation', 'mp4', 'youtube'])
   const fold = (id: string, title: string, family: FoldFamily, summary: string, children: ReactNode, accent?: boolean) => (
     <FoldSection key={id} id={id} title={title} summary={summary} family={family} accent={accent} open={folds.isOpen(id)} onToggle={() => folds.toggle(id)}>{children}</FoldSection>
@@ -62,6 +62,7 @@ export function PublicationScreen(p: { onBack: () => void; onPreview: () => void
               <>
                 <YouTubeCard hasClips={hasClips} onPublish={p.onYouTube} onExport={p.onExport} onProgress={p.onUploadProgress} />
                 <ThumbnailLine />
+                <CaptionsLine />
                 <p className="body-sm muted" style={{ margin: 0 }}>Toujours en non répertoriée. La rédaction de l'article publie aussi la vidéo si elle n'est pas encore sur YouTube.</p>
               </>
             ))}
@@ -77,7 +78,7 @@ function VerticalExportBlock({ hasClips, onExport }: { hasClips: boolean; onExpo
   const project = useApp(s => s.project)
   const branding = useApp(st => st.branding)
   const exp = project.verticalExport
-  const outdated = !!exp?.signature && exp.signature !== videoSignature(project, branding)
+  const outdated = videoStale(exp?.signature, project, branding, true)
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => { let alive = true; if (exp) void mediaUrl(exp.exportMediaId).then(u => { if (alive) setUrl(u) }); return () => { alive = false } }, [exp])
   const share = async () => {
@@ -112,7 +113,7 @@ function VideoExportBlock({ hasClips, onPreview, onExport }: { hasClips: boolean
   const project = useApp(s => s.project)
   const exp = project.lastExport
   const branding = useApp(st => st.branding)
-  const outdated = !!exp?.signature && exp.signature !== videoSignature(project, branding)
+  const outdated = videoStale(exp?.signature, project, branding)
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => { let alive = true; if (exp) void mediaUrl(exp.exportMediaId).then(u => { if (alive) setUrl(u) }); return () => { alive = false } }, [exp])
   const share = async () => {
