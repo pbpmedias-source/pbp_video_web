@@ -106,7 +106,8 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   chapô, corps ≥ 150 mots, extrait ≤ 300, repères « [à préciser] »/XX, questions sans réponse, catégorie, ≥ 2 étiquettes, signature,
   photos (légendes/alt, crédit), vidéo ; non bloquante, affichée avant « Publier » (brouillon) et « Republier » ; clic = `onReveal(section)`.
 - Écran Article, aides : titres proposés (`article.variantes_titre`, puces sous le Titre) ; « À compléter » = `redaction.missing`
-  avec réponses dans `brief.complements` (fiche JSON `informations_complementaires`, compris dans `ficheSig`) ; historique
+  avec réponses dans `brief.complements` (fiche JSON `informations_complementaires`, compris dans `ficheSig`) ;
+  questions ignorées `brief.ignoredQuestions` (même texte, « Rétablir » possible), hors `openQuestions` (checklist, état, accent de la section) ; historique
   `brief.history` (5 versions : avant relance = écran, avant republication = version publiée ; `restoreVersion` remet dans
   l'écran sans publier).
 - Catégories/étiquettes WordPress : action Apps Script `taxonomie` (`siteTaxonomy_`, noms décodés par `termName_`) ; appli :

@@ -1,6 +1,7 @@
 // Liste de contrôle avant publication : vérifications simples sur l'article rédigé (titre, textes, classement,
 // photos, vidéo). Elle ne bloque rien : chaque point à revoir indique la section de l'écran Article où le corriger.
 import type { ArticleBrief } from './brief'
+import { openQuestions } from './brief'
 
 export interface CheckItem {
   id: string
@@ -14,7 +15,6 @@ export interface CheckItem {
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length
 /** Repères laissés dans le texte : [à compléter], [nom ?], XX, ??? … */
 const PLACEHOLDER_RE = /\[[^\]]{0,40}(compléter|completer|préciser|preciser|vérifier|verifier|nom|date|heure|lieu|\?)[^\]]{0,40}\]|\bXX+\b|\?{3,}/i
-const isNote = (m: string) => /^(Plume remplacée|Compte WordPress de la plume)/i.test(m)
 
 export function publishChecklist(b: ArticleBrief, opts: { videoIncluded: boolean }): CheckItem[] {
   const r = b.redaction
@@ -40,8 +40,7 @@ export function publishChecklist(b: ArticleBrief, opts: { videoIncluded: boolean
     add('reperes', !marker, 'Aucun repère « à compléter » dans le texte', `Repère à remplacer dans le texte : « ${marker} »`, 'texte')
   }
 
-  const open = (r?.missing ?? []).filter(m => !isNote(m))
-    .filter(q => !(b.complements ?? []).some(x => x.question === q && x.answer.trim()))
+  const open = openQuestions(b)
   if (open.length) items.push({ id: 'questions', level: 'warn', label: `${open.length} question${open.length > 1 ? 's' : ''} de Claude sans réponse`, section: 'completer' })
 
   add('categorie', !!b.category.trim(), `Catégorie : ${b.category.trim()}`, 'Aucune catégorie choisie', 'classement')

@@ -3,7 +3,7 @@
 // autorisation Google (le navigateur n'ouvre qu'une fenêtre par appui), liens vers WordPress et le Google Doc.
 import { useEffect, useState } from 'react'
 import type { ArticleBrief } from '../../article/brief'
-import { briefMarkdown, missingFields } from '../../article/brief'
+import { briefMarkdown, missingFields, openQuestions } from '../../article/brief'
 import { store, useApp } from '../../store/app'
 import { describeDriveError, docUrl, driveToken, folderUrl, hasDriveToken } from '../../google/drive'
 import { sendBriefWithGallery } from '../../article/send'
@@ -23,7 +23,6 @@ import { awakeHint, useKeepAwake } from '../components/keepAwake'
 /** draft : rédaction seule (relecture) ; publishDraft : publication de l'article relu ; publish : tout d'un coup ou relance après publication. */
 type Mode = 'publish' | 'republish' | 'draft' | 'publishDraft'
 /** Informations manquantes, hors messages sur la plume (affichés à côté du titre). */
-const missingCount = (list: string[]) => list.filter(m => !/^(Plume remplacée|Compte WordPress de la plume)/i.test(m)).length
 const when = (t: number) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 
 /** Empreinte de ce qui reste à publier (fiche, contenu, médias, vidéo) : une validation à la main ne vaut que pour cet état-là. */
@@ -104,7 +103,7 @@ export function PublishedStatus({ brief: b, site = false }: { brief: ArticleBrie
     <div className="notice info" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       <span><b>Article rédigé</b> ({r.profile}) le {when(r.at)} · <b>pas encore publié</b></span>
       <span>Rien n'est en ligne : relisez, corrigez, puis « Publier ».</span>
-      {missingCount(r.missing) > 0 && <span>{missingCount(r.missing)} information(s) manquante(s) signalée(s) par Claude : à compléter dans la section « À compléter ».</span>}
+      {openQuestions(b).length > 0 && <span>{openQuestions(b).length} information(s) manquante(s) signalée(s) par Claude : à compléter (ou ignorer) dans la section « À compléter ».</span>}
     </div>
   )
   return (
@@ -129,7 +128,7 @@ export function PublishedStatus({ brief: b, site = false }: { brief: ArticleBrie
       )}
       {r.ytUpdated && <span>Vidéo YouTube : titre de l'article, chapô en description.</span>}
       {r.ytError && <span style={{ color: '#FFD2AE' }}>YouTube : {r.ytError}</span>}
-      {missingCount(r.missing) > 0 && <span>{missingCount(r.missing)} information(s) manquante(s) signalée(s) par Claude : à compléter dans la section « À compléter ».</span>}
+      {openQuestions(b).length > 0 && <span>{openQuestions(b).length} information(s) manquante(s) signalée(s) par Claude : à compléter (ou ignorer) dans la section « À compléter ».</span>}
     </div>
   )
 }

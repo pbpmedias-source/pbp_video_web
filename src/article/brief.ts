@@ -125,6 +125,8 @@ export interface ArticleBrief {
   quoteIdeas?: Record<string, string[]>
   /** Réponses aux informations manquantes signalées par Claude (transmises dans la fiche). */
   complements?: { question: string; answer: string }[]
+  /** Questions de Claude ignorées : plus comptées dans le suivi ni dans « Avant de publier » (même texte = même question). */
+  ignoredQuestions?: string[]
   /** Versions précédentes de l'article (5 au plus, la plus récente en premier). */
   history?: ArticleVersion[]
   /** Dernière rédaction automatique (article Google Doc + brouillon WordPress). */
@@ -341,4 +343,13 @@ export function briefFileName(b: ArticleBrief): string {
   const p = (n: number) => String(n).padStart(2, '0')
   const slug = b.subject.normalize('NFD').replace(/\p{Mn}+/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'article'
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${slug}`
+}
+
+/** Messages de la rédaction sur la plume (pas des questions). */
+export const isPlumeNote = (m: string) => /^(Plume remplacée|Compte WordPress de la plume)/i.test(m)
+
+/** Questions de Claude encore ouvertes : ni répondues, ni ignorées. */
+export function openQuestions(b: ArticleBrief): string[] {
+  const ignored = new Set(b.ignoredQuestions ?? [])
+  return (b.redaction?.missing ?? []).filter(q => !isPlumeNote(q) && !ignored.has(q) && !(b.complements ?? []).some(c => c.question === q && c.answer.trim()))
 }
