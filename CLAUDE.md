@@ -102,6 +102,10 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   liste des médias + cartons + archive Drive `RushesCard`, rouverte à chaque ajout de média).
   Légendes d'une vidéo : « Apparaît ici » / « Disparaît ici » d'après la position de lecture (`positionRef` de VideoTrimEditor →
   `SegmentOps.editedTimeAt`), nouvelle légende placée à la position de lecture ; `TimeAdjust` = curseur 0,5 s + boutons ±0,1 s.
+- Liens vidéo dans le suivi (`PublishedStatus` → `VideoLinks`, ArticleActions.tsx) : adresse visible de la dernière vidéo envoyée sur YouTube
+  (`project.youtube`, date d'envoi) et de celle intégrée dans l'article WordPress (`articleVideoId` : `redaction.state.yt_video_id`, sinon
+  `brief.videoUrl` via `youtubeIdOf`) ; différentes (`videoMismatch`, pipeline.ts) ⇒ avertissement, compté dans `mediaPending` (suivi rouge,
+  « Republier » renvoie la fiche avec le bon lien) et dans `followUpKey`.
 - Liste de contrôle « Avant de publier » (`article/checklist.ts` `publishChecklist`, `ui/components/checklist.tsx`) : titre 20–90 car.,
   chapô, corps ≥ 150 mots, extrait ≤ 300, repères « [à préciser] »/XX, questions sans réponse, catégorie, ≥ 2 étiquettes, signature,
   photos (légendes/alt, crédit), vidéo ; non bloquante, affichée avant « Publier » (brouillon) et « Republier » ; clic = `onReveal(section)`.

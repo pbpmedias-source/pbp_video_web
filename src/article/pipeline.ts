@@ -123,8 +123,29 @@ export function videoOutdated(): boolean {
 }
 
 /** Photos ou vidéo à mettre à jour dans l'article publié (galerie, crédit, vidéo ajoutée, retirée ou corrigée). */
+/** Identifiant d'une vidéo YouTube tiré d'une adresse (youtu.be, watch?v=, embed, shorts). */
+export function youtubeIdOf(url: string | null | undefined): string | null {
+  const m = (url ?? '').match(/(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/|\/live\/)([\w-]+)/)
+  return m ? m[1] : null
+}
+
+/** Vidéo intégrée dans l'article publié : celle notée par le programme de rédaction, sinon celle de la fiche. */
+export function articleVideoId(b: ArticleBrief): string | null {
+  if (b.withVideo === false) return null
+  const st = b.redaction?.state as { yt_video_id?: unknown } | null | undefined
+  if (typeof st?.yt_video_id === 'string' && st.yt_video_id) return st.yt_video_id
+  return youtubeIdOf(b.videoUrl)
+}
+
+/** L'article publié montre-t-il une autre vidéo que la dernière envoyée sur YouTube (ou aucune) ? */
+export function videoMismatch(b: ArticleBrief): boolean {
+  const yt = store.get().project.youtube
+  if (!yt || !b.redaction || b.redaction.draft || b.withVideo === false) return false
+  return articleVideoId(b) !== yt.videoId
+}
+
 export function mediaPending(b: ArticleBrief): boolean {
-  return !!b.redaction && (b.redaction.mediaSig !== mediaSignature(b, videoIncluded()) || needsYouTube() || videoOutdated())
+  return !!b.redaction && (b.redaction.mediaSig !== mediaSignature(b, videoIncluded()) || needsYouTube() || videoOutdated() || videoMismatch(b))
 }
 
 /** Article à publier, construit à partir des champs communs de la fiche et du contenu modifiable. */

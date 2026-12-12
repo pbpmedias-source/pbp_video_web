@@ -12,7 +12,7 @@ import type { RedactionConfig } from '../../automation/redaction'
 import { getRedactionConfig } from '../../automation/redaction'
 import type { PipelineProgress, PipelineStep } from '../../article/pipeline'
 import { PublishChecklist } from '../components/checklist'
-import { mediaPending, needsYouTube, NeedsAuth, restoreVersion, runDraft, runPipeline, runPublishDraft, runRepublish, videoIncluded, videoOutdated } from '../../article/pipeline'
+import { articleVideoId, mediaPending, needsYouTube, videoMismatch, NeedsAuth, restoreVersion, runDraft, runPipeline, runPublishDraft, runRepublish, videoIncluded, videoOutdated } from '../../article/pipeline'
 import { briefSignature, contentSignature, ficheSignature, hash, mediaSignature, textSignature } from '../../article/signatures'
 import { BottomSheet, SheetAction } from '../components/common'
 import { IcCheck, IcCopy, IcEdit, IcLines } from '../icons'
@@ -27,7 +27,7 @@ const when = (t: number) => new Date(t).toLocaleString('fr-FR', { day: 'numeric'
 
 /** Empreinte de ce qui reste à publier (fiche, contenu, médias, vidéo) : une validation à la main ne vaut que pour cet état-là. */
 export function followUpKey(b: ArticleBrief): string {
-  return hash(JSON.stringify([ficheSignature(b), contentSignature(b), mediaSignature(b, videoIncluded()), needsYouTube(), videoOutdated()]))
+  return hash(JSON.stringify([ficheSignature(b), contentSignature(b), mediaSignature(b, videoIncluded()), needsYouTube(), videoOutdated(), videoMismatch(b)]))
 }
 
 /**
@@ -46,7 +46,7 @@ export function articleSituation(b: ArticleBrief | null | undefined): { summary:
   return {
     summary: acked
       ? `${where} · OK · modifications vues, non retenues (${when(r.ack!.at)})`
-      : [where, toPublish && 'modifications à republier', ch.fiche && 'fiche modifiée depuis la rédaction', !changed && 'OK, à jour'].filter(Boolean).join(' · '),
+      : [where, toPublish && (videoMismatch(b) && !ch.content ? 'vidéo de l\'article à mettre à jour' : 'modifications à republier'), ch.fiche && 'fiche modifiée depuis la rédaction', !changed && 'OK, à jour'].filter(Boolean).join(' · '),
     needsAction: changed && !acked,
     state: acked ? 'ack' : changed ? 'pending' : 'ok',
   }
@@ -95,6 +95,34 @@ export function pendingChanges(b: ArticleBrief) {
   return { fiche, content: editable && r.contentSig !== contentSignature(b), media: editable && mediaPending(b), editable }
 }
 
+/** Liens (adresse visible) de la dernière vidéo envoyée sur YouTube et de celle utilisée dans l'article WordPress. */
+function VideoLinks({ brief: b }: { brief: ArticleBrief }) {
+  const yt = useApp(s => s.project.youtube)
+  const used = articleVideoId(b)
+  const link = (id: string) => {
+    const url = `https://youtu.be/${id}`
+    return <a href={url} target="_blank" rel="noopener" style={{ overflowWrap: 'anywhere' }}>{url}</a>
+  }
+  return (
+    <>
+      <span>
+        <b>Vidéo sur YouTube (dernière version envoyée) : </b>
+        {yt ? <>{link(yt.videoId)} · envoyée le {when(yt.publishedAt)}</> : 'aucune vidéo envoyée pour ce projet'}
+      </span>
+      <span>
+        <b>Vidéo utilisée dans l'article WordPress : </b>
+        {b.withVideo === false ? 'aucune (article publié sans vidéo)' : used ? link(used) : 'aucune vidéo dans l\'article'}
+      </span>
+      {yt && used && used !== yt.videoId && (
+        <span style={{ color: '#FFD2AE' }}>L'article montre une version plus ancienne de la vidéo : republiez l'article pour y mettre la dernière.</span>
+      )}
+      {yt && !used && b.withVideo !== false && (
+        <span style={{ color: '#FFD2AE' }}>La vidéo YouTube n'est pas encore dans l'article : republiez-le pour l'ajouter.</span>
+      )}
+    </>
+  )
+}
+
 /** État de l'article publié : liens, erreurs, informations manquantes. */
 export function PublishedStatus({ brief: b, site = false }: { brief: ArticleBrief; site?: boolean }) {
   const r = b.redaction
@@ -126,6 +154,7 @@ export function PublishedStatus({ brief: b, site = false }: { brief: ArticleBrie
       {(r.gallerySent ?? 0) > 0 && (r.galleryCount ?? null) === null && (
         <span style={{ color: '#FFD2AE' }}>Galerie absente : le programme de rédaction (Apps Script) est d'une version ancienne. Recollez Code.gs puis redéployez.</span>
       )}
+      <VideoLinks brief={b} />
       {r.ytUpdated && <span>Vidéo YouTube : titre de l'article, chapô en description.</span>}
       {r.ytError && <span style={{ color: '#FFD2AE' }}>YouTube : {r.ytError}</span>}
       {openQuestions(b).length > 0 && <span>{openQuestions(b).length} information(s) manquante(s) signalée(s) par Claude : à compléter (ou ignorer) dans la section « À compléter ».</span>}
