@@ -2510,24 +2510,21 @@ function phareMediaIds_() {
 }
 
 /**
- * Bloc de fin d'article : la plume et le phare ensemble. À gauche le phare (lien vers la page « Éthique IA »), à droite
- * la signature de la plume, la mention IA et « Utilisation de l'IA : niveau N sur 4 » avec sa phrase de détail ; dessous,
- * l'échelle des quatre niveaux. ia = { niveau, detail } envoyé par l'appli (absent = niveau 4). Sans image : texte seul.
+ * Bloc de fin d'article : la plume et le phare ensemble. À gauche le phare (lien vers la page « Éthique IA », qui explique
+ * les niveaux), à droite la signature de la plume, la mention de relecture et « Utilisation de l'IA : niveau N sur 4 ».
+ * ia = { niveau } envoyé par l'appli (absent = niveau 4). Sans image : texte seul.
  */
 function phareBlock_(ia, signature) {
   const n = [1, 2, 3, 4].indexOf(Number(ia && ia.niveau)) >= 0 ? Number(ia.niveau) : 4
   const lv = AI_LEVELS[n]
-  const detail = String((ia && ia.detail) || '').trim() || lv.detail
   const url = ethiqueUrl_()
   const attr = function (s) { return esc_(s).replace(/"/g, '&quot;') }
   const para = function (html) { return '<!-- wp:paragraph -->\n<p>' + html + '</p>\n<!-- /wp:paragraph -->' }
   const text = [
     signature ? para('<em>' + esc_(signature) + '</em>') : '',
     para('<small>' + esc_(AI_NOTICE) + '</small>'),
-    para('<strong>Utilisation de l’IA : niveau ' + n + ' sur 4</strong> (' + esc_(lv.nom) + ')<br><small>' + esc_(detail) + '</small>'),
+    para('<a href="' + attr(url) + '"><strong>Utilisation de l’IA : niveau ' + n + ' sur 4</strong></a> (' + esc_(lv.nom) + ')'),
   ].filter(Boolean).join('\n\n')
-  const scale = para('<small>' + [1, 2, 3, 4].map(function (k) { const t = k + ' ' + AI_LEVELS[k].nom; return k === n ? '<strong>' + esc_(t) + '</strong>' : esc_(t) }).join(' · ') +
-    ' · <a href="' + attr(url) + '">Comprendre le phare</a></small>')
   let m = null
   try { if (PROPS.getProperty('WP_URL')) m = phareMedia_(n) } catch (err) { console.warn('Phare non envoyé', err) }
   const inner = m
@@ -2536,7 +2533,7 @@ function phareBlock_(ia, signature) {
       attr("Phare de l'IA : niveau " + n + ' sur 4 (' + lv.nom + ')') + '" class="wp-image-' + m.id + ' size-full"/></a></figure><div class="wp-block-media-text__content">' +
       text + '</div></div>\n<!-- /wp:media-text -->'
     : text
-  return '<!-- wp:group {"className":"monmontage-phare-ia"} -->\n<div class="wp-block-group monmontage-phare-ia">' + inner + '\n\n' + scale + '</div>\n<!-- /wp:group -->'
+  return '<!-- wp:group {"className":"monmontage-phare-ia"} -->\n<div class="wp-block-group monmontage-phare-ia">' + inner + '</div>\n<!-- /wp:group -->'
 }
 
 /** Pictogrammes du phare (PNG 300×210, fond transparent), générés par src/article/aiLevel.ts (phareSvg). */

@@ -57,11 +57,12 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   `QUOTES_PROMPT` ← `requestQuoteIdeas`), gardées dans `brief.quoteIdeas` (clé `transcriptKey`) ; tout passage vérifié `isVerbatim` ;
   interview « déjà citée » si une citation de la fiche en est tirée ; auteur `quoteAuthor` (nom de la légende).
 - Niveau d'utilisation de l'IA (page « Éthique IA » du site, phare de Pontusval) : `article/aiLevel.ts` (`AI_LEVELS` 1 Fait main, 2 Plume relue,
-  3 Montage assisté, 4 Part non relue ; `phareSvg` = lanterne éteinte au 1, « IA » + 1 à 3 faisceaux), `brief.aiLevel` (absent = 4) + `aiDetail`,
+  3 Montage assisté, 4 Part non relue ; `phareSvg` = lanterne éteinte au 1, « IA » + 1 à 3 faisceaux), `brief.aiLevel` (absent = 4) (+ `aiDetail` ancien, plus saisi ni affiché),
   réglage `AiLevelField` (section Classement), aperçu `PhareBlock` ; envoyé en `niveau_ia` (fiche JSON et article de `articleFromBrief`), compté
   dans `contentSignature` seulement s'il est réglé. Code.gs : `phareBlock_(ia, signature)` = toute la fin d'article (articles de l'appli, réécriture = niveau 4) :
   groupe `monmontage-phare-ia` contenant un bloc média-texte (phare à gauche 24 %, lié à `ethiqueUrl_` (`ETHIQUE_IA_URL`) ; à droite signature de la plume,
-  `AI_NOTICE`, « Utilisation de l'IA : niveau N sur 4 » + détail ; non empilé sur téléphone), puis l'échelle ; sans image : texte seul.
+  `AI_NOTICE`, « Utilisation de l'IA : niveau N sur 4 » (lien vers la page Éthique) ; non empilé sur téléphone) ; ni détail ni échelle (la page
+  Éthique les donne) ; sans image : texte seul.
   Aperçu : `PhareBlock` (signature, notice) dans articlePreview.tsx, même disposition ;
   PNG `PHARE_PNG` envoyés une fois dans la médiathèque (`phareMedia_`, propriété `phare:v1:<n>`), exclus de Village en images (`phareMediaIds_`).
 - Génériques/cartons/légendes : `render/painter.ts` (port fidèle de Painter.kt, maquette 960×540 × s).

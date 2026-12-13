@@ -7,10 +7,9 @@ export function Phare({ level, width = 120 }: { level: AiLevel; width?: number }
   return <span className="phare" style={{ width, display: 'inline-block', lineHeight: 0 }} dangerouslySetInnerHTML={{ __html: phareSvg(level).replace('width="200" height="140"', 'width="100%" height="auto"') }} />
 }
 
-/** Fin d'article, comme sur le site : phare à gauche ; signature de la plume, mention IA et niveau à droite ; échelle dessous. */
+/** Fin d'article, comme sur le site : phare à gauche ; signature de la plume, mention de relecture et niveau à droite. */
 export function PhareBlock({ brief, signature, notice }: { brief: ArticleBrief; signature?: string; notice?: string }) {
   const n = aiLevelOf(brief)
-  const detail = (brief.aiDetail ?? '').trim() || aiLevelInfo(n).detail
   return (
     <div className="phare-block">
       <div className="phare-row">
@@ -19,10 +18,8 @@ export function PhareBlock({ brief, signature, notice }: { brief: ArticleBrief; 
           {signature && <p><em>{signature}</em></p>}
           {notice && <p className="ap-small">{notice}</p>}
           <p><strong>Utilisation de l'IA : niveau {n} sur 4</strong> ({aiLevelInfo(n).name})</p>
-          <p className="ap-small">{detail}</p>
         </div>
       </div>
-      <p className="ap-small">{AI_LEVELS.map((l, i) => <span key={l.n}>{i > 0 && ' · '}{l.n === n ? <strong>{l.n} {l.name}</strong> : `${l.n} ${l.name}`}</span>)}</p>
     </div>
   )
 }
@@ -41,10 +38,6 @@ export function AiLevelField({ brief: b, onChange }: { brief: ArticleBrief; onCh
         ))}
       </div>
       <span className="body-sm muted">{aiLevelInfo(n).meaning}{b.aiLevel ? '' : ' Niveau 4 par défaut.'}</span>
-      <label className="col" style={{ gap: 4 }}>
-        <span className="field-label">Phrase sous le phare (facultatif)</span>
-        <textarea className="textarea" rows={2} value={b.aiDetail ?? ''} placeholder={aiLevelInfo(n).detail} onChange={e => onChange({ aiDetail: e.target.value })} />
-      </label>
     </div>
   )
 }
