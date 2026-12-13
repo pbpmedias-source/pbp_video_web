@@ -547,9 +547,8 @@ function articleHtml_(a, fiche, media) {
   }
   parts.push(withoutAiNotice_(a.corps_html))
   if (media && media.length) parts.push(galleryBlock_(media, fiche.credit_photo))
-  parts.push('<p><em>' + esc_(articleSignature_(a)) + '</em></p>')
-  parts.push('<p><small>' + esc_(AI_NOTICE) + '</small></p>') // mention IA : une seule fois, toujours en fin d'article
-  parts.push(phareBlock_(a.niveau_ia || fiche.niveau_ia)) // niveau d'utilisation de l'IA (phare, page « Éthique IA »)
+  // Fin d'article : signature de la plume, mention IA (une seule fois) et phare du niveau d'utilisation de l'IA, ensemble.
+  parts.push(phareBlock_(a.niveau_ia || fiche.niveau_ia, articleSignature_(a)))
   return parts.join('\n\n')
 }
 
@@ -2170,7 +2169,7 @@ function reecriture_(post) {
   const html = ['<p><strong>' + esc_(article.chapo) + '</strong></p>'].concat(parts.videos)
     .concat([withoutAiNotice_(article.corps_html)])
     .concat(gallery.length ? [galleryBlock_(gallery, '')] : [])
-    .concat(['<p><em>' + esc_(articleSignature_(article)) + '</em></p>', '<p><small>' + esc_(AI_NOTICE) + '</small></p>', phareBlock_(null)]).join('\n\n')
+    .concat([phareBlock_(null, articleSignature_(article))]).join('\n\n')
   return { parts: parts, article: article, gallery: gallery, legend: legend, html: html }
 }
 
@@ -2511,30 +2510,33 @@ function phareMediaIds_() {
 }
 
 /**
- * Bloc en bas de l'article : « Utilisation de l'IA : niveau N sur 4 », le phare, une phrase de détail et l'échelle des
- * quatre niveaux. ia = { niveau, detail } envoyé par l'appli (absent = niveau 4). Sans image possible : texte seul.
+ * Bloc de fin d'article : la plume et le phare ensemble. À gauche le phare (lien vers la page « Éthique IA »), à droite
+ * la signature de la plume, la mention IA et « Utilisation de l'IA : niveau N sur 4 » avec sa phrase de détail ; dessous,
+ * l'échelle des quatre niveaux. ia = { niveau, detail } envoyé par l'appli (absent = niveau 4). Sans image : texte seul.
  */
-function phareBlock_(ia) {
+function phareBlock_(ia, signature) {
   const n = [1, 2, 3, 4].indexOf(Number(ia && ia.niveau)) >= 0 ? Number(ia.niveau) : 4
   const lv = AI_LEVELS[n]
   const detail = String((ia && ia.detail) || '').trim() || lv.detail
   const url = ethiqueUrl_()
   const attr = function (s) { return esc_(s).replace(/"/g, '&quot;') }
-  let img = ''
-  try {
-    if (PROPS.getProperty('WP_URL')) {
-      const m = phareMedia_(n)
-      img = '<!-- wp:image {"id":' + m.id + ',"width":"150px","sizeSlug":"full","linkDestination":"custom"} -->\n' +
-        '<figure class="wp-block-image size-full is-resized"><a href="' + attr(url) + '"><img src="' + attr(m.url) + '" alt="' +
-        attr("Phare de l'IA : niveau " + n + ' sur 4 (' + lv.nom + ')') + '" class="wp-image-' + m.id + '" style="width:150px"/></a></figure>\n<!-- /wp:image -->'
-    }
-  } catch (err) { console.warn('Phare non envoyé', err) }
-  const scale = [1, 2, 3, 4].map(function (k) { const t = k + ' ' + AI_LEVELS[k].nom; return k === n ? '<strong>' + esc_(t) + '</strong>' : esc_(t) }).join(' · ')
-  return '<!-- wp:group {"className":"monmontage-phare-ia"} -->\n<div class="wp-block-group monmontage-phare-ia">' +
-    '<p><strong>Utilisation de l’IA : niveau ' + n + ' sur 4</strong> (' + esc_(lv.nom) + ')</p>' + (img ? '\n' + img + '\n' : '') +
-    '<p><small>' + esc_(detail) + '</small></p>' +
-    '<p><small>' + scale + ' · <a href="' + attr(url) + '">Comprendre le phare</a></small></p>' +
-    '</div>\n<!-- /wp:group -->'
+  const para = function (html) { return '<!-- wp:paragraph -->\n<p>' + html + '</p>\n<!-- /wp:paragraph -->' }
+  const text = [
+    signature ? para('<em>' + esc_(signature) + '</em>') : '',
+    para('<small>' + esc_(AI_NOTICE) + '</small>'),
+    para('<strong>Utilisation de l’IA : niveau ' + n + ' sur 4</strong> (' + esc_(lv.nom) + ')<br><small>' + esc_(detail) + '</small>'),
+  ].filter(Boolean).join('\n\n')
+  const scale = para('<small>' + [1, 2, 3, 4].map(function (k) { const t = k + ' ' + AI_LEVELS[k].nom; return k === n ? '<strong>' + esc_(t) + '</strong>' : esc_(t) }).join(' · ') +
+    ' · <a href="' + attr(url) + '">Comprendre le phare</a></small>')
+  let m = null
+  try { if (PROPS.getProperty('WP_URL')) m = phareMedia_(n) } catch (err) { console.warn('Phare non envoyé', err) }
+  const inner = m
+    ? '<!-- wp:media-text {"mediaId":' + m.id + ',"mediaLink":"' + attr(url) + '","linkDestination":"custom","href":"' + attr(url) + '","mediaType":"image","mediaWidth":24,"isStackedOnMobile":false,"verticalAlignment":"center"} -->\n' +
+      '<div class="wp-block-media-text is-vertically-aligned-center" style="grid-template-columns:24% auto"><figure class="wp-block-media-text__media"><a href="' + attr(url) + '"><img src="' + attr(m.url) + '" alt="' +
+      attr("Phare de l'IA : niveau " + n + ' sur 4 (' + lv.nom + ')') + '" class="wp-image-' + m.id + ' size-full"/></a></figure><div class="wp-block-media-text__content">' +
+      text + '</div></div>\n<!-- /wp:media-text -->'
+    : text
+  return '<!-- wp:group {"className":"monmontage-phare-ia"} -->\n<div class="wp-block-group monmontage-phare-ia">' + inner + '\n\n' + scale + '</div>\n<!-- /wp:group -->'
 }
 
 /** Pictogrammes du phare (PNG 300×210, fond transparent), générés par src/article/aiLevel.ts (phareSvg). */

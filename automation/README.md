@@ -222,8 +222,9 @@ interview, recopiés mot pour mot ; l'appli écarte tout passage qui ne figure p
 Nécessite la nouvelle version de Code.gs (nouveau déploiement) pour le bouton Claude ; les propositions locales marchent sans.
 
 ## Niveau d'utilisation de l'IA (phare)
-En bas de chaque article publié par l'appli, après la mention sur l'IA : « Utilisation de l'IA : niveau N sur 4 », le phare
-(lanterne éteinte au niveau 1, « IA » et 1 à 3 faisceaux aux niveaux 2 à 4), une phrase de détail et l'échelle des quatre niveaux,
+En fin de chaque article publié par l'appli, un seul bloc réunit la plume et le phare : le phare à gauche (lanterne éteinte
+au niveau 1, « IA » et 1 à 3 faisceaux aux niveaux 2 à 4, lien vers la page Éthique IA), à droite la signature de la plume,
+la mention sur l'IA et « Utilisation de l'IA : niveau N sur 4 » avec une phrase de détail ; dessous, l'échelle des quatre niveaux,
 avec un lien « Comprendre le phare » vers la page Éthique IA (propriété facultative `ETHIQUE_IA_URL`, sinon
 `/index.php/ethique-ia/` du site). Niveau 4 par défaut ; réglage dans l'écran Article › Classement et signature (changer
 le niveau = « Republier mes modifications »). Les quatre images sont envoyées une seule fois dans la médiathèque

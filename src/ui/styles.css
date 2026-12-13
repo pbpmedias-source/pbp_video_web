@@ -392,6 +392,9 @@ a { color: var(--link); }
 .ai-level.sel { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .phare-block { margin-top: 12px; padding-top: 10px; border-top: 1px solid #0002; }
 .phare-block p { margin: 4px 0; }
+.phare-row { display: flex; align-items: center; gap: 12px; }
+.phare-row .phare { flex: none; }
+.phare-text { min-width: 0; }
 
 /* Piste de sous-titres YouTube : rouge à traiter, vert à jour (comme les encadrés de suivi) */
 .captions-line { box-shadow: inset 4px 0 0 var(--cap); }

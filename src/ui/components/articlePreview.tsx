@@ -79,9 +79,7 @@ export function ArticlePreview({ brief: b, onClose }: { brief: ArticleBrief; onC
             {b.photoCredit?.trim() && <p className="ap-small">{b.photoCredit.trim()}</p>}
           </>
         )}
-        <p><em>{a.signature}</em></p>
-        <p className="ap-small">{AI_NOTICE}</p>
-        <PhareBlock brief={b} />
+        <PhareBlock brief={b} signature={a.signature} notice={AI_NOTICE} />
         {(a.etiquettes ?? []).length > 0 && <p className="ap-tags">{a.etiquettes.map(t => <span key={t}>{t}</span>)}</p>}
       </article>
     </div>
