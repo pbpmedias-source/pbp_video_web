@@ -169,10 +169,13 @@ export const defaultBranding = (): Branding => ({ kits: [defaultKit()], defaultK
 export const brandingDefaultKit = (b: Branding) => b.kits.find(k => k.id === b.defaultKitId) ?? b.kits[0]
 export const kitFor = (b: Branding, p: Project) => b.kits.find(k => k.id === p.kitId) ?? brandingDefaultKit(b)
 
-export type MusicTrackId = 'douce' | 'energique' | 'cinematique' | 'lofi' | 'rock'
+export type MusicTrackId = 'douce' | 'energique' | 'pop' | 'electro' | 'funk' | 'cinematique' | 'lofi' | 'rock'
 export const MUSIC_TRACKS: { id: MusicTrackId; label: string; description: string }[] = [
   { id: 'douce', label: 'Douce', description: 'Nappes et arpège, calme · 80 BPM' },
   { id: 'energique', label: 'Énergique', description: 'Rythmée, basse pulsée · 120 BPM' },
+  { id: 'pop', label: 'Pop solaire', description: 'Mélodie qui reste en tête, claps · 120 BPM' },
+  { id: 'electro', label: 'Électro', description: 'Nappes pulsées, montée de batterie · 128 BPM' },
+  { id: 'funk', label: 'Funk', description: 'Basse groovy, guitare rythmique, cuivres · 112 BPM' },
   { id: 'cinematique', label: 'Cinématique', description: 'Cordes amples, émotion · 64 BPM' },
   { id: 'lofi', label: 'Lo-fi', description: 'Détendue, accords jazz · 72 BPM' },
   { id: 'rock', label: 'Rock', description: 'Guitares saturées, batterie franche · 128 BPM' },

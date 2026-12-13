@@ -1,6 +1,7 @@
 /**
- * Les 5 musiques embarquées, composées par l'application elle-même au premier usage
- * (aucun droit d'auteur, aucun fichier audio dans le dépôt). Portage fidèle de
+ * Les 8 musiques embarquées, composées par l'application elle-même au premier usage
+ * (aucun droit d'auteur, aucun fichier audio dans le dépôt). Pop solaire, Électro et Funk
+ * n'existent que dans la version web. Les 5 autres sont un portage fidèle de
  * `render/MusicLibrary.kt` (application Android) : mêmes notes, accords, tempos, timbres,
  * enveloppes, filtres, mixage et normalisation (RMS −16 dBFS), et même générateur pseudo-aléatoire
  * (`java.util.Random(42)` reproduit à l'identique) : le résultat est déterministe.
@@ -20,6 +21,9 @@ export function musicDurationMs(track: MusicTrackId): number {
     case 'cinematique': return 30_000  // 64 BPM, 8 mesures
     case 'lofi': return 26_667         // 72 BPM, 8 mesures
     case 'rock': return 15_000         // 128 BPM, 8 mesures
+    case 'pop': return 16_000          // 120 BPM, 8 mesures
+    case 'electro': return 15_000      // 128 BPM, 8 mesures
+    case 'funk': return (60_000 * 32) / 112 // 112 BPM, 8 mesures (≈ 17,1 s)
   }
 }
 
@@ -143,6 +147,7 @@ class Synth {
   readonly n: number
   readonly buf: Float32Array
   private guitarBuf: Float32Array | null = null
+  private padBuf: Float32Array | null = null
   private readonly rnd = new JavaRandom(42)
   private lastYield = now()
 
@@ -155,6 +160,53 @@ class Synth {
   get guitar(): Float32Array {
     if (!this.guitarBuf) this.guitarBuf = new Float32Array(this.n)
     return this.guitarBuf
+  }
+
+  /** Piste séparée pour les nappes « pompées » au rythme de la grosse caisse (électro). */
+  get pad(): Float32Array {
+    if (!this.padBuf) this.padBuf = new Float32Array(this.n)
+    return this.padBuf
+  }
+
+  /** Mélange la piste des nappes en baissant son volume à chaque temps puis en le remontant (effet « pompe »). */
+  mixPumped(beatS: number, depth: number, level: number): void {
+    const buf = this.buf, pad = this.pad, n = this.n
+    const beatN = beatS * SR
+    for (let i = 0; i < n; i++) {
+      const ph = (i % beatN) / beatN
+      const r = 1 - Math.min(1, ph / 0.55)
+      buf[i] += f32(level * pad[i] * (1 - depth * r * r))
+    }
+  }
+
+  /** Frappe de mains : trois salves de bruit rapprochées puis une courte queue. */
+  clap(startS: number, amp: number): void {
+    const buf = this.buf, n = this.n, rnd = this.rnd
+    const start = Math.trunc(startS * SR)
+    let lp = 0, lp2 = 0
+    const len = Math.trunc(0.22 * SR)
+    for (let i = 0; i < len; i++) {
+      const t = i / SR
+      const e = t < 0.01 ? Math.exp(-t * 300) : t < 0.02 ? Math.exp(-(t - 0.01) * 300) : Math.exp(-(t - 0.02) * 22)
+      const noise = rnd.nextGaussian() * 0.5
+      lp += 0.45 * (noise - lp)           // passe-bande grossier (≈ 1–3 kHz)
+      lp2 += 0.08 * (lp - lp2)
+      buf[(start + i) % n] += f32(amp * e * (lp - lp2) * 2)
+    }
+  }
+
+  /** Charleston ouvert : comme le charleston, en plus long. */
+  openHat(startS: number, amp: number): void {
+    const buf = this.buf, n = this.n, rnd = this.rnd
+    const start = Math.trunc(startS * SR)
+    let prev = 0
+    const len = Math.trunc(0.3 * SR)
+    for (let i = 0; i < len; i++) {
+      const t = i / SR
+      const noise = rnd.nextGaussian() * 0.5
+      const hp = noise - prev; prev = noise
+      buf[(start + i) % n] += f32(amp * hp * Math.exp(-t * 11))
+    }
   }
 
   /** Pause courte si le calcul monopolise le fil principal depuis plus de ~25 ms. */
@@ -289,7 +341,7 @@ class Synth {
     for (let i = 0; i < n; i++) { y += a * (buf[i] - y); buf[i] = y }
   }
 
-  /** Même niveau perçu pour les 5 morceaux (RMS −16 dBFS) ; les crêtes sont arrondies en douceur. */
+  /** Même niveau perçu pour tous les morceaux (RMS −16 dBFS) ; les crêtes sont arrondies en douceur. */
   finish(): Float32Array {
     const buf = this.buf, n = this.n
     let sum = 0
@@ -455,6 +507,128 @@ async function rock(): Promise<Float32Array> {
   return s.finish()
 }
 
+/** Pop solaire : Do – Sol – Lam – Fa, mélodie accrocheuse, accords piqués sur les contretemps, claps. */
+async function pop(): Promise<Float32Array> {
+  const s = new Synth(musicDurationMs('pop'))
+  const beat = 0.5
+  const chords = [[60, 64, 67], [59, 62, 67], [57, 60, 64], [57, 60, 65]]
+  const roots = [36, 43, 45, 41]
+  for (let i = 0; i < 4; i++) {
+    const st = i * beat * 8
+    for (let e = 0; e < 16; e++) {
+      const t = st + (e * beat) / 2
+      // Basse : fondamentale / octave en croches.
+      s.tone(t, beat * 0.4, hz(roots[i] + (e % 4 === 2 ? 12 : 0)), e % 2 === 0 ? 0.2 : 0.14, { attack: 0.004, release: 0.05, wave: SAW, decay: 6.0 })
+      // Accords piqués sur les contretemps.
+      if (e % 2 === 1) for (const m of chords[i]) s.tone(t, 0.12, hz(m), 0.04, { attack: 0.002, release: 0.15, wave: EP, decay: 9.0 })
+    }
+    for (const m of chords[i]) s.tone(st, beat * 8, hz(m - 12), 0.022, { attack: 0.4, release: 0.6, wave: PAD })
+    await s.pause()
+  }
+  // Mélodie (temps, note, durée en temps) : un motif par accord, qui reste en tête.
+  const hook: [number, number, number][] = [
+    [0, 76, 0.5], [0.5, 79, 0.5], [1, 81, 0.5], [1.5, 79, 1], [3, 76, 0.5], [3.5, 74, 0.5], [4, 72, 1], [5.5, 74, 0.5], [6, 76, 1.5],
+    [8, 74, 0.5], [8.5, 79, 0.5], [9, 83, 0.5], [9.5, 81, 1], [11, 79, 0.5], [11.5, 74, 0.5], [12, 71, 1], [13.5, 74, 0.5], [14, 79, 1.5],
+    [16, 76, 0.5], [16.5, 81, 0.5], [17, 84, 0.5], [17.5, 83, 1], [19, 81, 0.5], [19.5, 79, 0.5], [20, 76, 1], [21.5, 79, 0.5], [22, 81, 1.5],
+    [24, 77, 0.5], [24.5, 81, 0.5], [25, 84, 0.5], [25.5, 81, 0.5], [26, 79, 1], [27.5, 77, 0.5], [28, 76, 0.5], [28.5, 74, 0.5], [29, 72, 1], [30, 77, 0.5], [30.5, 74, 0.5], [31, 79, 1],
+  ]
+  for (const [b, m, l] of hook) {
+    s.tone(b * beat, l * beat * 0.9, hz(m), 0.06, { attack: 0.004, release: 0.12, wave: EP, decay: 2.5 })
+    s.tone(b * beat, l * beat * 0.9, hz(m + 12), 0.014, { attack: 0.004, release: 0.1, decay: 4.0 })
+  }
+  await s.pause()
+  for (let b = 0; b < 32; b++) {
+    const t = b * beat
+    s.kick(t, 0.5)
+    if (b % 2 === 1) s.clap(t, 0.32)
+    s.hat(t + beat / 2, 0.09)
+    s.hat(t + beat / 4, 0.03); s.hat(t + (3 * beat) / 4, 0.03)
+    await s.pause()
+  }
+  s.crash(0.0, 0.09)
+  return s.finish()
+}
+
+/** Électro : Lam – Fa – Do – Sol, nappes pompées au rythme de la grosse caisse, arpège, montée de caisse claire en fin de boucle. */
+async function electro(): Promise<Float32Array> {
+  const s = new Synth(musicDurationMs('electro'))
+  const beat = 60.0 / 128
+  const chords = [[57, 60, 64], [57, 60, 65], [55, 60, 64], [55, 59, 62]]
+  const roots = [33, 29, 36, 31]
+  for (let i = 0; i < 4; i++) {
+    const st = i * beat * 8
+    const ch = chords[i]
+    for (const m of ch) {
+      s.tone(st, beat * 8, hz(m) * 1.003, 0.05, { attack: 0.02, release: 0.1, wave: SAW, target: s.pad })
+      s.tone(st, beat * 8, hz(m) * 0.997, 0.05, { attack: 0.02, release: 0.1, wave: SAW, target: s.pad })
+    }
+    await s.pause()
+    for (let e = 0; e < 16; e++) {           // basse sur les contretemps (« pompe »)
+      if (e % 2 === 1) s.tone(st + (e * beat) / 2, beat * 0.4, hz(roots[i] + 12), 0.24, { attack: 0.003, release: 0.04, wave: SAW, decay: 5.0 })
+    }
+    for (let q = 0; q < 32; q++) {           // arpège en doubles croches
+      const m = [ch[0], ch[1], ch[2], ch[1] + 12, ch[2] + 12, ch[1] + 12, ch[2], ch[1]][q % 8] + 12
+      s.tone(st + (q * beat) / 4, 0.08, hz(m), q % 4 === 0 ? 0.04 : 0.028, { attack: 0.002, release: 0.08, wave: SAW, decay: 14.0 })
+    }
+    await s.pause()
+  }
+  s.mixPumped(beat, 0.85, 0.9)
+  await s.pause()
+  for (let b = 0; b < 32; b++) {
+    const t = b * beat
+    s.kick(t, 0.55)
+    if (b % 2 === 1) s.clap(t, 0.28)
+    s.openHat(t + beat / 2, 0.07)
+    s.hat(t + beat / 4, 0.03); s.hat(t + (3 * beat) / 4, 0.03)
+    await s.pause()
+  }
+  // Montée : caisse claire en croches puis doubles croches, de plus en plus forte, sur la dernière mesure.
+  for (let k = 0; k < 4; k++) s.snare((28 + k) * beat, 0.05 + 0.02 * k)
+  for (let k = 0; k < 8; k++) s.snare(30 * beat + (k * beat) / 4, 0.1 + 0.02 * k)
+  s.crash(0.0, 0.11)
+  return s.finish()
+}
+
+/** Funk : Mim7 – La7, basse syncopée, guitare rythmique étouffée, coups de cuivres, batterie en doubles croches. */
+async function funk(): Promise<Float32Array> {
+  const s = new Synth(musicDurationMs('funk'))
+  const beat = 60.0 / 112
+  const sx = beat / 4                          // double croche
+  const bar = beat * 4
+  const chords = [[52, 55, 59, 62], [52, 55, 59, 62], [57, 61, 64, 67], [57, 61, 64, 67]]
+  const roots = [28, 28, 33, 33]
+  // Basse : position (en doubles croches), intervalle, volume.
+  const bass: [number, number, number][] = [[0, 0, 0.26], [3, 0, 0.16], [6, 12, 0.2], [8, 0, 0.24], [10, 10, 0.16], [11, 12, 0.18], [14, 7, 0.2]]
+  for (let i = 0; i < 8; i++) {
+    const st = i * bar
+    const c = Math.floor(i / 2) % 4
+    for (const [p, iv, a] of bass) s.tone(st + p * sx, sx * 1.6, hz(roots[c] + iv), a, { attack: 0.003, release: 0.04, wave: SAW, decay: 5.5 })
+    // Guitare : doubles croches étouffées, accents sur les contretemps des temps 2 et 4.
+    for (let q = 0; q < 16; q++) {
+      const accent = q === 6 || q === 14
+      const amp = accent ? 0.13 : q % 2 === 1 ? 0.045 : 0.03
+      for (const m of chords[c].slice(1)) s.tone(st + q * sx, accent ? sx * 0.9 : sx * 0.3, hz(m), amp, { attack: 0.002, release: 0.03, wave: SAW, decay: accent ? 8.0 : 30.0, target: s.guitar })
+    }
+    // Cuivres : coup court sur le « et » du 4 de chaque mesure paire, vers l'accord suivant.
+    if (i % 2 === 1) {
+      const next = chords[Math.floor(((i + 1) % 8) / 2) % 4]
+      for (const m of next) {
+        s.tone(st + 3.5 * beat, beat * 0.35, hz(m + 12) * 1.004, 0.035, { attack: 0.015, release: 0.08, wave: SAW })
+        s.tone(st + 3.5 * beat, beat * 0.35, hz(m + 12) * 0.996, 0.035, { attack: 0.015, release: 0.08, wave: SAW })
+      }
+    }
+    await s.pause()
+    // Batterie.
+    s.kick(st, 0.55); s.kick(st + 7 * sx, 0.38); s.kick(st + 10 * sx, 0.45)
+    s.snare(st + beat, 0.26); s.snare(st + 3 * beat, 0.26)
+    s.snare(st + 9 * sx, 0.04, true); s.snare(st + 15 * sx, 0.05, true)   // notes fantômes
+    for (let q = 0; q < 16; q++) s.hat(st + q * sx, q % 2 === 0 ? 0.07 : 0.035)
+    await s.pause()
+  }
+  s.mixGuitar(2.0, 0.55)
+  return s.finish()
+}
+
 // ---------------- API publique ----------------
 
 const cache = new Map<MusicTrackId, Promise<{ sampleRate: number; channels: Float32Array[] }>>()
@@ -473,6 +647,9 @@ export function generateMusic(track: MusicTrackId): Promise<{ sampleRate: number
         : track === 'energique' ? await energique()
         : track === 'cinematique' ? await cinematique()
         : track === 'lofi' ? await lofi()
+        : track === 'pop' ? await pop()
+        : track === 'electro' ? await electro()
+        : track === 'funk' ? await funk()
         : await rock()
       return { sampleRate: SR, channels: [pcm] }
     })()

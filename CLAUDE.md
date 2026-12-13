@@ -32,6 +32,9 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
 - Export vertical 9:16 (`VERTICAL_SPEC` 1080×1920, `store.startExport(true)`, `Project.verticalExport` à part de `lastExport`,
   compris dans `usedMediaIds`) : médias en plein cadre (`frameFor`, point de cadrage gardé), génériques/cartons dessinés en 16:9 à la
   largeur puis posés sur leur fond flouté (`portraitCard`), légendes et logo adaptés en portrait dans painter.ts (h > w).
+- Musiques embarquées (`render/musicLibrary.ts`, synthétisées, boucles mono 44,1 kHz, RMS −16 dBFS) : les 5 de l'appli Android
+  + 3 propres au web, énergiques (`pop` Pop solaire 120 BPM, `electro` Électro 128 BPM avec nappes pompées `mixPumped`, `funk` Funk 112 BPM) ;
+  `clap`, `openHat`, piste `pad` ajoutés au Synth ; liste et libellés dans `MUSIC_TRACKS` (model.ts).
 - Son d'ambiance des illustrations (`Clip.ambience`, absent = 15 %, `clipSourceVolume`) mixé sous la musique.
 - Sous-titres incrustés (`ui/screens/SubtitlesScreen.tsx`, carte « Sous-titres » de Gestion de la vidéo) : transcription sur l'appareil
   par Whisper (`@huggingface/transformers` 3.8.1, `subtitles/whisperWorker.ts` en worker ES, WebGPU sinon wasm q8 ; modèles
