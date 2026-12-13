@@ -226,7 +226,7 @@ En fin de chaque article publié par l'appli, un seul bloc réunit la plume et l
 au niveau 1, « IA » et 1 à 3 faisceaux aux niveaux 2 à 4, lien vers la page Éthique IA), à droite la signature de la plume,
 la mention de relecture et « Utilisation de l'IA : niveau N sur 4 » (rien d'autre : les explications sont sur la page Éthique IA,
 vers laquelle mènent le phare et le niveau (propriété facultative `ETHIQUE_IA_URL`, sinon
-`/index.php/ethique-ia/` du site). Niveau 4 par défaut ; réglage dans l'écran Article › Classement et signature (changer
+`/index.php/ethique-ia/` du site)). Niveau 4 par défaut ; réglage dans l'écran Article › Classement et signature (changer
 le niveau = « Republier mes modifications »). Les quatre images sont envoyées une seule fois dans la médiathèque
 (propriétés `phare:v1:1` à `phare:v1:4`) et ne sont jamais reprises dans « Village en images ». Les articles réécrits par les
 plumes reçoivent le niveau 4. Nécessite la nouvelle version de Code.gs (nouveau déploiement).
