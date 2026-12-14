@@ -163,7 +163,13 @@ export function PublishedStatus({ brief: b, site = false }: { brief: ArticleBrie
 }
 
 /** Profil Reporter : pas de rédaction ni de publication, l'owner s'en charge après validation. */
-export function ArticleActions(props: { brief: ArticleBrief; onInvalid: () => void; onReveal?: (section: string) => void }) {
+/**
+ * scope (assistant) : seulement l'action d'une étape — « draft » = rédiger la version 1 sans rien publier, « relaunch » =
+ * relancer la rédaction (version 2), « publish » = publier l'article rédigé ; sans scope : toutes les actions.
+ */
+export type ActionScope = 'draft' | 'relaunch' | 'publish'
+
+export function ArticleActions(props: { brief: ArticleBrief; onInvalid: () => void; onReveal?: (section: string) => void; scope?: ActionScope }) {
   const role = useApp(s => s.role)
   if (role === 'reporter') return (
     <div className="col" style={{ gap: 8 }}>
@@ -174,7 +180,7 @@ export function ArticleActions(props: { brief: ArticleBrief; onInvalid: () => vo
   return <OwnerArticleActions {...props} />
 }
 
-function OwnerArticleActions({ brief: b, onInvalid, onReveal }: { brief: ArticleBrief; onInvalid: () => void; onReveal?: (section: string) => void }) {
+function OwnerArticleActions({ brief: b, onInvalid, onReveal, scope }: { brief: ArticleBrief; onInvalid: () => void; onReveal?: (section: string) => void; scope?: ActionScope }) {
   const project = useApp(s => s.project)
   const [config, setConfig] = useState<RedactionConfig | null | undefined>(undefined)
   const [progress, setProgress] = useState<PipelineProgress | null>(null)
@@ -257,7 +263,7 @@ function OwnerArticleActions({ brief: b, onInvalid, onReveal }: { brief: Article
           <span>{awaitingAuth === 'youtube' ? 'Une autorisation YouTube est nécessaire pour envoyer la vidéo.' : 'Une autorisation Google Drive est nécessaire pour envoyer la fiche et les photos.'} La suite reprend automatiquement.</span>
           <button className="btn block" onClick={() => void run(mode, awaitingAuth)}>{awaitingAuth === 'youtube' ? 'Autoriser YouTube et continuer' : 'Autoriser Google Drive et continuer'}</button>
         </div>
-      ) : !published ? (
+      ) : !published ? (scope && scope !== 'draft' ? null : (
         <>
           <button className="btn lg block" disabled={busy || !config} onClick={() => void run('draft')}>
             {progress && mode === 'draft' ? 'Claude rédige l\'article…' : "Rédiger l'article (sans rien publier)"}
@@ -266,11 +272,36 @@ function OwnerArticleActions({ brief: b, onInvalid, onReveal }: { brief: Article
             Étape 1 : Claude rédige l'article d'après la fiche. Il revient ici pour relecture et corrections ; ni la vidéo ni l'article ne sont mis en ligne.
             Étape 2 : « Publier ».
           </span>
-          <button className="btn-text" style={{ alignSelf: 'flex-start', paddingLeft: 0 }} disabled={busy || !config} onClick={() => void run('publish')}>
-            {progress && mode === 'publish' ? 'Publication en cours…' : 'Ou tout faire d\'un coup (rédiger et publier)'}
-          </button>
+          {!scope && (
+            <button className="btn-text" style={{ alignSelf: 'flex-start', paddingLeft: 0 }} disabled={busy || !config} onClick={() => void run('publish')}>
+              {progress && mode === 'publish' ? 'Publication en cours…' : 'Ou tout faire d\'un coup (rédiger et publier)'}
+            </button>
+          )}
         </>
-      ) : isDraft ? (
+      )) : isDraft ? (scope === 'draft' ? null : scope === 'relaunch' ? (
+        <>
+          {ch.fiche && <span className="body-sm muted">La fiche a changé depuis la version 1 (réponses, faits…) : Claude en tiendra compte.</span>}
+          <button className="btn lg block" disabled={busy || !config} onClick={() => setChoosing(true)}>
+            {progress && mode === 'draft' ? (complete ? 'Claude complète l\'article…' : 'Rédaction en cours…') : 'Rédiger la version 2 (rien n\'est publié)'}
+          </button>
+          {(b.history ?? []).length > 0 && (
+            <button className="btn-text" style={{ alignSelf: 'flex-start', paddingLeft: 0 }} disabled={busy} onClick={() => setVersions(true)}>
+              Revenir à une version précédente ({b.history!.length})
+            </button>
+          )}
+        </>
+      ) : scope === 'publish' ? (
+        <>
+          {onReveal && <PublishChecklist brief={b} onReveal={onReveal} />}
+          <button className="btn lg block" disabled={busy || !config} onClick={() => void run('publishDraft')}>
+            {progress && mode === 'publishDraft' ? 'Publication en cours…' : videoIncluded() ? 'Publier : vidéo sur YouTube et article dans WordPress' : "Publier l'article dans WordPress"}
+          </button>
+          <span className="body-sm muted">
+            {needsYouTube() && `La vidéo sera ${project.lastExport && !videoOutdated() ? '' : 'exportée puis '}envoyée sur YouTube en non répertoriée et intégrée à l'article. `}
+            L'article arrive en brouillon dans WordPress : il n'est mis en ligne sur le site qu'à l'étape suivante, par vous.
+          </span>
+        </>
+      ) : (
         <>
           <div className="notice info">
             <b>Article rédigé, pas encore publié.</b> Relisez et corrigez le titre, le chapô, le texte et les légendes ci-dessous, puis publiez.
@@ -293,7 +324,7 @@ function OwnerArticleActions({ brief: b, onInvalid, onReveal }: { brief: Article
             </button>
           )}
         </>
-      ) : (
+      )) : scope ? null : (
         <>
           {(changes.length > 0 || ch.fiche) && articleSituation(b).state === 'pending' && (
             <div className="notice info" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -358,13 +389,13 @@ function OwnerArticleActions({ brief: b, onInvalid, onReveal }: { brief: Article
       )}
       {progress && <PipelineSteps progress={progress} mode={mode} withVideo={withVideo} withDrive={mode === 'publish' || ch.media} />}
 
-      <div className="grid-2">
+      {!scope && <div className="grid-2">
         <button className="btn-outline" style={{ height: 44 }} disabled={busy} onClick={() => void sendOnly()}>
           {sending ? 'Envoi…' : b.drive ? <><IcCheck size={16} /> Fiche dans Drive</> : 'Fiche dans Drive'}
         </button>
         <button className="btn-outline" style={{ height: 44 }} onClick={() => void copy()}><IcCopy size={16} /> Copier la fiche</button>
-      </div>
-      {b.drive && <span className="body-sm muted">Fiche envoyée le {when(b.drive.sentAt)} · <a href={docUrl(b.drive.docId)} target="_blank" rel="noopener">ouvrir</a></span>}
+      </div>}
+      {b.drive && !scope && <span className="body-sm muted">Fiche envoyée le {when(b.drive.sentAt)} · <a href={docUrl(b.drive.docId)} target="_blank" rel="noopener">ouvrir</a></span>}
     </div>
   )
 }

@@ -5,8 +5,8 @@
 import type { ReactNode } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import type { ArticleBrief, BriefPerson, BriefQuote, GalleryPhoto } from '../../article/brief'
-import { openQuestions, WRITER_PROFILES, writerInfo, ARTICLE_FORMATS, ARTICLE_LENGTHS, MAX_GALLERY, prefillBrief, refreshBrief } from '../../article/brief'
-import { migrateBrief } from '../../article/pipeline'
+import { allQuestions, openQuestions, WRITER_PROFILES, writerInfo, ARTICLE_FORMATS, ARTICLE_LENGTHS, MAX_GALLERY } from '../../article/brief'
+import { syncBrief } from '../../article/pipeline'
 import { refreshWpStatus } from '../../article/wpStatus'
 import type { WpTaxonomy } from '../../automation/redaction'
 import { cachedTaxonomy, categoryTree, fetchTaxonomy, getRedactionConfig } from '../../automation/redaction'
@@ -14,6 +14,7 @@ import { ArticleActions, PublishedStatus, articleSituation, followUpFamily } fro
 import { ArticlePreview } from '../components/articlePreview'
 import { SocialTexts } from '../components/socialTexts'
 import { QuoteSuggestions } from '../components/quoteSuggestions'
+import { QuestionsPanel, SuggestQuestions } from '../components/questions'
 import { AiLevelField } from '../components/aiLevel'
 import { aiLevelOf } from '../../article/aiLevel'
 import { FoldSection, useFoldState, type FoldFamily } from '../components/foldSection'
@@ -42,7 +43,7 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
   // Première ouverture : fiche pré-remplie ; ensuite, on complète avec les nouveautés du montage
   // (et on reprend le texte des articles publiés avec une version précédente).
   useEffect(() => {
-    store.setArticle(migrateBrief(project.article ? refreshBrief(project.article, project) : prefillBrief(project)))
+    syncBrief()
     void prepareAuth()
     if (store.get().role === 'owner') void refreshWpStatus().catch(() => undefined) // statut WordPress à jour
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -71,24 +72,16 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
   // Titres proposés par Claude (titre d'origine et variantes), sauf celui déjà choisi.
   const titleIdeas = r?.article ? [r.article.titre, ...(r.article.variantes_titre ?? [])]
     .map(t => (t ?? '').trim()).filter((t, i, all) => t && t !== b.subject.trim() && all.indexOf(t) === i) : []
-  // Informations manquantes signalées par Claude, et réponses déjà données (transmises dans la fiche).
-  const complements = b.complements ?? []
-  const answerOf = (q: string) => complements.find(c => c.question === q)?.answer ?? ''
-  const setAnswer = (q: string, answer: string) => set({
-    complements: complements.some(c => c.question === q) ? complements.map(c => (c.question === q ? { ...c, answer } : c)) : [...complements, { question: q, answer }],
-  })
   // Messages de la rédaction (plume remplacée, compte WordPress absent) : affichés comme informations, pas comme questions.
   const isNote = (m: string) => /^(Plume remplacée|Compte WordPress de la plume)/i.test(m)
   const plumeNotes = (r?.missing ?? []).filter(isNote)
-  const ignoredSet = new Set(b.ignoredQuestions ?? [])
-  const allQuestions = (r?.missing ?? []).filter(m => !isNote(m))
-  const missingNow = allQuestions.filter(m => !ignoredSet.has(m))
-  const ignoredNow = allQuestions.filter(m => ignoredSet.has(m))
+  // Questions de Claude (proposées pour compléter la fiche ou signalées par la rédaction) et réponses déjà données.
+  const questions = allQuestions(b)
+  const ignoredCount = questions.filter(q => (b.ignoredQuestions ?? []).includes(q)).length
   const stillOpen = openQuestions(b)
-  const ignore = (q: string, on: boolean) => set({ ignoredQuestions: on ? [...(b.ignoredQuestions ?? []).filter(x => x !== q), q] : (b.ignoredQuestions ?? []).filter(x => x !== q) })
+  const answered = (b.complements ?? []).filter(c => c.answer.trim()).length
   // Plume utilisée par la dernière rédaction (sinon celle choisie dans la fiche).
   const plumeLabel = r?.profile || (b.writer && b.writer !== 'auto' ? b.writer : '')
-  const olderAnswers = complements.filter(c => c.answer.trim() && !allQuestions.includes(c.question))
 
   // Sections repliables : regroupées par usage, ouvertes au clic (résumé d'une ligne quand elles sont fermées).
   const gallery = b.gallery ?? []
@@ -136,41 +129,14 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
   const classementSummary = [b.category || 'Sans catégorie', plural(tagCount, 'étiquette'), b.author, `IA niveau ${aiLevelOf(b)}`].filter(Boolean).join(' · ')
 
   const sections = {
-    completer: (allQuestions.length > 0 || olderAnswers.length > 0) && sec('completer', 'À compléter',
-      [stillOpen.length ? `${plural(stillOpen.length, 'question')} de Claude` : allQuestions.length ? 'Questions traitées' : 'Compléments déjà donnés',
-        ignoredNow.length && `${ignoredNow.length} ignorée${ignoredNow.length > 1 ? 's' : ''}`].filter(Boolean).join(' · '), (
+    completer: sec('completer', 'À compléter',
+      [stillOpen.length ? `${plural(stillOpen.length, 'question')} de Claude` : questions.length ? 'Questions traitées' : answered ? 'Compléments déjà donnés' : 'Claude propose les questions qui manquent',
+        ignoredCount && `${ignoredCount} ignorée${ignoredCount > 1 ? 's' : ''}`].filter(Boolean).join(' · '), (
         <>
-          <span className="body-sm muted">Informations que Claude n'a pas trouvées dans la fiche. Répondez ici, puis « Relancer la rédaction › Compléter l'article actuel » pour les intégrer. Une question sans objet peut être ignorée : elle ne compte plus dans le suivi.</span>
-          {missingNow.map(q => (
-            <div key={q} className="col" style={{ gap: 2 }}>
-              <Field label={q} id={`q-${q.slice(0, 30).replace(/\W+/g, '-')}`}>
-                <textarea id={`q-${q.slice(0, 30).replace(/\W+/g, '-')}`} className="textarea" rows={2} placeholder="Votre réponse (laisser vide si inconnue)" value={answerOf(q)} onChange={e => setAnswer(q, e.target.value)} />
-              </Field>
-              {!answerOf(q).trim() && <button className="btn-text" style={{ alignSelf: 'flex-end' }} onClick={() => ignore(q, true)}>Ignorer cette question</button>}
-            </div>
-          ))}
-          {ignoredNow.length > 0 && (
-            <>
-              <span className="field-label">Questions ignorées (non comptées dans le suivi)</span>
-              {ignoredNow.map(q => (
-                <div key={q} className="row ignored-question" style={{ gap: 8, alignItems: 'center' }}>
-                  <span className="body-sm muted grow">{q}</span>
-                  <button className="btn-text" onClick={() => ignore(q, false)}>Rétablir</button>
-                </div>
-              ))}
-            </>
-          )}
-          {olderAnswers.length > 0 && (
-            <>
-              <span className="field-label">Compléments déjà donnés</span>
-              {olderAnswers.map(c => (
-                <Field key={c.question} label={c.question} id={`q-${c.question.slice(0, 30).replace(/\W+/g, '-')}`}>
-                  <textarea id={`q-${c.question.slice(0, 30).replace(/\W+/g, '-')}`} className="textarea" rows={2} value={c.answer} onChange={e => setAnswer(c.question, e.target.value)} />
-                </Field>
-              ))}
-            </>
-          )}
-          {stillOpen.length > 1 && <button className="btn-text" style={{ alignSelf: 'flex-start', paddingLeft: 0 }} onClick={() => set({ ignoredQuestions: [...new Set([...(b.ignoredQuestions ?? []), ...stillOpen])] })}>Ignorer les {stillOpen.length} questions sans réponse</button>}
+          <QuestionsPanel brief={b} intro={r
+            ? "Informations que Claude n'a pas trouvées. Répondez ici, puis « Relancer la rédaction › Compléter l'article actuel » pour les intégrer. Une question sans objet peut être ignorée : elle ne compte plus dans le suivi."
+            : 'Questions de Claude pour compléter la fiche avant la rédaction (il relit la fiche, les transcriptions des interviews et les réponses déjà données). Une question sans objet peut être ignorée.'} />
+          <SuggestQuestions brief={b} />
         </>
       ), stillOpen.length > 0),
     texte: content && sec('texte', "Texte de l'article", b.subject || 'Titre à saisir', (
@@ -289,7 +255,7 @@ export function ArticleScreen({ onBack }: { onBack: () => void }) {
           <div className="col" style={{ gap: 10 }}>
             {r && <FoldSection key="situation" id="situation" family={followUpFamily(followUp)} title="Situation de l'article" summary={situationSummary}
               accent={needsAction} open={folds.isOpen('situation')} onToggle={() => folds.toggle('situation')}>{actionsBlock}</FoldSection>}
-            {r ? <>{sections.completer}{sections.texte}</> : sections.essentiel}
+            {r ? <>{sections.completer}{sections.texte}</> : <>{sections.essentiel}{sections.completer}</>}
             {sections.faits}{sections.personnes}{sections.redaction}
           </div>
           <div className="col" style={{ gap: 10 }}>

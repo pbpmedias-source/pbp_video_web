@@ -221,6 +221,12 @@ ou **Choisir les citations avec Claude** (action `citations`, ouverte aussi aux 
 interview, recopiés mot pour mot ; l'appli écarte tout passage qui ne figure pas tel quel dans la transcription.
 Nécessite la nouvelle version de Code.gs (nouveau déploiement) pour le bouton Claude ; les propositions locales marchent sans.
 
+## Questions pour compléter la fiche (assistant, étape 3)
+Action `questions` (ouverte aussi aux reporters) : Claude reçoit tout ce qui est connu du sujet (fiche avec transcriptions
+des interviews et réponses déjà données, article rédigé s'il existe, questions déjà répondues ou ignorées) et propose
+8 questions au plus, sans reposer ce qui est déjà connu. Les réponses sont transmises dans la fiche
+(`informations_complementaires`), comme celles de la rédaction. Nécessite la nouvelle version de Code.gs (nouveau déploiement).
+
 ## Niveau d'utilisation de l'IA (phare)
 En fin de chaque article publié par l'appli, un seul bloc réunit la plume et le phare : le phare à gauche (lanterne éteinte
 au niveau 1, « IA » et 1 à 3 faisceaux aux niveaux 2 à 4, lien vers la page Éthique IA), à droite la signature de la plume,

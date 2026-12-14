@@ -163,6 +163,7 @@ function doPost(e) {
     if (req.action === 'generique') return json_(Object.assign({ ok: true }, cardTexts_(req.source || {})))
     if (req.action === 'citations') return json_(Object.assign({ ok: true }, quoteIdeas_(req.interviews || [])))
     if (req.action === 'sous_titres') return json_(Object.assign({ ok: true }, subtitleFix_(req.lignes || [], req.contexte || {})))
+    if (req.action === 'questions') return json_(Object.assign({ ok: true }, briefQuestions_(req.fiche || {}, req.article || null, req.deja || [])))
     // Tout le reste (rédaction, publication, réception des projets) est réservé à l'owner.
     if (who.role !== 'owner') return json_({ ok: false, error: 'Action réservée au profil Owner.' })
     if (req.action === 'a_valider') return json_({ ok: true, envois: submissions_(null) })
@@ -942,6 +943,34 @@ function quoteIdeas_(interviews) {
   const list = interviews.slice(0, 20).map(function (t, i) { return { n: i + 1, personne: String(t.personne || ''), paroles: String(t.paroles || '').slice(0, 15000) } })
   const r = claude_(QUOTES_PROMPT, [{ type: 'text', text: 'Interviews :\n' + JSON.stringify(list, null, 2) }], QUOTES_SCHEMA, 4000, 'low')
   return { interviews: (r.interviews || []).filter(function (x) { return x && x.n >= 1 && x.n <= list.length }) }
+}
+
+const QUESTIONS_PROMPT = `Tu es secrétaire de rédaction d'un média d'information locale (PBP Médias). On te donne tout ce qui
+est connu d'un sujet : la fiche du reporter (faits, personnes, citations, contexte), les transcriptions des interviews de la
+vidéo, les réponses déjà données et, s'il existe, l'article déjà rédigé. Pose les questions qui permettront d'écrire un
+article complet et exact.
+- Cherche ce qui manque vraiment au lecteur : qui (nom complet et fonction exacte des personnes citées), quoi, quand
+  (date, horaires), où (lieu précis), combien (chiffres, prix, participants), pourquoi, la suite (prochaine date, contact,
+  inscription, site).
+- Vérifie d'abord dans TOUTES les sources fournies : ne pose jamais une question dont la réponse y figure déjà, même
+  formulée autrement (une transcription d'interview compte), ni une question de la liste « déjà posées ».
+- Demande aussi de confirmer l'orthographe d'un nom propre seulement s'il n'apparaît qu'à l'oral (transcription).
+- Une question = une seule information, courte, à laquelle on répond en une ligne ; tutoiement interdit, vouvoiement neutre.
+- 8 questions au plus, de la plus importante à la moins importante ; aucune si la fiche est complète.
+- Écris toujours « Plounéour-Brignogan-Plages » ainsi (trois majuscules, traits d'union), sans mention du département.
+Pas d'emoji.`
+
+const QUESTIONS_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['questions'],
+  properties: { questions: { type: 'array', items: { type: 'string' } } },
+}
+
+/** Questions pour compléter la fiche, d'après tout ce qui est connu (fiche, transcriptions, réponses, article rédigé). */
+function briefQuestions_(fiche, article, deja) {
+  const known = { fiche: fiche, article_redige: article || null, questions_deja_posees: (Array.isArray(deja) ? deja : []).slice(0, 60) }
+  const text = 'Voici tout ce qui est connu du sujet. Propose les questions utiles.\n\n' + JSON.stringify(known, null, 2).slice(0, 60000)
+  const r = claude_(QUESTIONS_PROMPT, [{ type: 'text', text: text }], QUESTIONS_SCHEMA, 3000, 'low')
+  return { questions: (r.questions || []).map(function (q) { return String(q || '').trim() }).filter(Boolean).slice(0, 8) }
 }
 
 const SUBTITLE_PROMPT = `Tu relis des sous-titres produits par une transcription automatique (Whisper) d'une vidéo

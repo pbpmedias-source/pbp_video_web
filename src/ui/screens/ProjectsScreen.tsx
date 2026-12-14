@@ -7,12 +7,12 @@ import { BottomSheet, Dialog, DurationBadge, IconTile, MediaThumbnail, RenameDia
 import { BackupPanel, RestoreButton, taille } from '../components/backup'
 import type { Submission } from '../../collab/submissions'
 import { downloadSubmission, importSubmission, pendingSubmissions } from '../../collab/submissions'
-import { IcAdd, IcDelete, IcDownload, IcEdit, IcGrid, IcLines, IcList, IcMore, IcSearch, IcSettings, IcTransition, IcWarning, IcYouTube } from '../icons'
+import { IcAdd, IcCheck, IcDelete, IcDownload, IcEdit, IcGrid, IcLines, IcList, IcMore, IcSearch, IcSettings, IcTransition, IcWarning, IcYouTube } from '../icons'
 import { useKeepAwake } from '../components/keepAwake'
 
 const RECENT_COUNT = 4
 
-export function ProjectsScreen({ onOpen, onSettings, onLibrary, onYouTube }: { onOpen: () => void; onSettings: () => void; onLibrary: () => void; onYouTube: () => void }) {
+export function ProjectsScreen({ onOpen, onSettings, onLibrary, onYouTube, onAssistant }: { onOpen: () => void; onSettings: () => void; onLibrary: () => void; onYouTube: () => void; onAssistant: () => void }) {
   const projects = useApp(s => s.projects)
   const role = useApp(s => s.role)
   const account = useApp(s => s.account)
@@ -34,8 +34,11 @@ export function ProjectsScreen({ onOpen, onSettings, onLibrary, onYouTube }: { o
           {account && <span className="label-md muted">{account.name} · {role === 'owner' ? 'Owner' : 'Reporter'}</span>}
         </div>
         {role === 'owner' && <PendingSubmissions onOpen={onOpen} />}
-        <button className="btn lg block" onClick={() => { store.newProject(); onOpen() }} disabled={!ready}>
-          <IcAdd /> Nouveau projet
+        <button className="btn lg block" onClick={() => { store.newProject(); store.startAssistant(); onAssistant() }} disabled={!ready}>
+          <IcAdd /> Nouveau projet avec l'assistant
+        </button>
+        <button className="btn-outline block" onClick={() => { store.newProject(); onOpen() }} disabled={!ready}>
+          Nouveau projet sans assistant
         </button>
         {projects.length > 0 && (
           <div className="row" style={{ padding: '4px 0 0 4px' }}>
@@ -63,7 +66,7 @@ export function ProjectsScreen({ onOpen, onSettings, onLibrary, onYouTube }: { o
           <span className="label-lg link">Modifier</span>
         </button>
       </main>
-      <ProjectMenus menuFor={menuFor} onDismiss={() => setMenuFor(null)} onOpen={onOpen} onYouTube={role === 'owner' ? onYouTube : undefined} />
+      <ProjectMenus menuFor={menuFor} onDismiss={() => setMenuFor(null)} onOpen={onOpen} onYouTube={role === 'owner' ? onYouTube : undefined} onAssistant={onAssistant} />
     </div>
   )
 }
@@ -122,7 +125,7 @@ function GridProjectCard({ p, onOpen, onMenu }: { p: ProjectSummary; onOpen: () 
 }
 
 /** Options d'un projet (ouvrir, renommer, dupliquer, supprimer) : utilisées par l'accueil et la bibliothèque. */
-export function ProjectMenus({ menuFor, onDismiss, onOpen, onYouTube }: { menuFor: ProjectSummary | null; onDismiss: () => void; onOpen: () => void; onYouTube?: () => void }) {
+export function ProjectMenus({ menuFor, onDismiss, onOpen, onYouTube, onAssistant }: { menuFor: ProjectSummary | null; onDismiss: () => void; onOpen: () => void; onYouTube?: () => void; onAssistant?: () => void }) {
   const [renameFor, setRenameFor] = useState<ProjectSummary | null>(null)
   const [deleteFor, setDeleteFor] = useState<ProjectSummary | null>(null)
   const [backupFor, setBackupFor] = useState<ProjectSummary | null>(null)
@@ -139,6 +142,7 @@ export function ProjectMenus({ menuFor, onDismiss, onOpen, onYouTube }: { menuFo
             </div>
           </div>
           <SheetAction icon={<IcLines size={20} />} label="Ouvrir le montage" onClick={async () => { onDismiss(); if (await store.openProject(p.id)) onOpen() }} />
+          {onAssistant && <SheetAction icon={<IcCheck size={20} />} label="Ouvrir avec l'assistant de publication" onClick={async () => { onDismiss(); if (await store.openProject(p.id)) onAssistant() }} />}
           {onYouTube && p.clipCount > 0 && (
             <SheetAction icon={<IcYouTube size={20} />} label={p.lastExport ? 'Publier sur YouTube' : 'Exporter et publier sur YouTube'}
               onClick={async () => { onDismiss(); if (await store.openProject(p.id)) onYouTube() }} />

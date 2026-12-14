@@ -123,6 +123,11 @@ export interface ArticleBrief {
   aiDetail?: string
   /** Citations choisies par Claude dans chaque interview (clé : transcriptKey), proposées dans « Personnes et citations ». */
   quoteIdeas?: Record<string, string[]>
+  /**
+   * Questions proposées par Claude pour compléter la fiche (action « questions », assistant étape 3), d'après tout ce qui est
+   * connu (fiche, transcriptions, légendes, article rédigé). Réponses dans `complements`, comme celles de la rédaction.
+   */
+  questionIdeas?: { at: number; questions: string[] } | null
   /** Réponses aux informations manquantes signalées par Claude (transmises dans la fiche). */
   complements?: { question: string; answer: string }[]
   /** Questions de Claude ignorées : plus comptées dans le suivi ni dans « Avant de publier » (même texte = même question). */
@@ -348,8 +353,17 @@ export function briefFileName(b: ArticleBrief): string {
 /** Messages de la rédaction sur la plume (pas des questions). */
 export const isPlumeNote = (m: string) => /^(Plume remplacée|Compte WordPress de la plume)/i.test(m)
 
+/**
+ * Toutes les questions de Claude : celles proposées pour compléter la fiche (« Proposer les questions », assistant
+ * étape 3) puis celles signalées par la dernière rédaction, sans doublon ni message sur la plume.
+ */
+export function allQuestions(b: ArticleBrief): string[] {
+  const list = [...(b.questionIdeas?.questions ?? []), ...(b.redaction?.missing ?? [])].map(q => q.trim()).filter(q => q && !isPlumeNote(q))
+  return list.filter((q, i) => list.indexOf(q) === i)
+}
+
 /** Questions de Claude encore ouvertes : ni répondues, ni ignorées. */
 export function openQuestions(b: ArticleBrief): string[] {
   const ignored = new Set(b.ignoredQuestions ?? [])
-  return (b.redaction?.missing ?? []).filter(q => !isPlumeNote(q) && !ignored.has(q) && !(b.complements ?? []).some(c => c.question === q && c.answer.trim()))
+  return allQuestions(b).filter(q => !ignored.has(q) && !(b.complements ?? []).some(c => c.question === q && c.answer.trim()))
 }

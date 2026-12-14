@@ -9,6 +9,7 @@
 
 import { aiLevelPayload } from './aiLevel'
 import type { ArticleBrief, ArticleText, ArticleVersion } from './brief'
+import { prefillBrief, refreshBrief } from './brief'
 import { store } from '../store/app'
 import { buildDescription } from '../youtube/description'
 import { hasYouTubeToken } from '../youtube/auth'
@@ -275,6 +276,14 @@ export async function runRepublish(config: RedactionConfig, onProgress: (p: Pipe
  * Projets publiés avec une version précédente de l'appli : texte de l'article gardé dans `redaction.article`
  * → contenu modifiable et légendes dans la galerie, sans rien marquer comme modifié.
  */
+/** Fiche du projet ouvert prête à l'emploi : créée depuis le montage, complétée avec ses nouveautés, anciennes versions reprises. */
+export function syncBrief(): ArticleBrief {
+  const p = store.get().project
+  const b = migrateBrief(p.article ? refreshBrief(p.article, p) : prefillBrief(p))
+  store.setArticle(b)
+  return b
+}
+
 export function migrateBrief(b: ArticleBrief): ArticleBrief {
   const r = b.redaction
   if (!r?.article || r.content) return b

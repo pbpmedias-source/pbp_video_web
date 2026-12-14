@@ -468,6 +468,16 @@ class AppStore {
     })()
   }
 
+  /** Assistant de publication : démarré (startedAt) et repères des étapes (clé → date ; null efface le repère). */
+  startAssistant() { this.updateProject(p => (p.assistant ? p : { ...p, assistant: { startedAt: Date.now(), marks: {} } })) }
+  markAssistant(key: string, on = true) {
+    this.updateProject(p => {
+      const marks = { ...(p.assistant?.marks ?? {}) }
+      if (on) marks[key] = Date.now(); else delete marks[key]
+      return { ...p, assistant: { startedAt: p.assistant?.startedAt ?? Date.now(), marks } }
+    })
+  }
+
   /** Fiche article du projet ouvert. */
   setArticle(article: ArticleBrief) {
     this.updateProject(p => {

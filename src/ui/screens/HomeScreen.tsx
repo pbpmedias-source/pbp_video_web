@@ -6,6 +6,7 @@ import { store, useApp } from '../../store/app'
 import { planTimeline } from '../../render/timeline'
 import { briefStatus } from '../../article/brief'
 import { articleSituation, pendingChanges } from './ArticleActions'
+import { assistantProgress, assistantSteps } from '../../article/assistant'
 import { SubmitPanel } from '../components/submit'
 import { RushesCard } from '../components/rushes'
 import { FoldSection, useFoldState } from '../components/foldSection'
@@ -127,7 +128,7 @@ export function VideoScreen(p: {
  * Accueil d'un projet : trois espaces. Gestion de l'article (la fiche), gestion de la vidéo (le montage),
  * gestion de la publication (aperçu, export, YouTube, fiche dans Drive, rédaction et brouillon WordPress).
  */
-export function HomeScreen(p: { onArticle: () => void; onVideo: () => void; onPublication: () => void; onBack: () => void }) {
+export function HomeScreen(p: { onArticle: () => void; onVideo: () => void; onPublication: () => void; onAssistant: () => void; onBack: () => void }) {
   const project = useApp(s => s.project)
   const role = useApp(s => s.role)
   const upload = useUploadState(project.id)
@@ -148,6 +149,7 @@ export function HomeScreen(p: { onArticle: () => void; onVideo: () => void; onPu
       <TopBar onBack={p.onBack} backLabel="Retour à mes projets" title={project.name} subtitle="enregistré automatiquement"
         onTitleClick={() => setRenaming(true)} titleLabel="Renommer le projet" />
       <main className="content" style={{ gap: 12, paddingTop: 12 }}>
+        <AssistantEntry onClick={p.onAssistant} />
         <HubButton icon={<IcArticle size={24} />} tint="var(--on-accent)" bg="var(--accent)" title="Gestion de l'article"
           detail={a?.subject?.trim() || "Fiche, publication et corrections de l'article"} status={articleStatus} onClick={p.onArticle} highlight />
         <HubButton icon={<IcVideo size={24} />} tint="var(--link)" bg="var(--title-bg)" title="Gestion de la vidéo"
@@ -159,6 +161,27 @@ export function HomeScreen(p: { onArticle: () => void; onVideo: () => void; onPu
       </main>
       {renaming && <RenameDialog current={project.name} onDismiss={() => setRenaming(false)} onConfirm={n => { store.renameCurrent(n); setRenaming(false) }} />}
     </div>
+  )
+}
+
+/** Accès à l'assistant de publication, avec l'étape en cours (barre d'avancement). */
+function AssistantEntry({ onClick }: { onClick: () => void }) {
+  const project = useApp(s => s.project)
+  const role = useApp(s => s.role)
+  const started = !!project.assistant
+  const steps = assistantSteps(project, role)
+  const prog = assistantProgress(project, role)
+  return (
+    <button className="card column" onClick={onClick} style={{ padding: 14, gap: 8, alignItems: 'stretch', textAlign: 'left' }}>
+      <span className="row" style={{ gap: 8 }}>
+        <span className="body-lg semi grow">Assistant de publication</span>
+        <span className="link" aria-hidden style={{ fontSize: 22 }}>›</span>
+      </span>
+      <span className="assistant-progress" style={{ padding: 0 }}>
+        {steps.map(s => <span key={s.id} className={`dot ${s.state}${s.id === prog.current && !prog.finished ? ' current' : ''}${s.optional ? ' optional' : ''}`} />)}
+      </span>
+      <span className="body-sm muted">{started ? prog.label : 'Les étapes guidées, des médias à la mise en ligne'}</span>
+    </button>
   )
 }
 

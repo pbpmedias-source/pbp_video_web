@@ -155,6 +155,19 @@ export async function requestQuoteIdeas(c: RedactionConfig, interviews: { person
   return interviews.map((_, i) => r.interviews!.find(x => x.n === i + 1)?.citations ?? [])
 }
 
+/**
+ * Questions de Claude pour compléter la fiche (assistant étape 3), d'après tout ce qui est connu : fiche (avec transcriptions et
+ * réponses déjà données), article rédigé s'il existe, questions déjà posées (répondues ou ignorées) à ne pas reposer.
+ */
+export async function requestQuestions(c: RedactionConfig, fiche: object, article: object | null, deja: string[]): Promise<string[]> {
+  const r = await call<{ questions?: string[] }>(c, { action: 'questions', fiche, article, deja }, 2 * 60_000).catch((e: unknown) => {
+    if (e instanceof Error && /Fiche non précisée/.test(e.message)) return {} as { questions?: string[] }
+    throw e
+  })
+  if (!Array.isArray(r.questions)) throw new Error('Le programme de rédaction ne sait pas encore proposer de questions : recollez la nouvelle version de Code.gs puis redéployez.')
+  return r.questions.filter(q => typeof q === 'string' && q.trim()).map(q => q.trim())
+}
+
 /** Sous-titres relus par Claude (noms propres, mots mal entendus) d'après le contexte ; même nombre de lignes. */
 export async function requestSubtitleFix(c: RedactionConfig, lignes: string[], contexte: object): Promise<string[]> {
   const out: string[] = []

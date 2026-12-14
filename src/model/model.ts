@@ -250,6 +250,11 @@ export interface Project {
   archive?: { folderId: string; files: Record<string, string>; at: number; projectFileId?: string } | null
   /** Fiche d'informations pour l'article du site (absente tant qu'elle n'a pas été ouverte). */
   article?: ArticleBrief | null
+  /**
+   * Assistant de publication (7 étapes) : date de démarrage et actions faites depuis l'assistant ou étapes marquées
+   * « faites » à la main (clé → date). L'étape en cours est déduite de l'état du projet.
+   */
+  assistant?: { startedAt: number; marks?: Record<string, number> } | null
 }
 
 let idCounter = Date.now() * 1000

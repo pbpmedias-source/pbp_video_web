@@ -402,3 +402,22 @@ a { color: var(--link); }
 .captions-line.ok { --cap: #7BD88F; }
 .captions-icon { color: var(--cap); flex: none; display: grid; place-items: center; }
 .captions-tag { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--cap); margin-left: 6px; }
+
+/* Assistant de publication : barre d'avancement et étapes (vert fait, orange en cours, gris à faire) */
+.assistant-progress { display: flex; gap: 6px; padding: 4px 4px 0; }
+.assistant-progress .dot { flex: 1; height: 6px; border-radius: 3px; background: var(--outline); }
+.assistant-progress .dot.partial { background: #F2B36D; }
+.assistant-progress .dot.done { background: #7BD88F; }
+.assistant-progress .dot.optional { opacity: .55; }
+.assistant-progress .dot.current { box-shadow: 0 0 0 2px var(--accent); }
+.assistant-step { border-radius: 16px; background: var(--surface); box-shadow: inset 4px 0 0 var(--step, var(--outline)); overflow: hidden; }
+.assistant-step.partial { --step: #F2B36D; }
+.assistant-step.done { --step: #7BD88F; }
+.assistant-step.open { background: var(--surface-high); }
+.assistant-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 14px 14px 18px; background: none; border: 0; color: inherit; cursor: pointer; font: inherit; }
+.assistant-num { flex: none; width: 30px; height: 30px; border-radius: 15px; display: grid; place-items: center; font-weight: 700; font-size: 14px;
+  border: 2px solid var(--step, var(--outline)); color: var(--step, var(--muted)); }
+.assistant-step.done .assistant-num { background: #7BD88F; color: #0B1F18; border-color: #7BD88F; }
+.assistant-body { display: flex; flex-direction: column; gap: 10px; padding: 0 14px 16px 18px; }
+.assistant-body p { margin: 0; }
+.assistant-row { padding: 10px 12px; gap: 10px; align-items: center; }

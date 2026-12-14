@@ -112,6 +112,20 @@ Tout tourne dans le navigateur (aucun serveur). Publié sur GitHub Pages par `.g
   (`project.youtube`, date d'envoi) et de celle intégrée dans l'article WordPress (`articleVideoId` : `redaction.state.yt_video_id`, sinon
   `brief.videoUrl` via `youtubeIdOf`) ; différentes (`videoMismatch`, pipeline.ts) ⇒ avertissement, compté dans `mediaPending` (suivi rouge,
   « Republier » renvoie la fiche avec le bon lien) et dans `followUpKey`.
+- Assistant de publication (`ui/screens/AssistantScreen.tsx`, logique `article/assistant.ts`) : 7 étapes dont l'état est déduit du projet
+  (`assistantSteps`, `currentStep`, `assistantProgress`) : 1 médias + transcriptions des interviews (nom dans la légende), 2 fiche + version 1
+  (`ArticleActions scope="draft"`, rien publié) + ébauche des génériques, 1 et 2 dans l'ordre voulu, 3 questions (`QuestionsPanel` +
+  `SuggestQuestions`, ui/components/questions.tsx), 4 version 2 (`scope="relaunch"`, détectée par l'historique « Avant le complément/la
+  réécriture par Claude ») + génériques depuis l'article, 5 aperçu/sous-titres puis publication (`scope="publish"` : YouTube non répertoriée +
+  brouillon WordPress), 6 `ValidationPanel`, 7 `SocialTexts` (facultative). Reporter : étapes 1 à 3 puis `SubmitPanel`. `Project.assistant`
+  {startedAt, marks} (`store.startAssistant`/`markAssistant`, `MARK` : génériques `cartes2`/`cartes4`, `fait<n>` = « Marquer cette étape comme
+  faite »). Génériques : `CardsButton` (cardSource → action `generique`, sinon `localCardTexts`) appliqués d'un coup avec « Annuler ».
+  Entrées : « Nouveau projet avec l'assistant » (Mes projets), menu ⋮ « Ouvrir avec l'assistant », carte `AssistantEntry` (accueil du projet).
+  Navigation (App.tsx) : `viaAssistant` → le retour des écrans ouverts depuis l'assistant y ramène (`goBack`, `editClip`/`subtitles` avec `from`).
+  `syncBrief()` (pipeline.ts) prépare la fiche (écran Article et assistant).
+- Questions de Claude (`brief.questionIdeas` {at, questions}, action Apps Script `questions` ouverte aux reporters : `briefQuestions_`,
+  `QUESTIONS_PROMPT` ← `requestQuestions` avec briefJson sans état, article rédigé, questions déjà répondues/ignorées) ; `allQuestions(b)` =
+  proposées + `redaction.missing` (sans notes de plume), `openQuestions` en dépend ; section « À compléter » aussi avant la rédaction.
 - Liste de contrôle « Avant de publier » (`article/checklist.ts` `publishChecklist`, `ui/components/checklist.tsx`) : titre 20–90 car.,
   chapô, corps ≥ 150 mots, extrait ≤ 300, repères « [à préciser] »/XX, questions sans réponse, catégorie, ≥ 2 étiquettes, signature,
   photos (légendes/alt, crédit), vidéo ; non bloquante, affichée avant « Publier » (brouillon) et « Republier » ; clic = `onReveal(section)`.

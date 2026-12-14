@@ -16,6 +16,7 @@ import { KitEditorScreen, SettingsScreen } from './screens/SettingsScreen'
 import { ArticleScreen } from './screens/ArticleScreen'
 import { SubtitlesScreen } from './screens/SubtitlesScreen'
 import { LoginScreen } from './screens/LoginScreen'
+import { AssistantScreen } from './screens/AssistantScreen'
 import { YouTubeConnectScreen, YouTubePublishScreen, YouTubeUploadScreen } from './screens/YouTubeScreens'
 import { useKeepAwake } from './components/keepAwake'
 import { scheduleAuto, useAutoTranscription } from '../subtitles/auto'
@@ -24,9 +25,9 @@ import { useUploadState } from '../youtube/upload'
 
 type Screen =
   | { name: 'projects' } | { name: 'library' } | { name: 'settings' } | { name: 'kitEditor'; kitId: string }
-  | { name: 'home' } | { name: 'editClip'; clipId: number }
+  | { name: 'home' } | { name: 'assistant' } | { name: 'editClip'; clipId: number; from?: Screen }
   | { name: 'titleCard'; from: Screen } | { name: 'endCard'; from: Screen }
-  | { name: 'music' } | { name: 'transitions' } | { name: 'subtitles' } | { name: 'article' } | { name: 'video' } | { name: 'publication' }
+  | { name: 'music' } | { name: 'transitions' } | { name: 'subtitles'; from?: Screen } | { name: 'article' } | { name: 'video' } | { name: 'publication' }
   | { name: 'preview'; from?: Screen } | { name: 'export' }
   | { name: 'youtubeConnect'; from?: Screen } | { name: 'youtubePublish' } | { name: 'youtubeUpload' }
 
@@ -34,6 +35,7 @@ const PROJECTS: Screen = { name: 'projects' }
 const HOME: Screen = { name: 'home' }
 const VIDEO: Screen = { name: 'video' }
 const PUBLICATION: Screen = { name: 'publication' }
+const ASSISTANT: Screen = { name: 'assistant' }
 
 export function App() {
   const [screen, setScreenState] = useState<Screen>(PROJECTS)
@@ -54,7 +56,14 @@ export function App() {
   useEffect(() => { if (interviewsKey) scheduleAuto() }, [interviewsKey])
   const exportWorkingRef = useRef(exportWorking); exportWorkingRef.current = exportWorking
 
+  // Écrans ouverts depuis l'assistant : leur « Retour » ramène à l'assistant (jusqu'au retour à l'accueil du projet).
+  const viaAssistant = useRef(false)
+  const noteAssistant = (s: Screen) => {
+    if (s.name === 'assistant') viaAssistant.current = true
+    else if (s.name === 'home' || s.name === 'projects') viaAssistant.current = false
+  }
   const setScreen = useCallback((s: Screen) => {
+    noteAssistant(s)
     // Une entrée d'historique tant qu'on n'est pas sur l'écran d'accueil : le retour système reste dans l'appli.
     if (screenRef.current.name === 'projects' && s.name !== 'projects') {
       try { history.pushState({ monMontage: 1 }, '') } catch { /* sans importance */ }
@@ -65,6 +74,9 @@ export function App() {
   }, [])
 
   const goHome = () => setScreen(HOME)
+  /** Retour depuis un écran du projet : l'assistant s'il l'a ouvert, sinon l'accueil du projet. */
+  const goBack = () => setScreen(viaAssistant.current ? ASSISTANT : HOME)
+  const goAssistant = () => setScreen(ASSISTANT)
   const goVideo = () => setScreen(VIDEO)
   const goPublication = () => setScreen(PUBLICATION)
   const startExport = () => { store.startExport(); setScreen({ name: 'export' }) }
@@ -88,9 +100,11 @@ export function App() {
       case 'youtubeConnect': return s.from ?? PUBLICATION
       case 'export': store.resetExportState(); return PUBLICATION
       case 'preview': return s.from ?? VIDEO
-      case 'editClip': case 'music': case 'transitions': case 'subtitles': return VIDEO
+      case 'editClip': case 'subtitles': return s.from ?? VIDEO
+      case 'music': case 'transitions': return VIDEO
       case 'youtubePublish': case 'youtubeUpload': return PUBLICATION
-      default: return HOME // article, vidéo, publication
+      case 'assistant': return HOME
+      default: return viaAssistant.current ? ASSISTANT : HOME // article, vidéo, publication
     }
   }
 
@@ -106,6 +120,7 @@ export function App() {
         return
       }
       const parent = parentOf(cur)!
+      noteAssistant(parent)
       screenRef.current = parent
       setScreenState(parent)
       if (parent.name !== 'projects') history.pushState({ monMontage: 1 }, '')
@@ -129,11 +144,23 @@ export function App() {
   const s = screen
   return (
     <>
-      {s.name === 'projects' && <ProjectsScreen onOpen={goHome} onSettings={() => setScreen({ name: 'settings' })} onLibrary={() => setScreen({ name: 'library' })} onYouTube={publishOpened} />}
+      {s.name === 'projects' && <ProjectsScreen onOpen={goHome} onAssistant={goAssistant} onSettings={() => setScreen({ name: 'settings' })} onLibrary={() => setScreen({ name: 'library' })} onYouTube={publishOpened} />}
       {s.name === 'library' && <LibraryScreen onBack={() => setScreen(PROJECTS)} onOpen={goHome} onYouTube={publishOpened} />}
       {s.name === 'settings' && <SettingsScreen onBack={() => setScreen(PROJECTS)} onEditKit={id => setScreen({ name: 'kitEditor', kitId: id })} onYouTube={() => setScreen({ name: 'youtubeConnect', from: { name: 'settings' } })} />}
       {s.name === 'kitEditor' && <KitEditorScreen kitId={s.kitId} onBack={() => setScreen({ name: 'settings' })} />}
-      {s.name === 'home' && <HomeScreen onArticle={() => setScreen({ name: 'article' })} onVideo={goVideo} onPublication={goPublication} onBack={goProjects} />}
+      {s.name === 'home' && <HomeScreen onArticle={() => setScreen({ name: 'article' })} onVideo={goVideo} onPublication={goPublication} onAssistant={goAssistant} onBack={goProjects} />}
+      {s.name === 'assistant' && (
+        <AssistantScreen
+          onBack={goHome}
+          onVideo={goVideo}
+          onArticle={() => setScreen({ name: 'article' })}
+          onEditClip={id => setScreen({ name: 'editClip', clipId: id, from: ASSISTANT })}
+          onSubtitles={() => setScreen({ name: 'subtitles', from: ASSISTANT })}
+          onPreview={() => setScreen({ name: 'preview', from: ASSISTANT })}
+          onEditTitle={() => setScreen({ name: 'titleCard', from: ASSISTANT })}
+          onEditEnd={() => setScreen({ name: 'endCard', from: ASSISTANT })}
+        />
+      )}
       {s.name === 'video' && (
         <VideoScreen
           onEditClip={id => setScreen({ name: 'editClip', clipId: id })}
@@ -143,19 +170,19 @@ export function App() {
           onTransitions={() => setScreen({ name: 'transitions' })}
           onSubtitles={() => setScreen({ name: 'subtitles' })}
           onPreview={() => setScreen({ name: 'preview', from: VIDEO })}
-          onBack={goHome}
+          onBack={goBack}
         />
       )}
       {s.name === 'publication' && (
-        <PublicationScreen onBack={goHome} onArticle={() => setScreen({ name: 'article' })} onPreview={() => setScreen({ name: 'preview', from: PUBLICATION })}
+        <PublicationScreen onBack={goBack} onArticle={() => setScreen({ name: 'article' })} onPreview={() => setScreen({ name: 'preview', from: PUBLICATION })}
           onExport={startExport} onExportVertical={startVerticalExport} onYouTube={goYouTube} onUploadProgress={() => setScreen({ name: 'youtubeUpload' })} />
       )}
-      {s.name === 'editClip' && <ClipEditScreen clipId={s.clipId} onBack={goVideo} />}
+      {s.name === 'editClip' && <ClipEditScreen clipId={s.clipId} onBack={() => setScreen(s.from ?? VIDEO)} />}
       {s.name === 'titleCard' && <CardEditorScreen isTitle onBack={() => setScreen(s.from)} />}
       {s.name === 'endCard' && <CardEditorScreen isTitle={false} onBack={() => setScreen(s.from)} />}
       {s.name === 'music' && <MusicScreen onBack={goVideo} />}
-      {s.name === 'subtitles' && <SubtitlesScreen onBack={goVideo} />}
-      {s.name === 'article' && <ArticleScreen onBack={goHome} />}
+      {s.name === 'subtitles' && <SubtitlesScreen onBack={() => setScreen(s.from ?? VIDEO)} />}
+      {s.name === 'article' && <ArticleScreen onBack={goBack} />}
       {s.name === 'transitions' && <TransitionsScreen onBack={goVideo} onPreview={() => setScreen({ name: 'preview', from: VIDEO })} />}
       {s.name === 'preview' && <PreviewScreen onBack={() => setScreen(s.from ?? VIDEO)} onExport={startExport} />}
       {s.name === 'export' && <ExportScreen onBack={() => { store.resetExportState(); goPublication() }} onYouTube={goYouTube} />}
